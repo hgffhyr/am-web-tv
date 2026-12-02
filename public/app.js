@@ -51,6 +51,25 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
     });
   }
+  /* 面板统一的进出场：开的时候清掉残留的 out，关的时候先挂 out 播淡出，
+     200ms 后再把 on 摘掉（跟播放列表一个路子） */
+  var panelTimers = {};
+  function panelIn(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    clearTimeout(panelTimers[id]);
+    el.classList.remove("out");
+    el.classList.add("on");
+  }
+  function panelOut(id, ms) {
+    var el = document.getElementById(id);
+    if (!el || !el.classList.contains("on")) return;
+    el.classList.add("out");
+    clearTimeout(panelTimers[id]);
+    panelTimers[id] = setTimeout(function () {
+      el.classList.remove("on", "out");
+    }, ms || 200);
+  }
   function fmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
   function artOf(obj) { return (obj && obj.artwork && obj.artwork.url) || ""; }
 
@@ -379,7 +398,7 @@
   async function openDetail(id, fallback) {
     state.mode = "detail";
     state.act = 0; state.tr = -1;
-    $("#detail").classList.add("on");
+    panelIn("detail");
     $("#d-title").textContent = fallback.name || "";
     $("#d-sub").textContent = fallback.artist || "";
     $("#d-tracks").innerHTML = "";
@@ -413,7 +432,7 @@
     paint();
   }
   function closeDetail() {
-    $("#detail").classList.remove("on");
+    panelOut("detail");
     if (detailFrom === "library") {
       document.getElementById("library").classList.add("on");
       state.mode = "library";
@@ -530,7 +549,7 @@
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
-    $("#player").classList.add("on");
+    panelIn("player");
     paint();
     armIdle();
 
@@ -797,7 +816,7 @@
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
-    $("#player").classList.add("on");
+    panelIn("player");
     paint();
     armIdle();
     if (needPlay && audio.src && audio.paused) audio.play().catch(function () {});
@@ -805,7 +824,7 @@
   function closePlayer() {
     clearTimeout(idleTimer);
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = false;
-    $("#player").classList.remove("on");
+    panelOut("player");
     /* 一层一层退：资料库点开播的回资料库原位置，详情页开播的回详情页。
        退回之后就把入口清掉——不然下次从主页点「播放中」进来，返回还会被
        上一次的歌单/资料库吃掉，直接弹回播放列表。 */
@@ -825,7 +844,7 @@
       return;
     }
     if (from === "detail") {
-      document.getElementById("detail").classList.add("on");
+      panelIn("detail");
       state.mode = "detail";
       paint();
       return;
@@ -901,11 +920,11 @@
       return '<div class="mi" data-mi="' + i + '"><span class="i">' + m.i + '</span>' + m.t + '</div>';
     }).join("");
     state.mode = "menu"; state.mi = 0;
-    $("#menu").classList.add("on");
+    panelIn("menu");
     paint();
   }
   function closeMenu() {
-    $("#menu").classList.remove("on");
+    panelOut("menu");
     state.mode = "grid";
     paint();
   }
@@ -1151,14 +1170,14 @@
     state.mode = "library";
     LIB.zone = "cat"; LIB.r = 0; LIB.c = 0; LIB.filter = "";
     if (!LIB.cats[LIB.cat]) LIB.cat = 0;
-    $("#library").classList.add("on");
+    panelIn("library");
     renderLibrary();
     paint();
     /* 刚点过喜欢 / 隔了一会儿再进来，都重新拉一次：资料库要跟上云端 */
     loadLibrary(!LIB.at || Date.now() - LIB.at > 8000);
   }
   function closeLibrary() {
-    $("#library").classList.remove("on");
+    panelOut("library");
     switchTab(0);
   }
 
@@ -1446,12 +1465,12 @@
 
   function openAccount() {
     state.mode = "account";
-    $("#account").classList.add("on");
+    panelIn("account");
     renderAccount();
   }
   function closeAccount() {
     clearInterval(ACC.poll);
-    $("#account").classList.remove("on");
+    panelOut("account");
     state.mode = "grid";
     paint();
   }
@@ -1721,10 +1740,10 @@
         var tracks = (d.tracks || []).slice();
         if (state.tr < 0) {
           if (state.act === 1) tracks.sort(function () { return Math.random() - .5; });
-          $("#detail").classList.remove("on");
+          panelOut("detail");
           playAt(tracks, 0, srcOfDetail());
         } else {
-          $("#detail").classList.remove("on");
+          panelOut("detail");
           playAt(tracks, state.tr, srcOfDetail());
         }
         e.preventDefault(); return;
@@ -1789,12 +1808,19 @@
   function openSearch() {
     state.mode = "search";
     var bar = document.getElementById("searchbar");
-    if (bar) bar.classList.add("on");
+    if (bar) {
+      clearTimeout(hideSearchBar._t);
+      bar.classList.remove("out");
+      bar.classList.add("on");
+    }
     setTimeout(function () { var q = document.getElementById("q"); if (q) q.focus(); }, 30);
   }
   function hideSearchBar() {
     var bar = document.getElementById("searchbar");
-    if (bar) bar.classList.remove("on");
+    if (!bar || !bar.classList.contains("on")) return;
+    bar.classList.add("out");
+    clearTimeout(hideSearchBar._t);
+    hideSearchBar._t = setTimeout(function () { bar.classList.remove("on", "out"); }, 180);
   }
   function closeSearch() {
     hideSearchBar();
@@ -1883,7 +1909,7 @@
     if (dtr && state.mode === "detail") {
       var dtracks = ((window.__detail || {}).tracks || []).slice();
       state.tr = +dtr.dataset.i;
-      $("#detail").classList.remove("on");
+      panelOut("detail");
       playAt(dtracks, state.tr, srcOfDetail());
       return;
     }
@@ -1892,7 +1918,7 @@
       var dtracks2 = ((window.__detail || {}).tracks || []).slice();
       var act = +(dact.dataset.act || 0);
       if (act === 1) dtracks2.sort(function () { return Math.random() - .5; });
-      $("#detail").classList.remove("on");
+      panelOut("detail");
       playAt(dtracks2, 0, srcOfDetail());
       return;
     }
@@ -1985,7 +2011,7 @@
       else if (view === "player") {
         state.mode = "player";
         setPlayerUI({ name: $(".info .t", first).textContent, artistName: $(".info .s", first).textContent, artwork: { url: artUrl } });
-        $("#player").classList.add("on");
+        panelIn("player");
         paint();
       }
     } else if (view === "queue" && listShelf) {

@@ -620,3 +620,36 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 @keyframes qFadeOut{from{opacity:1}to{opacity:0}}
 @keyframes qPop{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:none}}
 @keyframes qPopOut{from{opacity:1;transform:none}to{opacity:0;transform:scale(.94) translateY(10px)}}
+
+/* ---------------- 面板统一进出场 ----------------
+   详情 / 播放页 / 资料库 / 账号 / 操作菜单：跟播放列表同一套手感，
+   整块从模糊+略微缩小里压进来，退出去时反向抽走 */
+@keyframes panelIn{
+  from{opacity:0;transform:scale(.968);filter:blur(10px)}
+  to{opacity:1;transform:none;filter:none}
+}
+@keyframes panelOut{
+  from{opacity:1;transform:none;filter:none}
+  to{opacity:0;transform:scale(.972);filter:blur(8px)}
+}
+#detail.on,#player.on,#library.on,#account.on,#menu.on{
+  animation:panelIn .3s cubic-bezier(.22,.61,.36,1) both}
+#detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out{
+  animation:panelOut .2s cubic-bezier(.4,0,.7,1) forwards;pointer-events:none}
+/* 面板里的块跟着一起上浮，最前面几张错峰 */
+#detail.on .d-head,#detail.on .d-list{animation:qHeadIn .3s cubic-bezier(.22,.61,.36,1) backwards}
+#library.on .l-cats,#account.on .ahead,#menu.on .mhead{animation:qHeadIn .28s cubic-bezier(.22,.61,.36,1) backwards}
+#library.on .lcard,#library.on .lrow,#menu.on .mi{animation:qCardIn .3s cubic-bezier(.22,.61,.36,1) backwards}
+#library.on .lcard:nth-child(2),#menu.on .mi:nth-child(2){animation-delay:.03s}
+#library.on .lcard:nth-child(3),#menu.on .mi:nth-child(3){animation-delay:.06s}
+#library.on .lcard:nth-child(4),#menu.on .mi:nth-child(4){animation-delay:.09s}
+#library.on .lcard:nth-child(n+5){animation-delay:.12s}
+@media (prefers-reduced-motion: reduce){
+  #detail.on,#player.on,#library.on,#account.on,#menu.on,
+  #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out,
+  #library.on .lcard,#library.on .lrow,#menu.on .mi,#detail.on .d-head,#detail.on .d-list{animation:none!important}
+}
+
+/* 搜索条收起：跟展开反着来 */
+.pill.srch.on.out{animation:srchOut .18s cubic-bezier(.4,0,.7,1) forwards;pointer-events:none}
+@keyframes srchOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-10px)}}
