@@ -6,7 +6,7 @@ rem Apple Music TV - desktop entry
 rem Double click: start missing services, then open the page in Edge app mode
 rem Add --noopen to only check, without opening a window
 
-where node >nul 2>nul
+call "%~dp0find-node.bat"
 if errorlevel 1 (
   echo [x] Node.js not found. Install Node 18+ first: https://nodejs.org
   pause
@@ -17,14 +17,14 @@ set NEED=0
 
 powershell -NoProfile -Command "if(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue){exit 0}else{exit 1}"
 if errorlevel 1 (
-  start "NeteaseAPI" /min cmd /c "node netease\node_modules\NeteaseCloudMusicApi\app.js"
+  start "NeteaseAPI" /min cmd /c ""%NODE_EXE%" netease\node_modules\NeteaseCloudMusicApi\app.js"
   set NEED=1
   echo [start] Netease API :3000
 )
 
 powershell -NoProfile -Command "if(Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue){exit 0}else{exit 1}"
 if errorlevel 1 (
-  start "AM-TV-Web" /min cmd /c "node server.js"
+  start "AM-TV-Web" /min cmd /c ""%NODE_EXE%" server.js"
   set NEED=1
   echo [start] Web server :8787
 )

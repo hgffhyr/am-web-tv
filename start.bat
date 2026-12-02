@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 
-where node >nul 2>nul
+call "%~dp0find-node.bat"
 if errorlevel 1 (
   echo [x] 没找到 node，请先安装 Node.js 18+ : https://nodejs.org
   pause
@@ -10,10 +10,10 @@ if errorlevel 1 (
 )
 
 REM 1) 网易云 API 服务（端口 3000）
-start "NeteaseAPI" /min cmd /c "node netease\node_modules\NeteaseCloudMusicApi\app.js"
+start "NeteaseAPI" /min cmd /c ""%NODE_EXE%" netease\node_modules\NeteaseCloudMusicApi\app.js"
 
 REM 2) 页面服务（端口 8787）+ 静态资源 + 音频中转
-start "AM-TV-Web" /min cmd /c "node server.js"
+start "AM-TV-Web" /min cmd /c ""%NODE_EXE%" server.js"
 
 REM 3) 等两秒再开 Edge
 timeout /t 3 >nul
