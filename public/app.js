@@ -232,7 +232,9 @@
     paintFocus();
     syncWave();
     // 播放页：开背景动画，同时把首页停掉省 GPU
-    var playing = $("#player").classList.contains("on");
+    // 正在播淡出动画（挂了 out）时不算"在播放页"，否则首页会被 #stage.playing 一直藏着
+    var pel = $("#player");
+    var playing = pel.classList.contains("on") && !pel.classList.contains("out");
     $("#stage").classList.toggle("playing", playing);
     if (playing) {
       $("#player").classList.toggle("collapsed", !!state.collapsed);
@@ -535,23 +537,27 @@
   /* 详情页是从哪一层进来的 */
   var detailFrom = "grid";
 
-  function playAt(list, i, src) {
+  /* quiet=true：只在后台换歌（自动接下一首 / 列表循环），不把播放页拉起来，
+     主界面、资料库、播放列表停在哪儿就还停在哪儿 */
+  function playAt(list, i, src, quiet) {
     if (!list || !list.length) return;
-    hideOverlays();
+    if (!quiet) hideOverlays();
     if (src) queueSrc = { kind: src.kind || "track", id: src.id || "", title: src.title || "" };
     else if (!queueSrc.title) queueSrc = { kind: "track", id: "", title: "单曲播放" };
-    playFrom = (src && src.from) || "grid";
+    if (!quiet) playFrom = (src && src.from) || "grid";
     queue = list;
     qi = ((i % list.length) + list.length) % list.length;
     var a = queue[qi].attributes || {};
     setPlayerUI(a);
     loadLyrics(a, queue[qi].id);
-    state.mode = "player"; state.ctrl = 3;
-    state.qFocus = false;
-    state.collapsed = false; state.zone = "ctrl";
-    panelIn("player");
-    paint();
-    armIdle();
+    if (!quiet) {
+      state.mode = "player"; state.ctrl = 3;
+      state.qFocus = false;
+      state.collapsed = false; state.zone = "ctrl";
+      panelIn("player");
+      paint();
+      armIdle();
+    }
 
     loadAudio(qi, true);
     saveLast(true);
@@ -862,11 +868,11 @@
     paint();
   }
   /* 队列内部换歌（下一首 / 循环 / 从队列里点一首）：来源层不变，退回去还是原来那层 */
-  function rePlay(list, i) {
-    playAt(list, i, { kind: queueSrc.kind, id: queueSrc.id, title: queueSrc.title, from: playFrom });
+  function rePlay(list, i, quiet) {
+    playAt(list, i, { kind: queueSrc.kind, id: queueSrc.id, title: queueSrc.title, from: playFrom }, quiet);
   }
 
-  function step(d) { rePlay(queue, qi + d); }
+  function step(d, quiet) { rePlay(queue, qi + d, quiet); }
 
   audio.addEventListener("timeupdate", function () {
     var d = audio.duration || 0;
@@ -883,11 +889,14 @@
   });
   audio.addEventListener("ended", function () {
     var m = MODES[modeIdx].k;
+    /* 不在播放页（主界面 / 资料库 / 播放列表）时，自动接歌只在后台发生，
+       不要把播放页拉起来打断当前页面 */
+    var quiet = state.mode !== "player";
     if (m === "one") { audio.currentTime = 0; audio.play().catch(function () {}); return; }
     if (!queue.length) return;
-    if (m === "shuffle") { rePlay(queue, Math.floor(Math.random() * queue.length)); return; }
-    if (qi < queue.length - 1) { step(1); return; }
-    if (m === "all") { rePlay(queue, 0); return; }
+    if (m === "shuffle") { rePlay(queue, Math.floor(Math.random() * queue.length), quiet); return; }
+    if (qi < queue.length - 1) { step(1, quiet); return; }
+    if (m === "all") { rePlay(queue, 0, quiet); return; }
     paint();
   });
   audio.addEventListener("play", function () {
