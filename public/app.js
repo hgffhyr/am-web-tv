@@ -1179,8 +1179,7 @@
     clearTimeout(plTimer); plClosing = false;
     el.classList.remove("out");
     el.classList.add("on");
-    if (queue.length) { showQueuePL(); return; }   // 直接看当前播放列表
-    setPLLevel(0); renderPLSheet(); loadPL();
+    showQueuePL();            // 只有这一层：当前正在播的那份列表
   }
   function showQueuePL() {
     var a = ((queue[qi] || queue[0] || {}).attributes) || {};
@@ -1190,7 +1189,9 @@
     PL.songs = queue.slice();
     PL.j = Math.min(Math.max(0, qi), queue.length - 1);   // 焦点落在正在播的那首
     setPLLevel(1);
-    $("#pl-cap").textContent = PL.title + " · " + queue.length + " 首";
+    $("#pl-cap").textContent = queue.length
+      ? (PL.title + " · " + queue.length + " 首")
+      : "播放列表 · 0 首";
     $("#pl-bg").style.backgroundImage = artOf(a) ? 'url("' + proxy(artOf(a)) + '")' : "none";
     renderPLView();
   }
@@ -1216,67 +1217,19 @@
     $("#pl").classList.toggle("level0", n === 0);
     $("#pl").classList.toggle("level1", n === 1);
   }
-  function loadPL(force) {
-    if (PL.loading) return;
-    if (PL.playlists.length && !force) { renderPLSheet(); return; }
-    PL.loading = true; PL.err = "";
-    renderPLSheet();
-    fetch("/json/nm/library", { cache: "no-store" })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        PL.loading = false;
-        PL.playlists = d.playlists || [];
-        if (!d.loggedIn) PL.err = "要登录网易云才能读歌单";
-        renderPLSheet();
-      })
-      .catch(function () { PL.loading = false; PL.err = "歌单读取失败"; renderPLSheet(); });
-  }
-  function renderPLSheet() {
-    var el = $("#pl-list");
-    if (!el) return;
-    if (PL.err) { el.innerHTML = '<div class="lempty">' + esc(PL.err) + "</div>"; return; }
-    if (PL.loading && !PL.playlists.length) { el.innerHTML = '<div class="lempty">正在读取歌单…</div>'; return; }
-    $("#pl-note").textContent = PL.playlists.length + " 个歌单";
-    el.innerHTML = PL.playlists.map(function (p, i) {
-      var sub = (p.sub && String(p.sub).trim()) ? p.sub : ((p.trackCount || 0) + " 首");
-      return '<div class="plrow" data-i="' + i + '"><div class="play">▶</div>' +
-        '<div class="a"><img src="' + proxy(p.art) + '" alt=""></div>' +
-        '<div><div class="t">' + esc(p.name) + '</div><div class="s">' + esc(sub) + "</div></div></div>";
-    }).join("");
-    paintPL();
-  }
-  /* 歌单目录最多 7 个，不滚动；上下移动只挪焦点 */
+  /* 焦点卡居中：整排往左推 j 张 */
   function paintPL() {
-    if (PL.level === 0) {
-      $$("#pl-list .plrow").forEach(function (r, i) { r.classList.toggle("focus", i === PL.i); });
-    } else {
-      $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
-      var row = $("#pl-row");
-      /* 焦点卡居中：整排往左推 j 张 */
-      if (row && row.children.length) {
-        row.style.transform = "translateY(-56%) translateX(" + (-PL.j * PL_PITCH) + "px)";
-      }
+    $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
+    var row = $("#pl-row");
+    if (row && row.children.length) {
+      row.style.transform = "translateY(-56%) translateX(" + (-PL.j * PL_PITCH) + "px)";
     }
   }
   var PL_PITCH = 576;   // 卡片 480 + 间距 96，跟 CSS 对齐
 
-  function openPLPlaylist(i) {
-    var p = PL.playlists[i];
-    if (!p) return;
-    PL.live = false;
-    PL.id = p.id; PL.title = p.name; PL.j = 0; PL.songs = [];
-    setPLLevel(1);
-    $("#pl-cap").textContent = (p.name || "") + " · " + (p.trackCount || 0) + " 首";
-    $("#pl-bg").style.backgroundImage = p.art ? 'url("' + proxy(p.art) + '")' : "none";
-    $("#pl-row").innerHTML = '<div class="lempty" style="padding:140px 40px;color:rgba(255,255,255,.5)">正在读取曲目…</div>';
-    fetch("/json/nm/playlist?id=" + encodeURIComponent(p.id))
-      .then(function (r) { return r.json(); })
-      .then(function (d) { PL.songs = d.songs || []; renderPLView(); })
-      .catch(function () { $("#pl-row").innerHTML = '<div class="lempty" style="padding:140px 40px">曲目读取失败</div>'; });
-  }
   function renderPLView() {
     if (!PL.songs.length) {
-      $("#pl-row").innerHTML = '<div class="lempty" style="padding:140px 40px;color:rgba(255,255,255,.5)">这个歌单没有曲目</div>';
+      $("#pl-row").innerHTML = '<div class="lempty" style="padding:140px 40px;color:rgba(255,255,255,.5)">还没有播放内容</div>';
       return;
     }
     $("#pl-row").innerHTML = PL.songs.map(function (s, i) {
@@ -1289,25 +1242,16 @@
   }
   function plKey(k) {
     if (plClosing) return;        // 收回动画期间不响应
-    if (PL.level === 0) {
-      var n = PL.playlists.length;
-      if (k === "Escape" || k === "ArrowLeft") { closePL(); return; }
-      if (k === "ArrowUp") { PL.i = Math.max(0, PL.i - 1); paintPL(); return; }
-      if (k === "ArrowDown") { PL.i = Math.min(n - 1, PL.i + 1); paintPL(); return; }
-      if (k === "Enter") { openPLPlaylist(PL.i); return; }
-    } else {
-      var m = PL.songs.length;
-      if (k === "Escape") { closePL(); return; }
-      if (k === "ArrowDown") { setPLLevel(0); renderPLSheet(); loadPL(); return; }   // ↓ 去歌单目录
-      if (k === "ArrowLeft") { PL.j = Math.max(0, PL.j - 1); paintPL(); return; }
-      if (k === "ArrowRight") { PL.j = Math.min(Math.max(0, m - 1), PL.j + 1); paintPL(); return; }
-      if (k === "Enter" && m) {
-        playAt(PL.songs, PL.j, {
-          kind: PL.live ? (queueSrc.kind || "playlist") : "playlist",
-          id: PL.id, title: PL.title, from: "plist"
-        });
-        return;
-      }
+    var m = PL.songs.length;
+    if (k === "Escape") { closePL(); return; }
+    if (k === "ArrowLeft") { PL.j = Math.max(0, PL.j - 1); paintPL(); return; }
+    if (k === "ArrowRight") { PL.j = Math.min(Math.max(0, m - 1), PL.j + 1); paintPL(); return; }
+    if (k === "Enter" && m) {
+      playAt(PL.songs, PL.j, {
+        kind: PL.live ? (queueSrc.kind || "playlist") : "playlist",
+        id: PL.id, title: PL.title, from: "plist"
+      });
+      return;
     }
   }
 
@@ -1740,7 +1684,7 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape", "Backspace", "BrowserBack", "GoBack"].indexOf(k) > -1) e.preventDefault();
     if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
       // 搜索结果只是临时内容：先退回原来的主页，再谈别的
-      if (searchActive) { searchActive = false; switchTab(state.tab === 2 ? 0 : state.tab); return; }
+      if (searchActive) { closeSearch(); return; }
       // 返回：内容区 → 顶部菜单栏 → 播放列表；刚从播放列表退出来再按一次才回桌面
       if (state.row > 0) {
         state.row = 0;
@@ -1808,7 +1752,18 @@
   function closeSearch() {
     hideSearchBar();
     searchActive = false;
-    switchTab(0);
+    /* 退出来停在搜索这颗 tab 上（内容回主页，不回到「现在收听」那颗） */
+    state.tab = 0;
+    state.mode = "grid";
+    state.row = 0;
+    $$("#tabs .tab").forEach(function (t, i) { t.classList.toggle("on", i === 0); });
+    renderShelves(shelvesForTab(0).filter(Boolean));
+    var tabs = $$("#tabs .tab");
+    var si = -1;
+    tabs.forEach(function (t, i) { if (t.dataset && t.dataset.tab === "2") si = i; });
+    state.col = si >= 0 ? si : 0;
+    state.wantCol = state.col;
+    paint();
   }
   (function bindSearch() {
     var q = document.getElementById("q"), go = document.getElementById("qgo");
@@ -1864,8 +1819,6 @@
   });
   document.addEventListener("click", function (e) {
     if (e.target.closest("#tab-plist")) { openPL(); return; }
-    var plrow = e.target.closest("#pl .plrow");
-    if (plrow && state.mode === "plist" && PL.level === 0) { PL.i = +plrow.dataset.i; openPLPlaylist(PL.i); return; }
     var plcard = e.target.closest("#pl .pl-card");
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {
       PL.j = +plcard.dataset.i;
