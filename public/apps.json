@@ -1,0 +1,31 @@
+{
+  "apps": [
+    { "name": "HDMI 1", "color": ["#2f6df6", "#1b2f8f"], "icon": "hdmi", "label": true },
+    { "name": "Apple Music", "color": ["#ff2d55", "#8b0f2e"], "icon": "music" },
+    { "name": "哔哩哔哩", "color": ["#ff5f8a", "#ff2f56"], "icon": "tv" },
+    { "name": "Netflix", "color": ["#ffffff", "#f2f2f2"], "icon": "netflix", "dark": true },
+    { "name": "奇异果 TV", "color": ["#43d68a", "#0e8f5a"], "icon": "kiwi" },
+    { "name": "云视听", "color": ["#6a5cff", "#2b1fb0"], "icon": "cloud" },
+    { "name": "电视家", "color": ["#3b8cff", "#1256c8"], "icon": "tv" },
+    { "name": "应用商店", "color": ["#ff9b3d", "#f2691b"], "icon": "store" },
+    { "name": "影视快搜", "color": ["#ff5c5c", "#c81a1a"], "icon": "search" },
+    { "name": "AIDA64", "color": ["#8b1a1a", "#5c0d0d"], "icon": "gear" },
+    { "name": "文件管理", "color": ["#f0a03a", "#c8721a"], "icon": "folder2" },
+    { "name": "系统设置", "color": ["#f24d5c", "#b81f33"], "icon": "gear" },
+    { "name": "投屏", "color": ["#5b6bff", "#2a35b8"], "icon": "cast" },
+    { "name": "浏览器", "color": ["#39a7ff", "#1565c0"], "icon": "globe" },
+    { "name": "相册", "color": ["#ff8a5c", "#e2571f"], "icon": "photo" },
+    { "name": "音乐", "color": ["#ff5f7e", "#c81f45"], "icon": "music" },
+    { "name": "电视直播", "color": ["#3f7dfd", "#1546a8"], "icon": "tv" },
+    { "name": "芒果 TV", "color": ["#ff8a00", "#e35d00"], "icon": "kiwi" },
+    { "name": "优酷", "color": ["#38b6ff", "#0a7bd6"], "icon": "cloud" },
+    { "name": "爱奇艺", "color": ["#5ad35a", "#149c3f"], "icon": "store" },
+    { "name": "Kodi", "color": ["#8a6bff", "#4326b8"], "icon": "cast" },
+    { "name": "文件快传", "color": ["#4a5a7a", "#232c40"], "icon": "folder2" },
+    { "name": "时钟", "color": ["#2f3646", "#14181f"], "icon": "gear" },
+    { "name": "天气", "color": ["#4ea8ff", "#1f6fd0"], "icon": "globe" },
+    { "name": "游戏中心", "color": ["#ff5f3d", "#c8301a"], "icon": "music" },
+    { "name": "远程协助", "color": ["#43c6a7", "#1a8a75"], "icon": "cast" },
+    { "name": "Aerial", "color": ["#3fd0c9", "#1b7fbf"], "icon": "aerial" }
+  ]
+}

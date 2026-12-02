@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>在手机上登录 Apple Music</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;
+    padding:32px 24px;background:linear-gradient(180deg,#111113,#000);color:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  h1{font-size:24px;margin:0 0 8px}
+  p{color:rgba(255,255,255,.55);font-size:15px;line-height:1.6;margin:0 0 24px}
+  .card{background:rgba(255,255,255,.06);border-radius:20px;padding:22px;margin-bottom:16px}
+  .row{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+  .dot{width:34px;height:34px;border-radius:10px;background:linear-gradient(160deg,#fa2d48,#ff5f6d);display:grid;place-items:center}
+  .t{font-size:17px;font-weight:600}
+  .s{font-size:13px;color:rgba(255,255,255,.45);margin-top:2px}
+  button{
+    width:100%;height:54px;border:none;border-radius:27px;font-size:17px;font-weight:600;
+    background:#fa2d48;color:#fff;margin-top:6px;
+  }
+  button:disabled{background:rgba(255,255,255,.16);color:rgba(255,255,255,.4)}
+  .ok{color:#5eead4}
+  .err{color:#ff8a96}
+  .mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all;color:rgba(255,255,255,.35)}
+</style>
+</head>
+<body>
+  <div class="row">
+    <div class="dot">♪</div>
+    <div><div class="t">Apple Music</div><div class="s" id="tv">正在连接电视…</div></div>
+  </div>
+  <h1>在手机上完成登录</h1>
+  <p>授权后，登录凭证会自动回传到电视，电视端无需再输入密码。</p>
+
+  <div class="card">
+    <div id="status" class="s">准备中…</div>
+    <button id="go" disabled>使用 Apple ID 登录</button>
+  </div>
+
+  <p class="mono" id="hint"></p>
+
+<script>
+(function () {
+  var K = new URLSearchParams(location.search).get("k") || "";
+  var $ = function (s) { return document.querySelector(s); };
+  var setStatus = function (msg, cls) {
+    $("#status").textContent = msg;
+    $("#status").className = "s " + (cls || "");
+  };
+
+  if (!K) { setStatus("链接无效，请在电视上重新生成二维码", "err"); return; }
+
+  var music = null;
+
+  fetch("/json/auth/config")
+    .then(function (r) { return r.json(); })
+    .then(function (cfg) {
+      if (!cfg.developerToken) {
+        setStatus("电视端还没有配置 Developer Token，配好后重试", "err");
+        $("#hint").textContent = "在电视的账号页填入 MusicKit 的 Developer Token（JWT）";
+        return;
+      }
+      $("#tv").textContent = "已连接电视 · " + (cfg.storefront || "cn");
+      setStatus("点击下方按钮，进入 Apple 登录");
+
+      var s = document.createElement("script");
+      s.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+      s.async = true;
+      s.onload = function () {
+        MusicKit.configure({
+          developerToken: cfg.developerToken,
+          storefrontId: cfg.storefront || "cn",
+          app: { name: "AM for TV", build: "1.0.0" }
+        });
+        music = MusicKit.getInstance();
+        $("#go").disabled = false;
+      };
+      s.onerror = function () { setStatus("MusicKit 加载失败，检查网络", "err"); };
+      document.head.appendChild(s);
+    })
+    .catch(function () { setStatus("无法连接电视，请确认在同一个 Wi-Fi", "err"); });
+
+  $("#go").addEventListener("click", async function () {
+    if (!music) return;
+    $("#go").disabled = true;
+    setStatus("等待 Apple 授权…");
+    try {
+      var token = await music.authorize();     // 打开 Apple 登录，返回 Music-User-Token
+      setStatus("授权成功，正在回传…");
+      var r = await fetch("/json/auth/callback?k=" + encodeURIComponent(K), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ musicUserToken: token })
+      });
+      var d = await r.json();
+      if (d.ok) {
+        setStatus("已完成登录，可以关闭本页，回到电视", "ok");
+        $("#go").style.display = "none";
+      } else {
+        setStatus("回传失败：" + (d.error || "未知错误"), "err");
+        $("#go").disabled = false;
+      }
+    } catch (e) {
+      setStatus("授权被取消或失败：" + (e && e.message || e), "err");
+      $("#go").disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>

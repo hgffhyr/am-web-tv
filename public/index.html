@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AM for TV · Web</title>
+<link rel="stylesheet" href="/style.css?v=31">
+</head>
+<body>
+<div id="splash">
+  <div class="sp-icon">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <linearGradient id="spg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#fb5c74"></stop>
+          <stop offset="1" stop-color="#fa233b"></stop>
+        </linearGradient>
+      </defs>
+      <path fill="url(#spg)" d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"></path>
+    </svg>
+  </div>
+  <div class="sp-name">Apple Music</div>
+</div>
+<div id="stage">
+  <div id="top">
+    <div class="pill left" id="tabs">
+      <div class="tab on" data-tab="0">现在收听</div>
+      <div class="tab" data-tab="1">最新发行</div>
+      <div class="tab" data-tab="2">资料库</div>
+      <div class="tab search" data-tab="3"><span class="mag">⌕</span></div>
+    </div>
+    <div class="pill right">
+      <div class="tab" id="tab-playing">播放中</div>
+      <div class="tab" id="tab-account">账号</div>
+    </div>
+  </div>
+
+  <div id="content">
+    <div id="scroller"><div id="inner"></div></div>
+    <div id="loading">正在获取 Apple Music 数据…</div>
+    <div id="hint">方向键移动 · ← 进导航 · Enter 打开 · Esc 返回<br>F11 全屏效果最好</div>
+  </div>
+
+  <div id="detail">
+    <div id="d-bg"></div>
+    <div class="wrap">
+      <div class="cover" id="d-cover"></div>
+      <div class="body">
+        <div class="kicker" id="d-kicker">专辑</div>
+        <h2 id="d-title">—</h2>
+        <div class="sub" id="d-sub">—</div>
+        <div class="acts" id="d-acts">
+          <div class="btn primary" data-act="0">▶ 播放</div>
+          <div class="btn" data-act="1">⤨ 随机播放</div>
+        </div>
+        <div class="tracks" id="d-tracks"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="player">
+    <div class="bg" id="p-bg"></div>
+    <div class="veil"></div>
+    <div class="wrap">
+      <div class="left">
+        <div class="art" id="p-art"></div>
+        <div class="meta">
+          <div class="ico-sp"></div>
+          <div class="txt">
+            <div class="name" id="p-name">—</div>
+            <div class="artist" id="p-artist">—</div>
+            <div class="src" id="p-src"></div>
+          </div>
+          <div class="ico" id="p-queue" title="待播清单">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h11"/></svg>
+          </div>
+        </div>
+        <div class="bar">
+          <span class="time" id="p-t0">0:00</span>
+          <div class="track" id="p-track"><i id="p-progress"></i></div>
+          <span class="time" id="p-t1">-0:00</span>
+        </div>
+        <div class="ctrl" id="p-ctrl">
+          <div data-c="0" id="p-like" title="喜欢">
+            <svg viewBox="0 0 24 24"><path d="M12 3.6l2.62 5.62 6.13.8-4.5 4.24 1.15 6.06L12 17.4l-5.4 2.92 1.15-6.06-4.5-4.24 6.13-.8z"
+              fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+          </div>
+          <div data-c="1" title="上一首">
+            <svg viewBox="0 0 24 24"><path d="M18 5.5v13L8 12z" fill="currentColor"/><rect x="5" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/></svg>
+          </div>
+          <div data-c="2" id="p-play" title="播放/暂停">
+            <svg viewBox="0 0 24 24" id="p-play-svg">
+              <rect x="7" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/>
+              <rect x="13.4" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/></svg>
+          </div>
+          <div data-c="3" title="下一首">
+            <svg viewBox="0 0 24 24"><path d="M6 5.5v13L16 12z" fill="currentColor"/><rect x="16.4" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/></svg>
+          </div>
+          <div data-c="4" id="p-lbtn" title="全屏歌词">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+              <path d="M5 4.5h14a2 2 0 0 1 2 2v8.6a2 2 0 0 1-2 2h-8.2L6.3 21v-3.9H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z"/>
+              <circle cx="9" cy="11" r="1.15" fill="currentColor" stroke="none"/>
+              <circle cx="12.5" cy="11" r="1.15" fill="currentColor" stroke="none"/>
+              <circle cx="16" cy="11" r="1.15" fill="currentColor" stroke="none"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="lyrics" id="p-lyrics"><div class="inner" id="p-lyrics-inner"></div></div>
+    </div>
+  </div>
+
+  <!-- 资料库：左分类 + 右内容 -->
+  <div id="library">
+    <div class="lhead"><span id="l-title">资料库</span><span class="lnote" id="l-note"></span></div>
+    <div class="lwrap">
+      <div class="lcats" id="l-cats"></div>
+      <div class="lcontent" id="l-content"></div>
+    </div>
+  </div>
+
+  <!-- 账号：电视内登录 -->
+  <div id="account">
+    <div class="asheet">
+      <div class="ahead">账号</div>
+      <div id="a-body"></div>
+      <div class="afoot">Esc 关闭</div>
+    </div>
+  </div>
+
+  <!-- 长按确认：操作菜单 -->
+  <div id="menu">
+    <div class="sheet">
+      <div class="mhead">
+        <div class="mcover" id="m-cover"></div>
+        <div>
+          <div class="mt" id="m-title">—</div>
+          <div class="ms" id="m-sub">—</div>
+        </div>
+      </div>
+      <div class="mitems" id="m-items"></div>
+    </div>
+  </div>
+
+  <!-- 待播清单 -->
+  <div id="queue">
+    <div class="qbg" id="q-bg"></div>
+    <div class="qveil"></div>
+    <div class="qhead" id="q-head">待播清单</div>
+    <div class="qrow" id="q-row"></div>
+    <div class="qfoot" id="q-foot">← → 选择 · Enter 播放 · ↓ / Esc 返回</div>
+  </div>
+
+  <audio id="au" preload="none"></audio>
+  <div id="toast"></div>
+</div>
+<script src="/app.js?v=32"></script>
+</body>
+</html>

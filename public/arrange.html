@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7">
+<title>Aerial · 用手机整理</title>
+<style>
+  :root{ --bg:#f2f2f7; --card:#fff; --label:#000; --sec:rgba(60,60,67,.6); --sep:rgba(60,60,67,.16); --tint:#007aff; --danger:#ff3b30; }
+  @media (prefers-color-scheme: dark){ :root{ --bg:#000; --card:#1c1c1e; --label:#fff; --sec:rgba(235,235,245,.6); --sep:rgba(84,84,88,.6); --tint:#0a84ff; } }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{ margin:0; background:var(--bg); color:var(--label);
+    font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC",system-ui,sans-serif; }
+  header{ padding:26px 18px 8px; }
+  h1{ font-size:28px; margin:0 0 6px; letter-spacing:-.02em; }
+  p.sub{ margin:0; color:var(--sec); font-size:13.5px; }
+  .tip{ margin:14px 18px 0; padding:12px 14px; border-radius:14px; background:rgba(0,122,255,.1); color:var(--tint); font-size:13px; }
+  ul{ list-style:none; margin:16px 12px 40px; padding:0; background:var(--card); border-radius:18px; overflow:hidden; }
+  li{ display:flex; align-items:center; gap:10px; padding:11px 12px; border-bottom:.5px solid var(--sep); }
+  li:last-child{ border-bottom:0; }
+  li.hidden{ opacity:.42; }
+  .art{ width:34px; height:34px; border-radius:8px; flex:none; display:flex; align-items:center; justify-content:center;
+    font-size:15px; color:#fff; font-weight:700; }
+  .nm{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:15.5px; }
+  .nm input{ width:100%; font:inherit; border:0; background:transparent; color:inherit; padding:0; }
+  button{ font:inherit; border:0; background:none; color:var(--tint); padding:6px 8px; border-radius:9px; }
+  button:active{ background:rgba(0,122,255,.12); }
+  .mv{ color:var(--tint); font-size:18px; padding:4px 8px; }
+  .eye{ font-size:14px; color:var(--sec); }
+  .eye.on{ color:var(--tint); }
+  .bar{ position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(14px + env(safe-area-inset-bottom));
+    background:rgba(249,249,249,.9); backdrop-filter:blur(16px); border-top:.5px solid var(--sep);
+    display:flex; gap:12px; align-items:center; }
+  @media (prefers-color-scheme: dark){ .bar{ background:rgba(22,22,22,.9); } }
+  .bar span{ font-size:13px; color:var(--sec); }
+  .bar b{ margin-left:auto; font-size:13px; color:#34c759; }
+</style>
+</head>
+<body>
+<header>
+  <h1>整理主屏幕</h1>
+  <p class="sub">和电视上是同一份排列，改完立刻同步</p>
+</header>
+<div class="tip">按住 ↑ ↓ 调整顺序 · 点名字改名 · 点眼睛隐藏 / 显示</div>
+<ul id="list"></ul>
+<div class="bar"><span>顺序就是电视上从左到右、从上到下</span><b id="state">已同步</b></div>
+<script>
+let APPS = [], LAYOUT = { v:0, order:[], hidden:[], renames:{} };
+const ICONS = { hdmi:'▣', tv:'▭', cloud:'☁', netflix:'N', kiwi:'●', store:'▤', search:'⌕', gear:'⚙', folder2:'▰', cast:'⇱', globe:'◎', photo:'▧', music:'♪', aerial:'▲' };
+const $ = s => document.querySelector(s);
+
+function ordered(){
+  const byName = new Map(APPS.map(a => [a.name, a]));
+  const out = [];
+  (LAYOUT.order || []).forEach(n => { const a = byName.get(n); if (a){ out.push(a); byName.delete(n); } });
+  byName.forEach(a => out.push(a));
+  return out;
+}
+function render(){
+  const ul = $('#list');
+  ul.innerHTML = '';
+  ordered().forEach(a => {
+    const li = document.createElement('li');
+    const hidden = (LAYOUT.hidden || []).includes(a.name);
+    if (hidden) li.classList.add('hidden');
+    const nm = (LAYOUT.renames && LAYOUT.renames[a.name]) || a.name;
+    li.innerHTML =
+      '<div class="art" style="background:linear-gradient(135deg,' + a.color[0] + ',' + a.color[1] + ');color:' + (a.dark ? '#111' : '#fff') + '">' +
+        (ICONS[a.icon] || '•') + '</div>' +
+      '<div class="nm"><input value="' + nm.replace(/"/g, '&quot;') + '" data-name="' + a.name + '"></div>' +
+      '<button class="mv" data-up="' + a.name + '">↑</button>' +
+      '<button class="mv" data-down="' + a.name + '">↓</button>' +
+      '<button class="eye ' + (hidden ? '' : 'on') + '" data-eye="' + a.name + '">' + (hidden ? '隐藏' : '显示') + '</button>';
+    ul.appendChild(li);
+  });
+}
+function mark(){ $('#state').textContent = '同步中…'; $('#state').style.color = '#ff9f0a'; }
+async function save(){
+  mark();
+  const order = ordered().map(a => a.name);
+  try{
+    await fetch('/json/layout', { method:'POST', headers:{ 'content-type':'application/json' },
+      body: JSON.stringify({ order, hidden: LAYOUT.hidden || [], renames: LAYOUT.renames || {} }) });
+    $('#state').textContent = '已同步到电视';
+    $('#state').style.color = '#34c759';
+  }catch(e){ $('#state').textContent = '同步失败'; $('#state').style.color = '#ff3b30'; }
+}
+function move(name, dir){
+  const arr = ordered().map(a => a.name);
+  const i = arr.indexOf(name), j = i + dir;
+  if (i < 0 || j < 0 || j >= arr.length) return;
+  const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  LAYOUT.order = arr;
+  render(); save();
+}
+document.addEventListener('click', e => {
+  const up = e.target.closest('[data-up]'), dn = e.target.closest('[data-down]'), eye = e.target.closest('[data-eye]');
+  if (up) move(up.dataset.up, -1);
+  if (dn) move(dn.dataset.down, 1);
+  if (eye){
+    const n = eye.dataset.eye;
+    LAYOUT.hidden = LAYOUT.hidden || [];
+    const i = LAYOUT.hidden.indexOf(n);
+    if (i >= 0) LAYOUT.hidden.splice(i, 1); else LAYOUT.hidden.push(n);
+    render(); save();
+  }
+});
+document.addEventListener('change', e => {
+  const inp = e.target.closest('input[data-name]');
+  if (!inp) return;
+  LAYOUT.renames = LAYOUT.renames || {};
+  const v = inp.value.trim();
+  if (v && v !== inp.dataset.name) LAYOUT.renames[inp.dataset.name] = v; else delete LAYOUT.renames[inp.dataset.name];
+  save();
+});
+
+(async () => {
+  try{
+    const [apps, layout] = await Promise.all([
+      fetch('/apps.json').then(r => r.json()),
+      fetch('/json/layout').then(r => r.json())
+    ]);
+    APPS = apps.apps || [];
+    LAYOUT = Object.assign(LAYOUT, layout || {});
+    render();
+  }catch(e){ document.body.insertAdjacentHTML('beforeend', '<p style="padding:18px;color:#ff3b30">加载失败：' + e.message + '</p>'); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aerial 桌面 · Web 复刻</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+  :root{
+    --u: 1px;               /* 1dp，由 JS 按 960dp 基准计算 */
+    --label: #ffffff;
+    --label2: rgba(255,255,255,.72);
+  }
+  *{ box-sizing: border-box; margin:0; padding:0; }
+  html,body{ height:100%; background:#05070c; overflow:hidden; }
+  body{
+    display:flex; align-items:center; justify-content:center;
+    font-family:"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--label); -webkit-font-smoothing:antialiased;
+  }
+
+  /* ===== 舞台：16:9，所有尺寸按 --u 缩放 ===== */
+  #tv{
+    position:relative; overflow:hidden;
+    background:#0a1420;
+    box-shadow:0 40px 120px rgba(0,0,0,.8);
+    user-select:none;
+  }
+
+  /* ===== 壁纸（纯 CSS 合成，模拟夜间航拍） ===== */
+  .wall{ position:absolute; inset:0; overflow:hidden; transition:filter .45s ease, transform .6s ease;
+    background:#0a1420 url('/wall.png') center/cover no-repeat; will-change:transform; }
+  /* 停在主屏幕 10 秒后，壁纸像航拍一样缓慢移动；按键后停在当前画面 */
+  #tv.wallDrift:not(.gridmode) .wall{ animation:wallDrift 72s ease-in-out infinite alternate; }
+  #tv.wallHold .wall{ animation-play-state:paused; }
+  @keyframes wallDrift{
+    from{ transform:scale(1.03) translate3d(0,0,0); }
+    to{ transform:scale(1.13) translate3d(-1.6%,-1.2%,0); }
+  }
+  /* 换成实拍壁纸后，原来那套纯 CSS 航拍图层不再需要 */
+  .wall .sky, .wall .glow, .wall .city, .wall .water{ display:none; }
+  #tv.gridmode .wall{
+    transform:scale(1.06);
+    filter:blur(calc(9 * var(--u))) saturate(115%) brightness(.72);
+  }
+  .wall .sky{
+    position:absolute; inset:0;
+    background:
+      radial-gradient(120% 80% at 20% 0%, #4b7ea8 0%, #2c5578 32%, #16283c 68%, #0a1420 100%),
+      linear-gradient(180deg,#31556f 0%, #16283c 100%);
+  }
+  .wall .glow{
+    position:absolute; border-radius:50%; filter:blur(calc(60 * var(--u))); opacity:.55;
+  }
+  .wall .g1{ width:42%; height:60%; left:-6%; top:-12%; background:#7fb4d8; }
+  .wall .g2{ width:38%; height:52%; right:-4%; top:-8%; background:#3f6f95; }
+  .wall .g3{ width:70%; height:36%; left:52%; bottom:22%; background:#c98a4e; opacity:.28; }
+  .wall .g4{ width:40%; height:30%; left:8%; bottom:34%; background:#2f6b7a; opacity:.45; }
+  /* 城市灯带 */
+  .wall .city{
+    position:absolute; left:0; right:0; bottom:24%; height:16%;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,214,150,.55) 0 calc(.6 * var(--u)), transparent calc(.6 * var(--u)) calc(2.6 * var(--u))),
+      repeating-linear-gradient(90deg, rgba(120,200,255,.28) 0 calc(.5 * var(--u)), transparent calc(.5 * var(--u)) calc(4.2 * var(--u)));
+    filter: blur(calc(3.2 * var(--u)));
+    opacity:.28; mask-image:linear-gradient(180deg,transparent, #000 35%, #000 65%, transparent);
+  }
+  .wall .water{
+    position:absolute; left:0; right:0; bottom:0; height:30%;
+    background:linear-gradient(180deg, rgba(12,30,46,.2), #071019 70%);
+  }
+  .wall .vig{    position:absolute; inset:0;
+    background:
+      radial-gradient(140% 100% at 50% 30%, transparent 40%, rgba(0,0,0,.55) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 30%, transparent 52%, rgba(0,0,0,.65) 100%);
+  }
+  .wall .grain{
+    position:absolute; inset:0; opacity:.03; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ===== 时钟区 ===== */
+  #clock{
+    position:absolute; left:calc(56 * var(--u)); top:calc(28 * var(--u));
+    transition:opacity .4s ease, transform .4s ease;
+  }
+  /* 个性化：时钟大小与位置 */
+  #tv.clockBig #time{ font-size:calc(140 * var(--u)); }
+  #tv.clockBig #date{ font-size:calc(24 * var(--u)); }
+  #tv.clockBottom #clock{ top:auto; bottom:calc(186 * var(--u)); }
+  /* 个性化：不显示 App 名称 */
+  #tv.noNames .tile .name{ display:none; }
+  /* 个性化：焦点样式 */
+  #tv.focusGlass .tile.focused::after{ border-color:transparent; background:rgba(255,255,255,.22);
+    backdrop-filter:blur(calc(3 * var(--u))); box-shadow:none; }
+  #tv.focusSoft .tile.focused{ transform:scale(1.09); }
+  #tv.focusSoft .tile.focused::after{ border-color:rgba(255,255,255,.55); }
+  #date{
+    font-size:calc(19 * var(--u)); font-weight:600; letter-spacing:-.005em;
+    color:var(--label); text-shadow:0 calc(1 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.35);
+  }
+  #time{
+    font-size:calc(104 * var(--u)); font-weight:700; line-height:.98;
+    letter-spacing:-.04em; margin-top:calc(4 * var(--u));
+    text-shadow:0 calc(4 * var(--u)) calc(24 * var(--u)) rgba(0,0,0,.32);
+    font-variant-numeric:tabular-nums;
+  }
+  #weather{
+    display:flex; align-items:center; gap:calc(7 * var(--u));
+    font-size:calc(16 * var(--u)); font-weight:600; margin-top:calc(10 * var(--u));
+    color:var(--label); text-shadow:0 calc(1 * var(--u)) calc(6 * var(--u)) rgba(0,0,0,.4);
+  }
+
+  /* ===== 右上状态图标 ===== */
+  #status{
+    position:absolute; right:calc(42 * var(--u)); top:calc(30 * var(--u));
+    display:flex; align-items:center; gap:calc(18 * var(--u)); opacity:.9;
+  }
+  #status svg{ height:calc(20 * var(--u)); width:auto; fill:#fff; }
+
+  /* ===== 第一排玻璃底板 ===== */
+  #plate{
+    position:absolute; left:calc(30 * var(--u)); right:calc(30 * var(--u));
+    bottom:calc(30 * var(--u));
+    z-index:10;
+    padding:calc(20 * var(--u)) calc(26 * var(--u));
+    border-radius:calc(32 * var(--u));
+    background:rgba(255,255,255,.10);
+    border:calc(1.2 * var(--u)) solid rgba(255,255,255,.20);
+    backdrop-filter:blur(30px) saturate(150%);
+    -webkit-backdrop-filter:blur(30px) saturate(150%);
+    box-shadow:
+      inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.28),
+      0 calc(18 * var(--u)) calc(48 * var(--u)) rgba(0,0,0,.28);
+    transition:opacity .35s ease, transform .35s ease;
+  }
+  #plateRow{ display:flex; flex-direction:column; gap:calc(22 * var(--u)); }
+  #plateRow .row{ display:flex; gap:calc(var(--gap,34) * var(--u)); }
+
+  /* ===== 应用网格 ===== */
+  #gridWrap{
+    position:absolute; left:0; right:0; top:0; bottom:0; overflow:hidden;
+    z-index:5;
+    -webkit-mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 56px), transparent 100%);
+    mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 56px), transparent 100%);
+  }
+  #grid{
+    position:absolute; left:calc(56 * var(--u)); right:calc(56 * var(--u));
+    top:0; transition:transform .42s cubic-bezier(.22,.72,.2,1);
+  }
+  #grid .row{ display:flex; gap:calc(var(--gap,34) * var(--u)); margin-bottom:calc(50 * var(--u)); }
+
+  /* ===== 磁贴 ===== */
+  .tile{
+    position:relative; flex:none;
+    width:calc(var(--tw,142.4) * var(--u)); height:calc(var(--th,80.1) * var(--u));
+    border-radius:calc(12 * var(--u));
+    display:flex; align-items:center; justify-content:center;
+    overflow:visible;
+    transition:transform .18s cubic-bezier(.2,.7,.2,1), box-shadow .18s ease;
+    transform:scale(1);
+    will-change:transform;
+  }
+  .tile .art{ position:absolute; inset:0; border-radius:inherit; overflow:hidden; }
+  .tile.folder .art{ border-radius:inherit; }
+  .tile .ico{
+    position:relative; display:flex; align-items:center; justify-content:center;
+    gap:calc(10 * var(--u)); color:#fff; font-weight:600; font-size:calc(17 * var(--u));
+  }
+  .tile .ico svg{ height:calc(40 * var(--u)); width:auto; fill:#fff; }
+  .tile.labeled .ico{ flex-direction:column; gap:calc(7 * var(--u)); font-size:calc(15 * var(--u)); }
+  .tile.labeled .ico svg{ height:calc(34 * var(--u)); }
+  /* 焦点：1.15 倍 + 5dp 外白环 + 投影 */
+  .tile.focused{
+    transform:scale(1.15);
+    box-shadow:0 calc(12 * var(--u)) calc(28 * var(--u)) rgba(0,0,0,.45);
+    z-index:5;
+  }
+  .tile.focused::after{
+    content:""; position:absolute; inset:calc(-5 * var(--u));
+    border:calc(3 * var(--u)) solid rgba(255,255,255,.95);
+    border-radius:calc(16 * var(--u));
+    pointer-events:none;
+  }
+  .tile.pressing{ transform:scale(1.05); }
+
+  /* 文件夹磁贴 */
+  .tile.folder{ background:rgba(255,255,255,.14); backdrop-filter:blur(14px); }
+  .tile.folder .mini{ position:absolute; inset:0; padding:calc(9 * var(--u)); display:grid;
+    grid-template-columns:repeat(3,1fr); grid-auto-rows:1fr; gap:calc(6 * var(--u)); }
+  .tile.folder .mini i{ border-radius:calc(4 * var(--u)); background:rgba(255,255,255,.45); }
+
+  /* 名称（焦点时出现在磁贴下方） */
+  .tile .name{
+    position:absolute; left:0; right:0; bottom:calc(-27 * var(--u));
+    text-align:center; font-size:calc(14 * var(--u)); font-weight:500;
+    color:#fff; opacity:0; transition:opacity .18s ease;
+    text-shadow:0 calc(1 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.6);
+    white-space:nowrap;
+  }
+  .tile.focused .name{ opacity:1; }
+
+  /* ===== 控制中心（右上角玻璃卡片，按 aerial 原版结构） ===== */
+  #cc{
+    position:absolute; right:calc(44 * var(--u)); top:calc(28 * var(--u));
+    width:calc(306 * var(--u));
+    padding:calc(22 * var(--u)) calc(22 * var(--u)) calc(15 * var(--u));
+    border-radius:calc(30 * var(--u));
+    background:rgba(110,112,116,.34);
+    border:calc(1 * var(--u)) solid rgba(255,255,255,.15);
+    backdrop-filter:blur(50px) saturate(165%);
+    -webkit-backdrop-filter:blur(50px) saturate(165%);
+    box-shadow:0 calc(26 * var(--u)) calc(70 * var(--u)) rgba(0,0,0,.45);
+    display:none; flex-direction:column; color:#fff;
+    z-index:22;
+  }
+  #cc.open{ display:flex; animation:ccIn .34s cubic-bezier(.22,.61,.36,1); }
+  #cc.out{ display:flex; animation:ccOut .24s cubic-bezier(.4,0,.6,1) forwards; }
+  @keyframes ccIn{ from{ opacity:0; transform:translate3d(calc(30 * var(--u)),calc(-16 * var(--u)),0) scale(.95); } }
+  @keyframes ccOut{ to{ opacity:0; transform:translate3d(calc(30 * var(--u)),calc(-16 * var(--u)),0) scale(.95); } }
+
+  #cc .ccTop{ display:flex; align-items:flex-start; margin-bottom:calc(8 * var(--u)); }
+  #cc .ccTime{ font-size:calc(46 * var(--u)); font-weight:600; letter-spacing:-.025em; line-height:1; font-variant-numeric:tabular-nums; }
+  #cc .ccDate{ font-size:calc(13 * var(--u)); opacity:.75; margin-top:calc(6 * var(--u)); }
+  #cc .ccStat{ margin-left:auto; display:flex; gap:calc(9 * var(--u)); opacity:.92; }
+  #cc .ccStat svg{ width:calc(16 * var(--u)); height:calc(16 * var(--u)); fill:#fff; }
+
+  #cc .ccBtns{ display:flex; justify-content:space-between; margin:calc(2 * var(--u)) 0 calc(10 * var(--u)); }
+  #cc .ccBtn{ width:calc(70 * var(--u)); display:flex; flex-direction:column; align-items:center; gap:calc(6 * var(--u));
+    padding:calc(6 * var(--u)) 0 calc(7 * var(--u)); border-radius:calc(18 * var(--u));
+    transition:background .16s ease, transform .16s ease; }
+  #cc .ccBtn .disc{ width:calc(48 * var(--u)); height:calc(48 * var(--u)); border-radius:50%;
+    background:rgba(255,255,255,.17); display:flex; align-items:center; justify-content:center;
+    transition:background .16s ease; }
+  #cc .ccBtn svg{ width:calc(24 * var(--u)); height:calc(24 * var(--u)); fill:#fff; transition:fill .16s ease; }
+  #cc .ccBtn span{ font-size:calc(13 * var(--u)); font-weight:500; }
+  #cc .ccBtn.on{ background:rgba(255,255,255,.13); transform:scale(1.05); }
+  #cc .ccBtn.on .disc{ background:#fff; }
+  #cc .ccBtn.on svg{ fill:#111; }
+  #cc .ccBtn.on span{ font-weight:600; }
+
+  #cc .ccSlider{ display:flex; align-items:center; gap:calc(12 * var(--u));
+    padding:calc(11 * var(--u)) calc(15 * var(--u)); border-radius:calc(17 * var(--u));
+    background:rgba(255,255,255,.13); margin-bottom:calc(8 * var(--u));
+    transition:background .16s ease, transform .16s ease; }
+  #cc .ccSlider svg{ width:calc(18 * var(--u)); height:calc(18 * var(--u)); fill:#fff; flex:none; }
+  #cc .ccSlider .track{ position:relative; flex:1; height:calc(5 * var(--u)); border-radius:calc(3 * var(--u)); background:rgba(255,255,255,.26); }
+  #cc .ccSlider .track b{ position:absolute; left:0; top:0; bottom:0; border-radius:inherit; background:#fff; }
+  #cc .ccSlider .track i{ position:absolute; top:50%; width:calc(10 * var(--u)); height:calc(10 * var(--u));
+    margin-left:calc(-5 * var(--u)); transform:translateY(-50%); border-radius:50%; background:#fff;
+    box-shadow:0 calc(1 * var(--u)) calc(4 * var(--u)) rgba(0,0,0,.32); }
+  #cc .ccSlider .val{ width:calc(26 * var(--u)); text-align:right; font-size:calc(14 * var(--u)); font-weight:600; font-variant-numeric:tabular-nums; }
+  #cc .ccSlider.on{ background:rgba(255,255,255,.24); transform:scale(1.02); }
+
+  #cc .ccWide{ display:flex; align-items:center; gap:calc(12 * var(--u));
+    padding:calc(11 * var(--u)) calc(15 * var(--u)); border-radius:calc(17 * var(--u));
+    background:rgba(255,255,255,.13); transition:background .16s ease, transform .16s ease; }
+  #cc .ccWide svg{ width:calc(19 * var(--u)); height:calc(19 * var(--u)); fill:#fff; }
+  #cc .ccWide span{ font-size:calc(15 * var(--u)); font-weight:500; }
+  #cc .ccWide.on{ background:rgba(255,255,255,.24); transform:scale(1.02); }
+
+  #cc .ccFoot{ display:flex; align-items:center; gap:calc(7 * var(--u)); margin-top:calc(10 * var(--u));
+    font-size:calc(11.5 * var(--u)); opacity:.62; }
+  #cc .ccFoot .dot{ width:calc(6 * var(--u)); height:calc(6 * var(--u)); border-radius:50%; background:#4ade80; }
+  #cc .ccFoot .ver{ margin-left:auto; }
+
+  /* ===== 个性化 ===== */
+  #pers{ position:absolute; inset:0; z-index:26; display:none; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.42); backdrop-filter:blur(calc(10 * var(--u))); }
+  #pers.open{ display:flex; animation:persFade .26s ease; }
+  #pers.out{ display:flex; animation:persFadeOut .22s ease forwards; }
+  @keyframes persFade{ from{ opacity:0; } }
+  @keyframes persFadeOut{ to{ opacity:0; } }
+  #pers .panel{ width:calc(600 * var(--u)); max-height:calc(536 * var(--u)); overflow:hidden;
+    border-radius:calc(26 * var(--u)); padding:calc(20 * var(--u)) calc(24 * var(--u)) calc(12 * var(--u));
+    background:rgba(58,58,62,.78); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
+    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
+    animation:persIn .36s cubic-bezier(.22,.61,.36,1); }
+  @keyframes persIn{ from{ opacity:0; transform:translateY(calc(18 * var(--u))) scale(.97); } }
+  #pers h3{ margin:0 0 calc(14 * var(--u)); font-size:calc(24 * var(--u)); font-weight:600; letter-spacing:-.01em; }
+  #pers .list{ max-height:none; overflow:hidden; }
+  #pers .pRow{ display:flex; align-items:center; gap:calc(12 * var(--u));
+    padding:calc(8 * var(--u)) calc(16 * var(--u)); border-radius:calc(14 * var(--u));
+    font-size:calc(15 * var(--u)); transition:background .14s ease, color .14s ease, transform .14s ease; }
+  #pers .pRow .v{ margin-left:auto; font-size:calc(14 * var(--u)); opacity:.62; font-variant-numeric:tabular-nums; }
+  #pers .pRow.on{ background:#fff; color:#111; transform:scale(1.012); }
+  #pers .pRow.on .v{ opacity:.72; }
+  #pers .pFoot{ margin-top:calc(12 * var(--u)); font-size:calc(11.5 * var(--u)); opacity:.5; }
+
+  /* ===== 文件夹子页面 ===== */
+  #folder{ position:absolute; inset:0; z-index:30; display:none;
+    background:rgba(0,0,0,.4); backdrop-filter:blur(calc(18 * var(--u))); }
+  #folder.open{ display:flex; align-items:center; justify-content:center; animation:persFade .26s ease; }
+  #folder.out{ display:flex; align-items:center; justify-content:center; animation:persFadeOut .2s ease forwards; }
+  #folder .fpanel{ width:calc(752 * var(--u)); padding:calc(26 * var(--u)) calc(30 * var(--u)) calc(46 * var(--u));
+    border-radius:calc(30 * var(--u)); background:rgba(44,44,48,.62);
+    border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
+    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
+    animation:persIn .36s cubic-bezier(.22,.61,.36,1); }
+  #folder .fTitle{ font-size:calc(28 * var(--u)); font-weight:600; margin-bottom:calc(18 * var(--u)); letter-spacing:-.01em; }
+  #folder .fgrid{ display:grid; grid-template-columns:repeat(4,1fr); gap:calc(50 * var(--u)) calc(24 * var(--u)); }
+  #folder .tile{ width:100%; height:auto; aspect-ratio:16 / 9; }
+  #folder .tile .name{ opacity:1; }
+  #folder .fFoot{ margin-top:calc(26 * var(--u)); font-size:calc(12 * var(--u)); opacity:.5; }
+
+  /* ===== 图标库 ===== */
+  #icons{ position:absolute; inset:0; z-index:30; display:none;
+    background:rgba(0,0,0,.42); backdrop-filter:blur(calc(12 * var(--u))); }
+  #icons.open{ display:flex; align-items:center; justify-content:center; animation:persFade .26s ease; }
+  #icons .ipanel{ width:calc(720 * var(--u)); padding:calc(24 * var(--u)) calc(26 * var(--u)) calc(18 * var(--u));
+    border-radius:calc(28 * var(--u)); background:rgba(52,52,56,.8);
+    border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
+    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
+    animation:persIn .34s cubic-bezier(.22,.61,.36,1); }
+  #icons h3{ margin:0 0 calc(16 * var(--u)); font-size:calc(22 * var(--u)); font-weight:600; }
+  #icons .igrid{ display:grid; grid-template-columns:repeat(4,1fr); gap:calc(20 * var(--u)); }
+  #icons .cand{ position:relative; border-radius:calc(12 * var(--u)); overflow:hidden; aspect-ratio:16 / 9;
+    transition:transform .16s ease, box-shadow .16s ease; }
+  #icons .cand .art{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+  #icons .cand svg{ height:calc(34 * var(--u)); width:auto; }
+  #icons .cand .lbl{ position:absolute; left:0; right:0; bottom:0; padding:calc(4 * var(--u)) calc(7 * var(--u));
+    font-size:calc(10.5 * var(--u)); background:linear-gradient(transparent, rgba(0,0,0,.6)); }
+  #icons .cand.on{ transform:scale(1.05); box-shadow:0 0 0 calc(3 * var(--u)) #fff; }
+  #icons .iFoot{ margin-top:calc(14 * var(--u)); font-size:calc(11.5 * var(--u)); opacity:.5; }
+
+  /* ===== 用手机整理 ===== */
+  #phone{ position:absolute; inset:0; z-index:30; display:none;
+    background:rgba(0,0,0,.45); backdrop-filter:blur(calc(10 * var(--u))); }
+  #phone.open{ display:flex; align-items:center; justify-content:center; animation:persFade .26s ease; }
+  #phone .qpanel{ display:flex; gap:calc(26 * var(--u)); align-items:center;
+    width:calc(660 * var(--u)); padding:calc(26 * var(--u)); border-radius:calc(28 * var(--u));
+    background:rgba(52,52,56,.84); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
+    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
+    animation:persIn .34s cubic-bezier(.22,.61,.36,1); }
+  #phone .qrbox{ width:calc(190 * var(--u)); height:calc(190 * var(--u)); border-radius:calc(14 * var(--u));
+    background:#fff; padding:calc(8 * var(--u)); flex:none; }
+  #phone .qrbox img{ width:100%; height:100%; display:block; image-rendering:pixelated; }
+  #phone h3{ margin:0 0 calc(10 * var(--u)); font-size:calc(22 * var(--u)); font-weight:600; }
+  #phone .qurl{ font-size:calc(13 * var(--u)); opacity:.75; word-break:break-all; margin-bottom:calc(10 * var(--u)); }
+  #phone .qhint{ font-size:calc(12 * var(--u)); opacity:.55; line-height:1.5; }
+  #phone .qfoot{ margin-top:calc(14 * var(--u)); font-size:calc(11 * var(--u)); opacity:.45; }
+
+  /* ===== 屏保媒体 ===== */
+  #saver .sBg{ position:absolute; inset:0; background:none; animation:none; }
+  #saver .sBg img, #saver .sBg video{ position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; opacity:0; transition:opacity .9s ease; }
+  #saver .sBg .show{ opacity:1; }
+  #saver.ken .sBg img.show{ animation:sDrift 46s ease-in-out infinite alternate; }
+
+  /* ===== 长按菜单 ===== */
+  #menu{ position:absolute; z-index:28; display:none; width:calc(230 * var(--u));
+    padding:calc(9 * var(--u)); border-radius:calc(20 * var(--u));
+    background:rgba(58,58,62,.82); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
+    backdrop-filter:blur(40px) saturate(160%); color:#fff;
+    box-shadow:0 calc(22 * var(--u)) calc(60 * var(--u)) rgba(0,0,0,.5); }
+  #menu.open{ display:block; animation:persIn .3s cubic-bezier(.22,.61,.36,1); }
+  #menu .mItem{ padding:calc(10 * var(--u)) calc(14 * var(--u)); border-radius:calc(12 * var(--u));
+    font-size:calc(14 * var(--u)); white-space:nowrap; }
+  #menu .mItem.on{ background:#fff; color:#111; }
+  #menu .mItem.danger.on{ background:#ff453a; color:#fff; }
+  #menu .mTitle{ padding:calc(6 * var(--u)) calc(14 * var(--u)) calc(9 * var(--u));
+    font-size:calc(12 * var(--u)); opacity:.55; }
+
+  /* ===== 屏保 ===== */
+  #saver{ position:fixed; inset:0; z-index:60; display:none; background:#000; overflow:hidden; }
+  #saver.open{ display:block; animation:persFade .6s ease; }
+  #saver .sBg{ position:absolute; inset:-4%; background:#0a1420 url('/wall.png') center/cover no-repeat;
+    animation:sDrift 70s ease-in-out infinite alternate; }
+  #saver .sVig{ position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.2) 45%, rgba(0,0,0,.6)); }
+  #saver .sClock{ position:absolute; left:8%; top:50%; transform:translateY(-50%); color:#fff; }
+  #saver .sTime{ font-size:calc(230 * var(--u)); font-weight:700; line-height:.92; letter-spacing:-.045em;
+    font-variant-numeric:tabular-nums; text-shadow:0 calc(6 * var(--u)) calc(40 * var(--u)) rgba(0,0,0,.5); }
+  #saver .sDate{ font-size:calc(30 * var(--u)); font-weight:600; opacity:.9; margin-top:calc(10 * var(--u)); }
+  @keyframes sDrift{ from{ transform:scale(1.02) translate3d(0,0,0); } to{ transform:scale(1.14) translate3d(-2%,-1.5%,0); } }
+
+  /* ===== Apple Music 视图 ===== */
+  #music{
+    position:absolute; inset:0; z-index:50; display:none;
+    background:radial-gradient(120% 90% at 15% 0%, #2a1216 0%, #150b0e 38%, #0a0708 100%);
+    flex-direction:column; padding:calc(30 * var(--u)) calc(56 * var(--u)) 0;
+  }
+  #music.open{ display:flex; animation:mIn .28s ease; }
+  @keyframes mIn{ from{ opacity:0; transform:scale(1.02); } }
+
+  #music .mBar{ display:flex; align-items:center; gap:calc(26 * var(--u)); margin-bottom:calc(22 * var(--u)); }
+  #music .mLogo{ display:flex; align-items:center; gap:calc(9 * var(--u));
+    font-size:calc(19 * var(--u)); font-weight:600; letter-spacing:-.01em; }
+  #music .mLogo svg{ height:calc(21 * var(--u)); fill:#fff; }
+  #music .mTabs{ display:flex; gap:calc(10 * var(--u)); margin-left:calc(14 * var(--u)); }
+  #music .mTab{
+    padding:calc(8 * var(--u)) calc(16 * var(--u)); border-radius:calc(14 * var(--u));
+    font-size:calc(15 * var(--u)); font-weight:500; color:rgba(255,255,255,.6);
+    border:calc(2.5 * var(--u)) solid transparent; transition:all .16s ease;
+  }
+  #music .mTab.on{ color:#fff; background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.95); transform:scale(1.04); }
+  #music .mClock{ margin-left:auto; font-size:calc(15 * var(--u)); color:rgba(255,255,255,.55); }
+
+  #music .mBody{ flex:1; overflow:hidden; }
+  #music .shelf{ margin-bottom:calc(26 * var(--u)); transition:opacity .3s ease; }
+  #music .shelfTitle{ font-size:calc(21 * var(--u)); font-weight:600; margin-bottom:calc(14 * var(--u)); letter-spacing:-.01em; }
+  #music .cards{ display:flex; gap:calc(22 * var(--u)); }
+
+  .card{ flex:none; width:calc(196 * var(--u)); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  .card .art{
+    width:100%; aspect-ratio:1/1; border-radius:calc(11 * var(--u)); position:relative;
+    display:flex; align-items:center; justify-content:center; overflow:visible;
+  }
+  .card .art svg{ height:calc(44 * var(--u)); fill:rgba(255,255,255,.9); }
+  .card .t{ margin-top:calc(9 * var(--u)); font-size:calc(14 * var(--u)); font-weight:500;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .s{ font-size:calc(12.5 * var(--u)); color:rgba(255,255,255,.55);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card.on{ transform:scale(1.13); z-index:3; }
+  .card.on .art{ box-shadow:0 calc(14 * var(--u)) calc(34 * var(--u)) rgba(0,0,0,.55); }
+  .card.on .art::after{
+    content:""; position:absolute; inset:calc(-5 * var(--u));
+    border:calc(3 * var(--u)) solid rgba(255,255,255,.95);
+    border-radius:calc(15 * var(--u));
+  }
+
+  /* 正在播放条 */
+  #nowPlay{
+    position:absolute; left:calc(56 * var(--u)); right:calc(56 * var(--u)); bottom:calc(18 * var(--u));
+    height:calc(56 * var(--u)); border-radius:calc(16 * var(--u));
+    background:rgba(255,255,255,.10); border:calc(1 * var(--u)) solid rgba(255,255,255,.16);
+    backdrop-filter:blur(24px);
+    display:flex; align-items:center; gap:calc(12 * var(--u)); padding:0 calc(16 * var(--u));
+    font-size:calc(14 * var(--u)); opacity:0; transform:translateY(calc(12 * var(--u)));
+    transition:opacity .25s ease, transform .25s ease;
+  }
+  #nowPlay.show{ opacity:1; transform:none; }
+  #nowPlay .npArt{ width:calc(38 * var(--u)); height:calc(38 * var(--u)); border-radius:calc(7 * var(--u)); }
+  #nowPlay .npSub{ color:rgba(255,255,255,.55); font-size:calc(12.5 * var(--u)); }
+
+  /* ===== 提示条 ===== */
+  #hint{
+    position:absolute; left:50%; transform:translateX(-50%); top:calc(26 * var(--u));
+    padding:calc(8 * var(--u)) calc(18 * var(--u)); border-radius:calc(18 * var(--u));
+    background:rgba(255,255,255,.12); border:calc(1 * var(--u)) solid rgba(255,255,255,.18);
+    backdrop-filter:blur(20px); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.88);
+    opacity:0; transition:opacity .3s ease; white-space:nowrap; z-index:60;
+  }
+  #hint.show{ opacity:1; }
+
+  /* OSD 打开应用时的浮层 */
+  #osd{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(4,8,14,.55); backdrop-filter:blur(6px);
+    opacity:0; pointer-events:none; transition:opacity .25s ease; z-index:40;
+  }
+  #osd.show{ opacity:1; }
+  #osd .card{
+    padding:calc(26 * var(--u)) calc(40 * var(--u)); border-radius:calc(24 * var(--u));
+    background:rgba(255,255,255,.12); border:calc(1 * var(--u)) solid rgba(255,255,255,.22);
+    text-align:center;
+  }
+  #osd .card b{ display:block; font-size:calc(26 * var(--u)); font-weight:600; margin-bottom:calc(8 * var(--u)); }
+  #osd .card span{ font-size:calc(14 * var(--u)); color:rgba(255,255,255,.75); }
+  /* 应用容器：音乐应用驻在里面，回桌面只是隐藏，不卸载 → 继续播放 */
+  #appHost{ position:fixed; inset:0; z-index:60; background:#000;
+    opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease; }
+  #appHost.on{ opacity:1; visibility:visible; pointer-events:auto; }
+  #appHost iframe{ width:100%; height:100%; border:0; display:block; background:#000; }  /* 实拍壁纸偏亮，给左上角时钟和底部图标条压一点底 */
+  .wall::after{ content:""; position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(104deg, rgba(0,0,0,.46) 0%, rgba(0,0,0,.22) 26%, rgba(0,0,0,0) 52%),
+      linear-gradient(180deg, rgba(0,0,0,.30) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 68%, rgba(0,0,0,.42) 100%); }
+  #clock{ text-shadow:0 calc(2 * var(--u)) calc(22 * var(--u)) rgba(0,0,0,.5); }
+  #gridWrap{ text-shadow:0 calc(1 * var(--u)) calc(10 * var(--u)) rgba(0,0,0,.55); }</style>
+</head>
+<body>
+<div id="appHost"><iframe id="appFrame" title="Apple Music"></iframe></div>
+
+
+<div id="tv">
+  <!-- 壁纸 -->
+  <div class="wall">
+    <div class="sky"></div>
+    <div class="glow g1"></div>
+    <div class="glow g2"></div>
+    <div class="glow g3"></div>
+    <div class="glow g4"></div>
+    <div class="city"></div>
+    <div class="water"></div>
+    <div class="vig"></div>
+    <div class="grain"></div>
+  </div>
+
+  <!-- 时钟 -->
+  <div id="clock">
+    <div id="date"></div>
+    <div id="time"></div>
+    <div id="weather">
+      <svg viewBox="0 0 24 24" height="18"><path d="M6.5 18a4.5 4.5 0 0 1-.3-8.99A6 6 0 0 1 17.7 10a4 4 0 0 1-.7 8H6.5z"/></svg>
+      <span id="weatherText">17° 武汉 · 多云 · 最高 19° 最低 15°</span>
+    </div>
+  </div>
+
+  <!-- 状态图标 -->
+  <div id="status">
+    <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 3.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+  </div>
+
+  <!-- 第一排玻璃底板 -->
+  <div id="plate"><div id="plateRow"></div></div>
+
+  <!-- 网格 -->
+  <div id="gridWrap"><div id="grid"></div></div>
+
+  <!-- 控制中心（右上角） -->
+  <div id="cc">
+    <div class="ccTop">
+      <div>
+        <div class="ccTime" id="ccTime">12:52</div>
+        <div class="ccDate" id="ccDate">11月4日 星期三</div>
+      </div>
+      <div class="ccStat">
+        <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 3.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+      </div>
+    </div>
+
+    <div class="ccBtns">
+      <div class="ccBtn" data-act="input">
+        <div class="disc"><svg viewBox="0 0 24 24"><path d="M3 7h18l-2.2 8H5.2L3 7zm6.4 1.6 1.3 3.6h3.2l1.4-3.6h-1.8l-.7 2.2h-1.2l-.7-2.2H9.4zM6 17.5h12V19H6z"/></svg></div>
+        <span>信号源</span>
+      </div>
+      <div class="ccBtn" data-act="net">
+        <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg></div>
+        <span>网络</span>
+      </div>
+      <div class="ccBtn" data-act="settings">
+        <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.1-.8-.5-1.3.9-2-1.7-1.7-2 .9-1.3-.5L13.5 4h-3l-.8 2.1-1.3.5-2-.9L4.7 7.4l.9 2-.5 1.3L3 12v3l2.1.8.5 1.3-.9 2 1.7 1.7 2-.9 1.3.5.8 2.1h3l.8-2.1 1.3-.5 2 .9 1.7-1.7-.9-2 .5-1.3L21 15v-3z"/></svg></div>
+        <span>设置</span>
+      </div>
+    </div>
+
+    <div class="ccSlider" data-act="volume">
+      <svg viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4V9zm11.5-1.2 1.4-1.4a6.5 6.5 0 0 1 0 9.2l-1.4-1.4a4.5 4.5 0 0 0 0-6.4z"/></svg>
+      <span class="track"><b id="volBar" style="width:14%"></b><i id="volKnob" style="left:14%"></i></span>
+      <span class="val" id="volVal">14</span>
+    </div>
+    <div class="ccSlider" data-act="bright">
+      <svg viewBox="0 0 24 24"><path d="M12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm0 2.2a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6zM11.2 1h1.6v3h-1.6V1zm0 19h1.6v3h-1.6v-3zM1 11.2h3v1.6H1v-1.6zm19 0h3v1.6h-3v-1.6zM4.2 2.8l1.1-1.1 2.1 2.1-1.1 1.1-2.1-2.1zm14.4 17.2 1.1-1.1-2.1-2.1-1.1 1.1 2.1 2.1zM19.8 2.8l2.1 2.1-1.1 1.1-2.1-2.1 1.1-1.1zM5.3 20l-2.1 2.1-1.1-1.1 2.1-2.1L5.3 20z"/></svg>
+      <span class="track"><b id="briBar" style="width:25%"></b><i id="briKnob" style="left:25%"></i></span>
+      <span class="val" id="briVal">25</span>
+    </div>
+
+    <div class="ccWide" data-act="pers">
+      <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5zm2 12h12l-4-6-3 4-2-2-3 4z"/></svg>
+      <span>个性化</span>
+    </div>
+
+    <div class="ccFoot"><span class="dot"></span><span>桌面守护已开启</span><span class="ver">Aerial 网页版</span></div>
+  </div>
+
+  <!-- 个性化面板 -->
+  <div id="pers">
+    <div class="panel">
+      <h3>个性化</h3>
+      <div class="list" id="persList"></div>
+      <div class="pFoot">← → 修改 · ↑ ↓ 选择 · 返回键关闭</div>
+    </div>
+  </div>
+
+  <!-- 长按菜单 -->
+  <div id="menu">
+    <div class="mTitle" id="menuTitle">应用</div>
+    <div class="mItem" data-act="move">移动</div>
+    <div class="mItem" data-act="folder">移到文件夹</div>
+    <div class="mItem" data-act="icons">更换图标</div>
+    <div class="mItem" data-act="hide">从主屏幕隐藏</div>
+    <div class="mItem" data-act="boot">开机时打开</div>
+    <div class="mItem" data-act="info">应用信息</div>
+  </div>
+
+  <!-- 文件夹子页面 -->
+  <div id="folder">
+    <div class="fpanel">
+      <div class="fTitle" id="fTitle">系统应用</div>
+      <div class="fgrid" id="fGrid"></div>
+      <div class="fFoot">Enter 打开 · 返回键收起</div>
+    </div>
+  </div>
+
+  <!-- 图标库 -->
+  <div id="icons">
+    <div class="ipanel">
+      <h3 id="iconsTitle">图标库</h3>
+      <div class="igrid" id="iconsGrid"></div>
+      <div class="iFoot">← → ↑ ↓ 选择 · Enter 应用 · 返回键取消</div>
+    </div>
+  </div>
+
+  <!-- 用手机整理 -->
+  <div id="phone">
+    <div class="qpanel">
+      <div class="qrbox"><img id="qrImg" alt="二维码"></div>
+      <div>
+        <h3>用手机整理主屏幕</h3>
+        <div class="qurl" id="phoneUrl">—</div>
+        <div class="qhint">手机和电视连同一个 Wi-Fi，扫码后可以拖动排序、改名、隐藏 App，改完电视上立刻同步。</div>
+        <div class="qfoot">返回键关闭</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 屏保 -->
+  <div id="saver">
+    <div class="sBg"><img id="sPhoto" alt=""><video id="sVideo" muted playsinline></video></div>
+    <div class="sVig"></div>
+    <div class="sClock">
+      <div class="sTime" id="sTime">12:52</div>
+      <div class="sDate" id="sDate">11月4日 星期三</div>
+    </div>
+  </div>
+
+  <!-- ===== Apple Music（磁贴进入） ===== -->
+  <div id="music">
+    <div class="mBar">
+      <div class="mLogo">
+        <svg viewBox="0 0 24 24"><path d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"/></svg>
+        <span>Music</span>
+      </div>
+      <div class="mTabs" id="mTabs"></div>
+      <div class="mClock" id="mClock"></div>
+    </div>
+    <div class="mBody" id="mBody"></div>
+    <div id="nowPlay">
+      <div class="npArt" id="npArt"></div>
+      <div>
+        <div id="npTitle">未在播放</div>
+        <div class="npSub" id="npSub">按 Enter 开始播放</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint"></div>
+</div>
+
+<script>
+/* ================= 数据 ================= */
+const apps = [
+  { name:'HDMI 1', color:['#2f6df6','#1b2f8f'], icon:'hdmi', label:true },
+  { name:'Apple Music', color:['#ff2d55','#8b0f2e'], icon:'music' },
+  { name:'哔哩哔哩', color:['#ff5f8a','#ff2f56'], icon:'tv' },
+  { name:'Netflix', color:['#ffffff','#f2f2f2'], icon:'netflix', dark:true },
+  { name:'奇异果 TV', color:['#43d68a','#0e8f5a'], icon:'kiwi' },
+  { name:'云视听', color:['#6a5cff','#2b1fb0'], icon:'cloud' },
+  { name:'电视家', color:['#3b8cff','#1256c8'], icon:'tv' },
+  { name:'应用商店', color:['#ff9b3d','#f2691b'], icon:'store' },
+  { name:'影视快搜', color:['#ff5c5c','#c81a1a'], icon:'search' },
+  { name:'AIDA64', color:['#8b1a1a','#5c0d0d'], icon:'gear' },
+  { name:'文件管理', color:['#f0a03a','#c8721a'], icon:'folder2' },
+  { name:'系统设置', color:['#f24d5c','#b81f33'], icon:'gear' },
+  { name:'投屏', color:['#5b6bff','#2a35b8'], icon:'cast' },
+  { name:'浏览器', color:['#39a7ff','#1565c0'], icon:'globe' },
+  { name:'相册', color:['#ff8a5c','#e2571f'], icon:'photo' },
+  { name:'音乐', color:['#ff5f7e','#c81f45'], icon:'music' },
+  { name:'电视直播', color:['#3f7dfd','#1546a8'], icon:'tv' },
+  { name:'芒果 TV', color:['#ff8a00','#e35d00'], icon:'kiwi' },
+  { name:'优酷', color:['#38b6ff','#0a7bd6'], icon:'cloud' },
+  { name:'爱奇艺', color:['#5ad35a','#149c3f'], icon:'store' },
+  { name:'Kodi', color:['#8a6bff','#4326b8'], icon:'cast' },
+  { name:'文件快传', color:['#4a5a7a','#232c40'], icon:'folder2' },
+  { name:'时钟', color:['#2f3646','#14181f'], icon:'gear' },
+  { name:'天气', color:['#4ea8ff','#1f6fd0'], icon:'globe' },
+  { name:'游戏中心', color:['#ff5f3d','#c8301a'], icon:'music' },
+  { name:'远程协助', color:['#43c6a7','#1a8a75'], icon:'cast' },
+  { name:'Aerial', color:['#3fd0c9','#1b7fbf'], icon:'aerial' }
+];
+
+/* ===== 文件夹 / 改名 / 图标库（存在 localStorage，手机整理也会写） ===== */
+const FOLDER_NAME = '系统应用';
+let FOLDER_ITEMS = ['电视家','应用商店','影视快搜','AIDA64','文件管理','系统设置','投屏','浏览器','相册','Kodi'];
+const RENAMES = {};
+const ART_OVERRIDES = {};
+try { Object.assign(RENAMES, JSON.parse(localStorage.getItem('aerialWeb.renames') || '{}')); } catch(e){}
+try { Object.assign(ART_OVERRIDES, JSON.parse(localStorage.getItem('aerialWeb.art') || '{}')); } catch(e){}
+function dispName(a){ return RENAMES[a.name] || a.name; }
+function folderObj(){
+  return { name: FOLDER_NAME, folder: true,
+    items: FOLDER_ITEMS.map(n => apps.find(a => a.name === n)).filter(Boolean) };
+}
+
+const ART_SETS = [
+  { c1:'#ff5f6d', c2:'#7a1220' },
+  { c1:'#2f6df6', c2:'#101a4d' },
+  { c1:'#43d68a', c2:'#0b5c3c' },
+  { c1:'#f0a03a', c2:'#7a3d0a' },
+  { c1:'#8a6bff', c2:'#2b1668' },
+  { c1:'#22c1c3', c2:'#0b4a5c' },
+  { c1:'#f2f2f2', c2:'#c9c9cf', dark:true },
+  { c1:'#2b2b30', c2:'#0d0d10' }
+];
+
+
+/* ================= 尺寸：1dp = stageW/960 ================= */
+const DP_W = 960, DP_H = 540;
+function fitStage(){
+  const w = Math.min(window.innerWidth, window.innerHeight * 16 / 9);
+  const tv = document.getElementById('tv');
+  tv.style.width = w + 'px';
+  tv.style.height = (w * 9 / 16) + 'px';
+  document.documentElement.style.setProperty('--u', (w / DP_W) + 'px');
+}
+fitStage();
+addEventListener('resize', fitStage);
+
+/* ================= 图标 ================= */
+const ICONS = {
+  hdmi:'<svg viewBox="0 0 24 24"><path d="M3 8h18l-2 7H5L3 8zm6 1.5 1.2 3.4h3.6L15 9.5h-1.6l-.6 2h-1.6l-.6-2H9zM6 17h12v1.6H6z"/></svg>',
+  tv:'<svg viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4.6l2.1 2.4-1.2 1L13.4 18h-2.8l-2.9 3.4-1.2-1L8.6 18H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>',
+  cloud:'<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18 10.2 4 4 0 0 1 17.5 18H7z"/></svg>',
+  netflix:'<svg viewBox="0 0 24 24" style="fill:#e50914"><path d="M6 3h3.6l4.8 11.4V3H18v18h-3.4L9.6 9.2V21H6V3z"/></svg>',
+  kiwi:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',
+  store:'<svg viewBox="0 0 24 24"><path d="M5 4h14l1.4 4H3.6L5 4zm-.5 5h15v11H4.5V9zm3 3v5h9v-5h-9z"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 1 4.1 11.6l4.4 4.4-1.4 1.4-4.4-4.4A6.5 6.5 0 0 1 10.5 4zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/></svg>',
+  gear:'<svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.1-.8-.5-1.3.9-2-1.7-1.7-2 .9-1.3-.5L13.5 4h-3l-.8 2.1-1.3.5-2-.9L4.7 7.4l.9 2-.5 1.3L3 12v3l2.1.8.5 1.3-.9 2 1.7 1.7 2-.9 1.3.5.8 2.1h3l.8-2.1 1.3-.5 2 .9 1.7-1.7-.9-2 .5-1.3L21 15v-3z"/></svg>',
+  folder2:'<svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3V6z"/></svg>',
+  cast:'<svg viewBox="0 0 24 24"><path d="M3 18v2h2a2 2 0 0 0-2-2zm0-4v1.6a4.4 4.4 0 0 1 4.4 4.4H9A6 6 0 0 0 3 14zm0-4v1.6A8.4 8.4 0 0 1 11.4 18H13A10 10 0 0 0 3 10zm18-6H8v2h11v10h2V6a2 2 0 0 0-2-2z"/></svg>',
+  globe:'<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2c1.5 1.6 2.4 4 2.4 6.9S13.5 17.4 12 19c-1.5-1.6-2.4-4-2.4-7S10.5 6.6 12 5zM5 12c0-.7.1-1.4.2-2h2.3c-.1.7-.2 1.3-.2 2s.1 1.3.2 2H5.2c-.1-.6-.2-1.3-.2-2zm11.5-2h2.3c.1.6.2 1.3.2 2s-.1 1.4-.2 2h-2.3c.1-.7.2-1.3.2-2s-.1-1.3-.2-2z"/></svg>',
+  photo:'<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5zm2 12h12l-4-6-3 4-2-2-3 4z"/></svg>',
+  music:'<svg viewBox="0 0 24 24"><path d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"/></svg>',
+  aerial:'<svg viewBox="0 0 24 24"><path d="M3 16.5 9 8l4 5.5L15.5 10 21 16.5H3z"/></svg>'
+};
+
+/* ================= 设置（对应 aerial 的「个性化」） ================= */
+const DEFAULTS = {
+  cols: 5,            // 每排 App：4 / 5 / 6
+  rows: 1,            // 底板排数：1 单排 / 2 双排
+  clockBig: false,    // 时钟大小
+  clockBottom: false, // 时钟位置：左上 / 左下
+  names: true,        // 显示 App 名称
+  focusStyle: 'ring', // ring / glass / soft
+  sound: true,        // 按键声音
+  saverSec: 60,       // 屏保：0 关闭 / 30 / 60 / 180
+  saverSource: 'photos' // aerial / photos / clock
+};
+let SETTINGS = Object.assign({}, DEFAULTS);
+try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem('aerialWeb.settings') || '{}')); } catch(e){}
+function saveSettings(){
+  try { localStorage.setItem('aerialWeb.settings', JSON.stringify(SETTINGS)); } catch(e){}
+}
+function applySettings(){
+  const tv = document.getElementById('tv');
+  tv.classList.toggle('clockBig', !!SETTINGS.clockBig);
+  tv.classList.toggle('clockBottom', !!SETTINGS.clockBottom);
+  tv.classList.toggle('noNames', !SETTINGS.names);
+  tv.classList.toggle('focusGlass', SETTINGS.focusStyle === 'glass');
+  tv.classList.toggle('focusSoft', SETTINGS.focusStyle === 'soft');
+}
+
+/* ================= 渲染 ================= */
+let appsHidden = [];
+const GRID_LEFT = 56, GRID_RIGHT = 56;
+const plateRow = document.getElementById('plateRow');
+const grid = document.getElementById('grid');
+let focusables = [];   // 扁平焦点列表：{el,row,col,plate}
+let focusIdx = 0;
+
+function metrics(){
+  const cols = SETTINGS.cols;
+  const gap = cols >= 6 ? 26 : (cols === 4 ? 40 : 34);
+  const avail = DP_W - GRID_LEFT - GRID_RIGHT;
+  const tw = (avail - (cols - 1) * gap) / cols;
+  const th = tw * 0.5625;
+  return { cols, gap, tw, th, pitchY: th + 50 };
+}
+function applyMetrics(){
+  const m = metrics();
+  const r = document.documentElement.style;
+  r.setProperty('--tw', m.tw);
+  r.setProperty('--th', m.th);
+  r.setProperty('--gap', m.gap);
+}
+
+function artFor(app){
+  const i = ART_OVERRIDES[app.name];
+  if (i != null && ART_SETS[i]) return ART_SETS[i];
+  return { c1: app.color[0], c2: app.color[1], dark: !!app.dark };
+}
+
+function tileEl(app, isPlate){
+  const el = document.createElement('div');
+  el.dataset.name = app.name;
+  el.className = 'tile' + (app.label ? ' labeled' : '') + (app.folder ? ' folder' : '');
+  if (app.folder){
+    const kids = (app.items || []).slice(0, 9);
+    el.innerHTML = '<div class="mini">' + kids.map(k => {
+      const a = artFor(k);
+      return '<i style="background:linear-gradient(135deg,' + a.c1 + ',' + a.c2 + ')"></i>';
+    }).join('') + '</div>';
+  } else {
+    const art = artFor(app);
+    const dark = !!art.dark;
+    el.innerHTML =
+      '<div class="art" style="background:linear-gradient(135deg,' + art.c1 + ',' + art.c2 + ')"></div>' +
+      '<div class="ico" style="color:' + (dark ? '#111' : '#fff') + ';fill:' + (dark ? '#111' : '#fff') + '">' +
+        (ICONS[app.icon] || '') + (app.label ? '<span>' + dispName(app) + '</span>' : '') +
+      '</div>';
+    if (app.dark) el.querySelector('.ico svg').style.fill = '#e50914';
+  }
+  if (!isPlate) el.innerHTML += '<div class="name">' + dispName(app) + '</div>';
+  return el;
+}
+
+function build(){
+  applyMetrics();
+  applySettings();
+  const m = metrics();
+  plateRow.innerHTML = '';
+  grid.innerHTML = '';
+  focusables = [];
+
+  const visible = apps.filter(a => appsHidden.indexOf(a.name) < 0 && FOLDER_ITEMS.indexOf(a.name) < 0);
+  const plateCount = m.cols * SETTINGS.rows;
+
+  // 第一排放进玻璃底板（双排时前两排都在底板里，aerial 的原版行为）
+  const plateApps = visible.slice(0, plateCount);
+  for (let r = 0; r < SETTINGS.rows; r++){
+    const rowEl = document.createElement('div');
+    rowEl.className = 'row';
+    plateApps.slice(r * m.cols, (r + 1) * m.cols).forEach((a, c) => {
+      const el = tileEl(a, true);
+      rowEl.appendChild(el);
+      focusables.push({ el, row:r, col:c, plate:true });
+    });
+    plateRow.appendChild(rowEl);
+  }
+
+  // 其余 → 网格；文件夹作为一个普通格子，保证每行整齐
+  const items = visible.slice(plateCount);
+  const folderItem = folderObj();
+  if (items.length && !items.some(a => a.folder)){
+    const at = Math.min(8, items.length);
+    items.splice(at, 0, folderItem);
+  }
+  const rows = [];
+  for (let i = 0; i < items.length; i += m.cols) rows.push(items.slice(i, i + m.cols));
+
+  rows.forEach((r, ri) => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'row';
+    r.forEach((a, c) => {
+      const el = tileEl(a, false);
+      rowEl.appendChild(el);
+      focusables.push({ el, row:ri + SETTINGS.rows, col:c, plate:false });
+    });
+    grid.appendChild(rowEl);
+  });
+}
+build();
+
+/* ================= 布局：网格裁剪区 + 行滚动 ================= */
+const PLATE_BOTTOM = 30;
+const GRID_TOP_PAD = 44;                            // 网格模式顶部留白
+function plateH(){ const m = metrics(); return SETTINGS.rows * m.th + (SETTINGS.rows - 1) * 22 + 40; }
+function plateTop(){ return DP_H - PLATE_BOTTOM - plateH(); }
+
+function unitPx(){
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
+}
+
+function layout(){
+  const px = unitPx();
+  const f = focusables[focusIdx];
+  const row = f ? f.row : 0;
+  const inGrid = row >= SETTINGS.rows;
+  const m = metrics();
+
+  const wrap = document.getElementById('gridWrap');
+  const topDp = inGrid ? GRID_TOP_PAD : plateTop();
+  wrap.style.top = (topDp * px) + 'px';
+  wrap.style.height = ((DP_H - topDp) * px) + 'px';
+
+  const offset = inGrid ? (-(row - SETTINGS.rows) * m.pitchY + 12) * px : 0;
+  grid.style.transform = 'translateY(' + offset + 'px)';
+
+  // 进入网格：壁纸虚化压暗，第一排底板与时钟淡出
+  document.getElementById('tv').classList.toggle('gridmode', inGrid);
+
+  const plate = document.getElementById('plate');
+  const clock = document.getElementById('clock');
+  plate.style.opacity = inGrid ? 0 : 1;
+  plate.style.pointerEvents = inGrid ? 'none' : 'auto';
+  plate.style.transform = inGrid ? 'translateY(calc(24 * var(--u)))' : 'none';
+  clock.style.opacity = inGrid ? 0 : 1;
+  clock.style.transform = inGrid ? 'translateY(calc(-10 * var(--u)))' : 'none';
+}
+const applyScroll = layout;
+setTimeout(layout, 0);
+addEventListener('resize', () => setTimeout(layout, 0));
+
+/* ================= 提示条 ================= */
+let hintTimer = null;
+function showHint(text){
+  const h = document.getElementById('hint');
+  if (!h) return;
+  h.textContent = text; h.classList.add('show');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(()=>h.classList.remove('show'), 2600);
+}
+
+/* ================= 按键声音（aerial 的按键音） ================= */
+let actx = null;
+function blip(freq, dur){
+  if (!SETTINGS.sound) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(.05, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0008, actx.currentTime + (dur || .07));
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + (dur || .07));
+  }catch(e){}
+}
+const sndMove = () => blip(1320, .05);
+const sndSelect = () => blip(880, .11);
+const sndBack = () => blip(560, .1);
+
+/* ================= 焦点 ================= */
+let hintShown = false;
+function setFocus(i, quiet){
+  if (i < 0 || i >= focusables.length) return;
+  const prev = focusables[focusIdx];
+  if (prev) prev.el.classList.remove('focused');
+  focusIdx = i;
+  const cur = focusables[focusIdx];
+  cur.el.classList.add('focused');
+  applyScroll();
+  if (!quiet && !hintShown){ hintShown = true; }
+}
+function focusByName(name){
+  const i = focusables.findIndex(f => f.el.dataset.name === name);
+  if (i >= 0) setFocus(i, true);
+}
+
+function move(dir){
+  const f = focusables[focusIdx];
+  if (!f) return;
+  if (dir === 'up'){
+    if (f.row === 0){ openCC(); return; }
+    const cands = focusables.filter(x => x.row === f.row - 1);
+    const target = cands.find(x => x.col === f.col) || cands[cands.length - 1];
+    if (target) setFocus(focusables.indexOf(target));
+  } else if (dir === 'down'){
+    const cands = focusables.filter(x => x.row === f.row + 1);
+    if (!cands.length) return;
+    const target = cands.find(x => x.col === f.col) || cands[0];
+    setFocus(focusables.indexOf(target));
+  } else {
+    const rowItems = focusables.filter(x => x.row === f.row).sort((a,b)=>a.col-b.col);
+    const idx = rowItems.indexOf(f);
+    const next = rowItems[idx + (dir === 'right' ? 1 : -1)];
+    if (next) setFocus(focusables.indexOf(next));
+  }
+  sndMove();
+}
+
+/* ================= 控制中心 ================= */
+const cc = document.getElementById('cc');
+let ccOpen = false, ccIdx = 0, ccClosing = false;
+let ccVol = 14, ccBri = 25;
+const CC_ROWS = [
+  { type:'btnRow' },                      // 三个圆钮：信号源 / 网络 / 设置
+  { type:'slider', key:'vol' },
+  { type:'slider', key:'bri' },
+  { type:'wide' }
+];
+let ccBtnIdx = 0;
+
+function ccPaint(){
+  const row = CC_ROWS[ccIdx];
+  [...cc.querySelectorAll('.ccBtn')].forEach((b,i)=>b.classList.toggle('on', row.type==='btnRow' && i===ccBtnIdx));
+  [...cc.querySelectorAll('.ccSlider')].forEach(s=>s.classList.toggle('on', row.type==='slider' && s.dataset.act === (row.key==='vol'?'volume':'bright')));
+  cc.querySelector('.ccWide').classList.toggle('on', row.type==='wide');
+  const s = document.getElementById('ccTime'), d = document.getElementById('ccDate');
+  if (s) s.textContent = document.getElementById('time').textContent;
+  if (d) d.textContent = document.getElementById('date').textContent.split('  ').slice(0,2).join(' ');
+  paintSliders();
+}
+function paintSliders(){
+  document.getElementById('volBar').style.width = ccVol + '%';
+  document.getElementById('volKnob').style.left = ccVol + '%';
+  document.getElementById('volVal').textContent = ccVol;
+  document.getElementById('briBar').style.width = ccBri + '%';
+  document.getElementById('briKnob').style.left = ccBri + '%';
+  document.getElementById('briVal').textContent = ccBri;
+}
+function openCC(){
+  if (ccOpen) return;
+  ccOpen = true; ccIdx = 0; ccBtnIdx = 0;
+  cc.classList.remove('out'); cc.classList.add('open');
+  ccPaint();
+  sndSelect();
+}
+function closeCC(){
+  if (!ccOpen) return;
+  ccOpen = false; ccClosing = true;
+  cc.classList.remove('open'); cc.classList.add('out');
+  setTimeout(()=>{ cc.classList.remove('out'); ccClosing = false; }, 240);
+  sndBack();
+}
+function ccAct(){
+  const row = CC_ROWS[ccIdx];
+  if (row.type === 'btnRow'){
+    const label = ['信号源 HDMI 1', '已连接 Aerial-5G', '打开设置'][ccBtnIdx];
+    showHint(label);
+    sndSelect();
+  } else if (row.type === 'wide'){
+    sndSelect(); openPers();
+  }
+}
+function ccKey(k){
+  const row = CC_ROWS[ccIdx];
+  if (k === 'ArrowDown'){ ccIdx = Math.min(CC_ROWS.length - 1, ccIdx + 1); sndMove(); ccPaint(); }
+  else if (k === 'ArrowUp'){
+    if (ccIdx === 0) { closeCC(); return; }
+    ccIdx--; sndMove(); ccPaint();
+  }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight'){
+    const d = k === 'ArrowRight' ? 1 : -1;
+    if (row.type === 'btnRow'){
+      ccBtnIdx = (ccBtnIdx + d + 3) % 3; sndMove(); ccPaint();
+    } else if (row.type === 'slider'){
+      if (row.key === 'vol') ccVol = Math.max(0, Math.min(100, ccVol + d * 4));
+      else ccBri = Math.max(0, Math.min(100, ccBri + d * 4));
+      sndMove(); ccPaint();
+    }
+  }
+  else if (k === 'Enter' || k === ' '){ ccAct(); }
+  else if (k === 'Escape' || k === 'Backspace'){ closeCC(); }
+}
+
+/* ================= 个性化面板 ================= */
+const pers = document.getElementById('pers');
+const persList = document.getElementById('persList');
+let persOpen = false, persIdx = 0;
+const PERS_ROWS = [
+  { key:'wall', label:'壁纸', opts:['当前照片','每日一图','动态航拍'] },
+  { key:'cols', label:'每排 App', opts:['4','5','6'] },
+  { key:'rows', label:'排数', opts:['单排','双排'] },
+  { key:'clockBig', label:'时钟大小', opts:['标准','大'] },
+  { key:'clockBottom', label:'时钟位置', opts:['左上','左下'] },
+  { key:'names', label:'App 名称', opts:['显示','隐藏'] },
+  { key:'focusStyle', label:'焦点样式', opts:['白描边','玻璃','柔和'] },
+  { key:'sound', label:'按键声音', opts:['开','关'] },
+  { key:'saverSec', label:'屏幕保护', opts:['关闭','30 秒','1 分钟','3 分钟'] },
+  { key:'saverSource', label:'屏保内容', opts:['航拍视频','照片轮换','时钟'] },
+  { key:'phone', label:'用手机整理', opts:['打开二维码'] }
+];
+const PERS_VALS = {
+  cols:[4,5,6], rows:[1,2], clockBig:[false,true], clockBottom:[false,true],
+  names:[true,false], focusStyle:['ring','glass','soft'], sound:[true,false],
+  saverSec:[0,30,60,180], saverSource:['aerial','photos','clock']
+};
+let persWall = 0;
+function persValue(row){
+  if (row.key === 'wall') return row.opts[persWall];
+  if (row.key === 'phone') return '›';
+  const arr = PERS_VALS[row.key];
+  const cur = SETTINGS[row.key];
+  const i = arr.indexOf(cur);
+  return row.opts[i < 0 ? 0 : i];
+}
+function buildPers(){
+  persList.innerHTML = '';
+  PERS_ROWS.forEach((row, i) => {
+    const el = document.createElement('div');
+    el.className = 'pRow';
+    el.innerHTML = '<span>' + row.label + '</span><span class="v">' + persValue(row) + '</span>';
+    persList.appendChild(el);
+  });
+  persPaint();
+}
+function persPaint(){
+  [...persList.children].forEach((el,i)=>el.classList.toggle('on', i===persIdx));
+}
+function openPers(){
+  persOpen = true; persIdx = 0;
+  buildPers();
+  pers.classList.add('open');
+  pers.classList.remove('out');
+}
+function closePers(){
+  persOpen = false;
+  pers.classList.remove('open'); pers.classList.add('out');
+  setTimeout(()=>pers.classList.remove('out'), 220);
+  sndBack();
+}
+function persChange(d){
+  const row = PERS_ROWS[persIdx];
+  if (row.key === 'phone'){
+    if (!phoneOpen){ closePers(); openPhone(); }
+    return;
+  }
+  if (row.key === 'wall'){
+    persWall = (persWall + d + row.opts.length) % row.opts.length;
+    showHint('壁纸：' + row.opts[persWall] + '（网页版用本机这张照片）');
+  } else {
+    const arr = PERS_VALS[row.key];
+    let i = arr.indexOf(SETTINGS[row.key]);
+    if (i < 0) i = 0;
+    i = (i + d + arr.length) % arr.length;
+    SETTINGS[row.key] = arr[i];
+    saveSettings();
+    if (row.key === 'cols' || row.key === 'rows'){
+      build(); setFocus(0, true); layout();
+    } else {
+      applySettings();
+    }
+  }
+  sndSelect();
+  buildPers();
+}
+function persKey(k){
+  if (k === 'ArrowDown'){ persIdx = Math.min(PERS_ROWS.length - 1, persIdx + 1); sndMove(); persPaint(); }
+  else if (k === 'ArrowUp'){ persIdx = Math.max(0, persIdx - 1); sndMove(); persPaint(); }
+  else if (k === 'ArrowLeft'){ persChange(-1); }
+  else if (k === 'ArrowRight' || k === 'Enter' || k === ' '){ persChange(1); }
+  else if (k === 'Escape' || k === 'Backspace'){ closePers(); }
+}
+
+/* ================= 长按菜单 ================= */
+const menu = document.getElementById('menu');
+let menuOpen = false, menuIdx = 0, menuTarget = null;
+function openMenu(el){
+  menuTarget = el;
+  menuOpen = true; menuIdx = 0;
+  document.getElementById('menuTitle').textContent = el.dataset.name || '应用';
+  menu.classList.add('open');
+  // 贴着磁贴弹出（原版是磁贴上方的小卡片）
+  const tv = document.getElementById('tv').getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  let left = r.left - tv.left + r.width / 2 - mw / 2;
+  left = Math.max(14, Math.min(tv.width - mw - 14, left));
+  let top = r.top - tv.top - mh - 12;
+  if (top < 12) top = r.bottom - tv.top + 16;
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+  paintMenu();
+}
+function paintMenu(){
+  [...menu.querySelectorAll('.mItem')].forEach((m,i)=>m.classList.toggle('on', i===menuIdx));
+}
+function closeMenu(){ menuOpen = false; menu.classList.remove('open'); }
+function menuAct(){
+  const act = menu.querySelectorAll('.mItem')[menuIdx].dataset.act;
+  const name = menuTarget ? menuTarget.dataset.name : '';
+  closeMenu();
+  if (act === 'hide'){
+    appsHidden.push(name);
+    build(); setFocus(0, true); layout();
+    showHint('已从主屏幕隐藏「' + name + '」');
+  } else if (act === 'move'){
+    movePick = name; moveMode = true;
+    showHint('移动「' + name + '」：方向键换位置 · Enter 放下 · 返回键取消');
+  } else if (act === 'boot'){
+    showHint('已设为开机时打开「' + name + '」');
+  } else if (act === 'icons'){
+    openIcons(name);
+    return;
+  } else if (act === 'folder'){
+    if (FOLDER_ITEMS.indexOf(name) < 0) FOLDER_ITEMS.push(name);
+    build(); setFocus(0, true); layout();
+    showHint('「' + name + '」已放进「' + FOLDER_NAME + '」文件夹');
+  } else {
+    showHint(name + ' · 应用信息');
+  }
+  sndSelect();
+}
+function menuKey(k){
+  if (k === 'ArrowDown'){ menuIdx = (menuIdx + 1) % 6; sndMove(); paintMenu(); }
+  else if (k === 'ArrowUp'){ menuIdx = (menuIdx + 5) % 6; sndMove(); paintMenu(); }
+  else if (k === 'Enter' || k === ' '){ menuAct(); }
+  else if (k === 'Escape' || k === 'Backspace'){ closeMenu(); sndBack(); }
+}
+
+/* ================= 文件夹子页面 ================= */
+const folderEl = document.getElementById('folder');
+let folderOpen = false, folderIdx = 0, folderList = [], folderClosing = false;
+function openFolder(app){
+  const gridEl = document.getElementById('fGrid');
+  gridEl.innerHTML = '';
+  document.getElementById('fTitle').textContent = dispName(app);
+  folderList = [];
+  (app.items || []).forEach((k, c) => {
+    const el = tileEl({ name:k.name, color:k.color, icon:k.icon, dark:k.dark }, false);
+    gridEl.appendChild(el);
+    folderList.push({ el, app:k, row:Math.floor(c / 4), col:c % 4 });
+  });
+  folderOpen = true; folderIdx = 0;
+  folderEl.classList.remove('out');
+  folderEl.classList.add('open');
+  const hintEl = document.getElementById('hint');
+  if (hintEl) hintEl.classList.remove('show');
+  folderPaint();
+  sndSelect();
+}
+function folderPaint(){
+  folderList.forEach((f, i) => f.el.classList.toggle('focused', i === folderIdx));
+}
+function closeFolder(){
+  folderClosing = true;
+  folderEl.classList.remove('open'); folderEl.classList.add('out');
+  setTimeout(() => { folderEl.classList.remove('out'); folderClosing = false; folderOpen = false; }, 200);
+  sndBack();
+}
+function folderKey(k){
+  if (folderClosing) return;
+  const cur = folderList[folderIdx];
+  if (k === 'Escape' || k === 'Backspace'){ closeFolder(); return; }
+  if (k === 'Enter' || k === ' '){
+    const n = cur.app.name;
+    sndSelect();
+    showHint('打开「' + (RENAMES[n] || n) + '」');
+    return;
+  }
+  const rows = Math.ceil(folderList.length / 4);
+  if (k === 'ArrowLeft' && cur.col > 0) folderIdx--;
+  else if (k === 'ArrowRight' && cur.col < 3 && folderIdx + 1 < folderList.length) folderIdx++;
+  else if (k === 'ArrowUp' && cur.row > 0) folderIdx -= 4;
+  else if (k === 'ArrowDown' && cur.row < rows - 1 && folderIdx + 4 < folderList.length) folderIdx += 4;
+  else return;
+  folderPaint(); sndMove();
+}
+
+/* ================= 图标库 ================= */
+const iconsEl = document.getElementById('icons');
+let iconsOpen = false, iconsIdx = 0, iconsList = [], iconsTarget = '';
+function openIcons(name){
+  iconsTarget = name;
+  const gridEl = document.getElementById('iconsGrid');
+  gridEl.innerHTML = '';
+  iconsList = [];
+  document.getElementById('iconsTitle').textContent = '图标库 · ' + (RENAMES[name] || name);
+  const app = apps.find(a => a.name === name) || { name, color:['#444','#222'], icon:'gear' };
+  const cur = ART_OVERRIDES[name] != null ? ART_OVERRIDES[name] : -1;
+  const cand = [{ c1:app.color[0], c2:app.color[1], dark:app.dark, tag:'默认' }]
+    .concat(ART_SETS.map((s, i) => ({ c1:s.c1, c2:s.c2, dark:s.dark, tag:'图标 ' + (i + 1) })));
+  cand.forEach((s, i) => {
+    const el = document.createElement('div');
+    el.className = 'cand' + ((i - 1) === cur ? ' on' : '');
+    const col = s.dark ? '#111' : '#fff';
+    el.innerHTML = '<div class="art" style="background:linear-gradient(135deg,' + s.c1 + ',' + s.c2 + ');color:' + col + ';fill:' + col + '">' +
+      (ICONS[app.icon] || '') + '</div><div class="lbl">' + s.tag + '</div>';
+    gridEl.appendChild(el);
+    iconsList.push(el);
+  });
+  iconsIdx = Math.max(0, cur + 1);
+  iconsOpen = true;
+  iconsEl.classList.add('open');
+  iconsPaint();
+  sndSelect();
+}
+function iconsPaint(){
+  iconsList.forEach((el, i) => el.classList.toggle('on', i === iconsIdx));
+}
+function closeIcons(){
+  iconsEl.classList.remove('open');
+  iconsOpen = false;
+  sndBack();
+}
+function iconsKey(k){
+  if (k === 'Escape' || k === 'Backspace'){ closeIcons(); return; }
+  if (k === 'Enter' || k === ' '){
+    const i = iconsIdx - 1;
+    if (i < 0) delete ART_OVERRIDES[iconsTarget];
+    else ART_OVERRIDES[iconsTarget] = i;
+    try { localStorage.setItem('aerialWeb.art', JSON.stringify(ART_OVERRIDES)); } catch(e){}
+    closeIcons();
+    build(); setFocus(focusables.findIndex(f => f.el.dataset.name === iconsTarget) >= 0 ? focusables.findIndex(f => f.el.dataset.name === iconsTarget) : 0, true);
+    layout();
+    showHint('已更换图标');
+    sndSelect();
+    return;
+  }
+  const n = iconsList.length;
+  if (k === 'ArrowLeft') iconsIdx = (iconsIdx + n - 1) % n;
+  else if (k === 'ArrowRight') iconsIdx = (iconsIdx + 1) % n;
+  else if (k === 'ArrowUp' || k === 'ArrowDown') iconsIdx = (iconsIdx + (k === 'ArrowDown' ? 4 : -4) + n) % n;
+  else return;
+  iconsPaint(); sndMove();
+}
+
+/* ================= 用手机整理 ================= */
+const phoneEl = document.getElementById('phone');
+let phoneOpen = false, layoutV = 0;
+async function openPhone(){
+  phoneOpen = true;
+  phoneEl.classList.add('open');
+  let lan = '127.0.0.1';
+  try { const s = await (await fetch('/json/auth/state')).json(); lan = s.lan || lan; } catch(e){}
+  const url = 'http://' + lan + ':8787/arrange';
+  document.getElementById('phoneUrl').textContent = url;
+  document.getElementById('qrImg').src = '/qr?text=' + encodeURIComponent(url);
+  sndSelect();
+}
+function closePhone(){ phoneEl.classList.remove('open'); phoneOpen = false; sndBack(); }
+
+async function pollLayout(){
+  try {
+    const L = await (await fetch('/json/layout', { cache:'no-store' })).json();
+    if (!L || !L.v) return;
+    if (L.v === layoutV) return;
+    const first = layoutV === 0;
+    layoutV = L.v;
+    if (first && !(L.order || []).length && !(L.hidden || []).length) return;
+    applyLayout(L);
+  } catch(e){}
+}
+function applyLayout(L){
+  if ((L.order || []).length){
+    const by = new Map(apps.map(a => [a.name, a]));
+    const out = [];
+    L.order.forEach(n => { const a = by.get(n); if (a){ out.push(a); by.delete(n); } });
+    by.forEach(a => out.push(a));
+    apps.length = 0; apps.push(...out);
+  }
+  if (Array.isArray(L.hidden)) appsHidden = L.hidden.slice();
+  if (L.renames && typeof L.renames === 'object'){
+    Object.keys(RENAMES).forEach(k => delete RENAMES[k]);
+    Object.assign(RENAMES, L.renames);
+    try { localStorage.setItem('aerialWeb.renames', JSON.stringify(RENAMES)); } catch(e){}
+  }
+  build(); setFocus(0, true); layout();
+  showHint('主屏幕已按手机上的排列更新');
+}
+setInterval(pollLayout, 4000);
+setTimeout(pollLayout, 1200);
+
+/* 移动模式：与相邻磁贴交换位置 */
+let moveMode = false, movePick = '';
+function moveSwap(dir){
+  const f = focusables[focusIdx];
+  if (!f) return;
+  const from = apps.findIndex(a => a.name === f.el.dataset.name);
+  let target = null;
+  if (dir === 'left' || dir === 'right'){
+    const rowItems = focusables.filter(x => x.row === f.row).sort((a,b)=>a.col-b.col);
+    const i = rowItems.indexOf(f);
+    target = rowItems[i + (dir === 'right' ? 1 : -1)];
+  } else {
+    const cands = focusables.filter(x => x.row === f.row + (dir === 'down' ? 1 : -1));
+    target = cands.find(x => x.col === f.col) || cands[0];
+  }
+  if (!target) return;
+  const to = apps.findIndex(a => a.name === target.el.dataset.name);
+  if (from < 0 || to < 0) return;
+  const tmp = apps[from]; apps[from] = apps[to]; apps[to] = tmp;
+  build(); focusByName(movePick); layout();
+  sndMove();
+}
+
+/* ================= 屏保 & 壁纸 ================= */
+const saver = document.getElementById('saver');
+let saverOpen = false, wallDrifting = false;
+let driftTimer = null, saverTimer = null;
+function scheduleIdle(){
+  clearTimeout(driftTimer); clearTimeout(saverTimer);
+  driftTimer = setTimeout(()=>{
+    const tv = document.getElementById('tv');
+    if (tv.classList.contains('gridmode')) return;
+    tv.classList.add('wallDrift'); tv.classList.remove('wallHold'); wallDrifting = true;
+  }, 10000);
+  if (SETTINGS.saverSec > 0){
+    saverTimer = setTimeout(()=>openSaver(), SETTINGS.saverSec * 1000);
+  }
+}
+function openSaver(){
+  if (saverOpen) return;
+  saverOpen = true;
+  document.getElementById('sTime').textContent = document.getElementById('time').textContent;
+  document.getElementById('sDate').textContent = document.getElementById('date').textContent;
+  saver.classList.add('open');
+  const src = SETTINGS.saverSource || 'photos';
+  if (src === 'aerial') startAerial();
+  else if (src === 'clock') startClockOnly();
+  else startPhotos();
+}
+function closeSaver(){
+  saverOpen = false;
+  saver.classList.remove('open');
+  stopSaverMedia();
+}
+const PHOTOS = ['/walls/aerial-1.jpg', '/walls/aerial-2.jpg', '/walls/aerial-3.jpg', '/wall.png'];
+const AERIAL = [
+  '/walls/aerial.mp4',
+  '/aerial?u=' + encodeURIComponent('https://sylvan.apple.com/Videos/comp_CH_C002_C005_PSNK_v05_SDR_PS_FINAL_20180709_SDR_2K_AVC.mov'),
+  '/aerial?u=' + encodeURIComponent('https://sylvan.apple.com/Videos/comp_L007_C007_PS_v01_SDR_PS_20180925_SDR_2K_AVC.mov'),
+  '/aerial?u=' + encodeURIComponent('https://sylvan.apple.com/Videos/comp_LA_A008_C004_ALTB_ED_FROM_FLAME_RETIME_v46_SDR_PS_20180917_SDR_2K_AVC.mov')
+];
+let saverTimer2 = null, photoIdx = 0, aerialIdx = 0, aerialGuard = null;
+function saverMediaEls(){
+  return { img: document.getElementById('sPhoto'), vid: document.getElementById('sVideo') };
+}
+function stopSaverMedia(){
+  clearInterval(saverTimer2); clearTimeout(aerialGuard);
+  saverTimer2 = null; aerialGuard = null;
+  const { img, vid } = saverMediaEls();
+  img.classList.remove('show');
+  vid.classList.remove('show');
+  try { vid.pause(); vid.removeAttribute('src'); } catch(e){}
+  saver.classList.remove('ken');
+}
+function startPhotos(){
+  const { img, vid } = saverMediaEls();
+  try { vid.pause(); } catch(e){}
+  vid.classList.remove('show');
+  saver.classList.add('ken');
+  let i = photoIdx++ % PHOTOS.length;
+  img.src = PHOTOS[i];
+  requestAnimationFrame(()=>img.classList.add('show'));
+  saverTimer2 = setInterval(()=>{
+    img.classList.remove('show');
+    setTimeout(()=>{
+      i = (i + 1) % PHOTOS.length;
+      img.src = PHOTOS[i];
+      img.classList.add('show');
+    }, 900);
+  }, 9000);
+}
+function startClockOnly(){
+  const { img, vid } = saverMediaEls();
+  try { vid.pause(); } catch(e){}
+  img.classList.remove('show'); vid.classList.remove('show');
+  saver.classList.remove('ken');
+}
+function startAerial(){
+  const { img, vid } = saverMediaEls();
+  saver.classList.remove('ken');
+  img.classList.remove('show');
+  aerialIdx = 0;
+  const tryNext = () => {
+    if (!saverOpen) return;
+    if (aerialIdx >= AERIAL.length){ saverFallbackPhotos(); return; }
+    const src = AERIAL[aerialIdx];
+    clearTimeout(aerialGuard);
+    vid.onerror = () => { aerialIdx++; tryNext(); };
+    vid.onended = () => { aerialIdx = (aerialIdx + 1) % AERIAL.length; tryNext(); };
+    vid.src = src;
+    vid.classList.add('show');
+    vid.play().catch(()=>{});
+    aerialGuard = setTimeout(()=>{
+      if (vid.readyState < 2){ aerialIdx++; tryNext(); }
+    }, 7000);
+  };
+  tryNext();
+}
+function saverFallbackPhotos(){
+  const { vid } = saverMediaEls();
+  try { vid.pause(); vid.removeAttribute('src'); } catch(e){}
+  vid.classList.remove('show');
+  startPhotos();
+}
+function noteActivity(){
+  // 按键后壁纸停在当前画面（aerial 的行为）
+  if (wallDrifting){
+    document.getElementById('tv').classList.add('wallHold');
+    wallDrifting = false;
+  }
+  scheduleIdle();
+}
+
+/* ================= 键盘 ================= */
+let holdTimer = null, holdFired = false;
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' ','Escape','Backspace'].includes(k)) e.preventDefault();
+
+  if (saverOpen){ closeSaver(); noteActivity(); return; }
+
+  // Apple Music 视图拥有自己的焦点逻辑
+  if (MUSIC.open){ musicKey(k); return; }
+
+  noteActivity();
+
+  if (persOpen){ persKey(k); return; }
+  if (iconsOpen){ iconsKey(k); return; }
+  if (folderOpen){ folderKey(k); return; }
+  if (phoneOpen){
+    if (k === 'Escape' || k === 'Backspace' || k === 'Enter' || k === ' ') closePhone();
+    return;
+  }
+  if (menuOpen){ menuKey(k); return; }
+  if (ccOpen){ ccKey(k); return; }
+  if (ccClosing) return;
+
+  if (moveMode){
+    if (k === 'Enter' || k === ' '){ moveMode = false; showHint('已放下「' + movePick + '」'); sndSelect(); return; }
+    if (k === 'Escape' || k === 'Backspace'){ moveMode = false; build(); focusByName(movePick); layout(); showHint('已取消移动'); sndBack(); return; }
+    if (k === 'ArrowUp') moveSwap('up');
+    else if (k === 'ArrowDown') moveSwap('down');
+    else if (k === 'ArrowLeft') moveSwap('left');
+    else if (k === 'ArrowRight') moveSwap('right');
+    return;
+  }
+
+  if (k === 'Enter' || k === ' '){
+    if (e.repeat) return;
+    holdFired = false;
+    holdTimer = setTimeout(()=>{ holdFired = true; openMenu(focusables[focusIdx].el); }, 600);
+    return;
+  }
+
+  if (k === 'ArrowUp') move('up');
+  else if (k === 'ArrowDown') move('down');
+  else if (k === 'ArrowLeft') move('left');
+  else if (k === 'ArrowRight') move('right');
+  else if (k === 'Escape' || k === 'Backspace'){
+    const f = focusables[focusIdx];
+    if (f && f.row >= SETTINGS.rows){ setFocus(0, true); layout(); sndBack(); }
+  }
+});
+
+addEventListener('keyup', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  clearTimeout(holdTimer);
+  if (holdFired) return;
+  if (ccOpen || menuOpen || persOpen || MUSIC.open || moveMode || saverOpen || folderOpen || iconsOpen || phoneOpen) return;
+  const f = focusables[focusIdx];
+  if (!f) return;
+  f.el.classList.add('pressing');
+  setTimeout(()=>f.el.classList.remove('pressing'), 120);
+  sndSelect();
+  if (f.el.dataset.name === FOLDER_NAME){ openFolder(folderObj()); return; }
+  if (f.el.dataset.name === 'Apple Music' || f.el.dataset.name === '音乐') openMusic();
+});
+
+/* 鼠标也能点（方便电脑上试） */
+document.addEventListener('click', e => {
+  const tile = e.target.closest('.tile');
+  if (!tile) return;
+  const i = focusables.findIndex(f => f.el === tile);
+  if (i >= 0){
+    setFocus(i, true);
+    if (tile.dataset.name === FOLDER_NAME){ openFolder(folderObj()); return; }
+    if (tile.dataset.name === 'Apple Music' || tile.dataset.name === '音乐') openMusic();
+  }
+});
+/* 鼠标右键 = 长按菜单 */
+document.addEventListener('contextmenu', e => {
+  const tile = e.target.closest('.tile');
+  if (!tile) return;
+  e.preventDefault();
+  const i = focusables.findIndex(f => f.el === tile);
+  if (i >= 0){ setFocus(i, true); openMenu(tile); }
+});
+scheduleIdle();
+
+/* ================= Apple Music（遥控器焦点层） ================= */
+const MUSIC_TABS = ['立即收听', '浏览', '广播', '搜索', '资料库'];
+const MUSIC_SHELVES = [
+  { title:'为你推荐', items:[
+    { t:'今天的热门', s:'Apple Music 编辑', c:['#ff5f6d','#7a1220'] },
+    { t:'华语流行精选', s:'每日更新', c:['#6a5cff','#2b1fb0'] },
+    { t:'专注工作', s:'纯音乐', c:['#2ec5b6','#0d6b7a'] },
+    { t:'深夜电台', s:'慢歌 40 首', c:['#3f6ad8','#111f45'] },
+    { t:'怀旧 90 年代', s:'金曲合集', c:['#f0a13a','#7a3d0a'] }
+  ]},
+  { title:'新发行', items:[
+    { t:'周杰伦 · 最伟大的作品', s:'专辑', c:['#e8c07d','#8a5a20'] },
+    { t:'Taylor Swift · Midnights', s:'专辑', c:['#4a5aa8','#141a3a'] },
+    { t:'陈奕迅 · CHIN UP!', s:'专辑', c:['#e05a5a','#5c1414'] },
+    { t:'林俊杰 · 重拾_快乐', s:'专辑', c:['#57c0e8','#124a63'] },
+    { t:'邓紫棋 · 启示录', s:'专辑', c:['#8f6bff','#241246'] }
+  ]},
+  { title:'电台与直播', items:[
+    { t:'Apple Music 1', s:'正在直播', c:['#0e0e10','#2a0a12'] },
+    { t:'Hit 排行榜', s:'全球 100 首', c:['#ff3b5c','#6a0716'] },
+    { t:'华语金曲台', s:'24 小时', c:['#2c8bff','#0a2a5c'] },
+    { t:'爵士电台', s:'夜间档', c:['#c9a35a','#3a2a0a'] },
+    { t:'古典精选', s:'演奏厅', c:['#7fa8c9','#1c3348'] }
+  ]}
+];
+
+const MUSIC = { open:false, row:0, col:0, rows:[] };
+
+function buildMusic(){
+  const tabsEl = document.getElementById('mTabs');
+  tabsEl.innerHTML = '';
+  const body = document.getElementById('mBody');
+  body.innerHTML = '';
+  MUSIC.rows = [];
+
+  const tabRow = [];
+  MUSIC_TABS.forEach((label, i) => {
+    const el = document.createElement('div');
+    el.className = 'mTab' + (i === 0 ? ' on' : '');
+    el.textContent = label;
+    tabsEl.appendChild(el);
+    tabRow.push(el);
+  });
+  MUSIC.rows.push({ els: tabRow });
+
+  MUSIC_SHELVES.forEach(sh => {
+    const shelf = document.createElement('div');
+    shelf.className = 'shelf';
+    shelf.innerHTML = '<div class="shelfTitle">' + sh.title + '</div>';
+    const cards = document.createElement('div');
+    cards.className = 'cards';
+    const rowEls = [];
+    sh.items.forEach(it => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.dataset.title = it.t;
+      card.dataset.sub = it.s;
+      card.innerHTML =
+        '<div class="art" style="background:linear-gradient(145deg,' + it.c[0] + ',' + it.c[1] + ')">' +
+          '<svg viewBox="0 0 24 24"><path d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"/></svg>' +
+        '</div>' +
+        '<div class="t">' + it.t + '</div>' +
+        '<div class="s">' + it.s + '</div>';
+      cards.appendChild(card);
+      rowEls.push({ el: card, art: it.c });
+    });
+    shelf.appendChild(cards);
+    body.appendChild(shelf);
+    MUSIC.rows.push({ els: rowEls.map(r => r.el), arts: rowEls.map(r => r.art) });
+  });
+}
+buildMusic();
+
+function musicPaint(){
+  MUSIC.rows.forEach((row, ri) => {
+    row.els.forEach((el, ci) => {
+      const on = (ri === MUSIC.row && ci === MUSIC.col);
+      el.classList.toggle('on', on);
+      if (ri === 0 && el.classList.contains('mTab')) el.classList.toggle('on', on);
+    });
+  });
+  // 只让当前行完全可见，其余行淡出一点，突出层级
+  [...document.querySelectorAll('#mBody .shelf')].forEach((s, i) => {
+    s.style.opacity = (MUSIC.row === 0 || MUSIC.row === i + 1) ? 1 : .45;
+  });
+}
+
+function musicFocus(row, col){
+  MUSIC.row = Math.max(0, Math.min(row, MUSIC.rows.length - 1));
+  const len = MUSIC.rows[MUSIC.row].els.length;
+  MUSIC.col = Math.max(0, Math.min(col, len - 1));
+  musicPaint();
+}
+
+function playCard(){
+  const el = MUSIC.rows[MUSIC.row].els[MUSIC.col];
+  const art = MUSIC.rows[MUSIC.row].arts[MUSIC.col];
+  document.getElementById('npArt').style.background = 'linear-gradient(145deg,' + art[0] + ',' + art[1] + ')';
+  document.getElementById('npTitle').textContent = el.dataset.title;
+  document.getElementById('npSub').textContent = el.dataset.sub + ' · 正在播放';
+  document.getElementById('nowPlay').classList.add('show');
+  showHint('正在播放：' + el.dataset.title + '（Esc 返回桌面）');
+}
+
+function openMusic(){
+  // 磁贴进入本项目自建的 Apple Music（后端走网易云，界面/遥控交互复刻 tvOS）
+  // 用 iframe 驻留：回桌面只隐藏不卸载，音乐继续播放
+  const host = document.getElementById('appHost');
+  const fr = document.getElementById('appFrame');
+  if (!fr.getAttribute('src')) fr.src = '/music?embed=1';
+  host.classList.add('on');
+  showHint('返回键回桌面 · 音乐在后台继续播放');
+  setTimeout(() => fr.focus(), 80);
+}
+function backHome(){
+  const host = document.getElementById('appHost');
+  if (!host.classList.contains('on')) return;
+  host.classList.remove('on');
+  const mi = focusables.findIndex(f => f.el.dataset.name === 'Apple Music');
+  setFocus(mi >= 0 ? mi : 0);
+  showHint('回到桌面 · 音乐继续播放');
+  window.focus();
+}
+addEventListener('message', e => { if (e.data === 'am-home') backHome(); });
+
+function closeMusic(){
+  MUSIC.open = false;
+  document.getElementById('music').classList.remove('open');
+  document.getElementById('nowPlay').classList.remove('show');
+  showHint('已返回桌面');
+}
+
+function musicKey(k){
+  if (k === 'Escape' || k === 'Backspace'){ closeMusic(); return; }
+  if (k === 'ArrowUp'){ musicFocus(MUSIC.row - 1, MUSIC.col); }
+  else if (k === 'ArrowDown'){ musicFocus(MUSIC.row + 1, MUSIC.col); }
+  else if (k === 'ArrowLeft'){ musicFocus(MUSIC.row, MUSIC.col - 1); }
+  else if (k === 'ArrowRight'){ musicFocus(MUSIC.row, MUSIC.col + 1); }
+  else if (k === 'Enter' || k === ' '){
+    if (MUSIC.row === 0){
+      const tabs = [...document.querySelectorAll('#mTabs .mTab')];
+      tabs.forEach((t, i) => t.classList.toggle('on', i === MUSIC.col));
+      showHint('已切换到「' + tabs[MUSIC.col].textContent + '」');
+    } else {
+      playCard();
+    }
+  }
+}
+
+/* ================= 时钟 ================= */
+const WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+const LUNAR = ['冬月初一','冬月初二','冬月初三','冬月初四','冬月初五','冬月初六','冬月初七'];
+function tick(){
+  const d = new Date();
+  document.getElementById('date').textContent =
+    (d.getMonth()+1) + '月' + d.getDate() + '日  ' + WEEK[d.getDay()] + '  ' + LUNAR[d.getDate() % 7];
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mm = String(d.getMinutes()).padStart(2,'0');
+  document.getElementById('time').textContent = hh + ':' + mm;
+}
+tick(); setInterval(tick, 1000 * 10);
+
+/* 初始焦点：从音乐应用返回时落在 Apple Music 磁贴上，否则第一排第一个 */
+const backTo = new URLSearchParams(location.search).get("focus");
+const mi = backTo ? focusables.findIndex(f => f.el.dataset.name === "Apple Music") : -1;
+setFocus(mi >= 0 ? mi : 0);
+// 方便预览：地址加 #grid 直接进到网格态，#music 直接进 Apple Music
+if (location.hash === '#grid') {
+  const gi = focusables.findIndex(f => f.row === 2);
+  if (gi >= 0) setFocus(gi);
+}
+if (location.hash === '#music'){   // 仅在预览时展示本地 mock，不跳真实站点
+  MUSIC.open = true;
+  document.getElementById('music').classList.add('open');
+  musicFocus(0, 0);
+}
+setTimeout(()=>showHint('方向键移动焦点 · Enter 打开应用 · 第一排按 ↑ 打开控制中心'), 300);
+</script>
+</body>
+</html>
