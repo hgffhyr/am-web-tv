@@ -1825,11 +1825,12 @@
 
     if (k === "ArrowUp") {
       if (state.row > 0) {
-        state.row--;
-        var upLen = (rows[state.row] || []).length;
-        state.col = state.row === 0 ? Math.min(state.tab, Math.max(0, upLen - 1)) : Math.min(state.wantCol, upLen - 1);
+        // 从内容区一按上键，直接回到最顶层的「播放列表」（跟返回键同一个落点）
+        state.row = 0;
+        state.col = plTabIndex();
+        state.wantCol = state.col;
       } else {
-        // 最顶层就是「播放列表」：不在它上面就先落过去；已经停在它上面，上键不再开列表（只能 Enter / 点击）
+        // 已经停在「播放列表」上，上键不再开列表（只能 Enter / 点击）
         if (state.col === plTabIndex()) return;
         focusPLTab(); return;
       }
