@@ -1205,7 +1205,10 @@
   function openPL() {
     PL.open = true; PL.i = 0; PL.j = 0;
     state.mode = "plist";
-    $("#pl").classList.add("on");
+    var el = $("#pl");
+    clearTimeout(plTimer); plClosing = false;
+    el.classList.remove("out");
+    el.classList.add("on");
     if (queue.length) { showQueuePL(); return; }   // 直接看当前播放列表
     setPLLevel(0); renderPLSheet(); loadPL();
   }
@@ -1221,11 +1224,21 @@
     $("#pl-bg").style.backgroundImage = artOf(a) ? 'url("' + proxy(artOf(a)) + '")' : "none";
     renderPLView();
   }
+  /* 关的时候先播收回动画（跟待播清单一样），240ms 后再真正卸掉 */
+  var plClosing = false, plTimer = null;
   function closePL() {
-    PL.open = false; PL.live = false;
-    $("#pl").classList.remove("on", "level0", "level1");
-    state.mode = "grid";
-    paint();
+    if (plClosing) return;
+    var el = $("#pl");
+    plClosing = true;
+    el.classList.add("out");
+    clearTimeout(plTimer);
+    plTimer = setTimeout(function () {
+      el.classList.remove("out", "on", "level0", "level1");
+      PL.open = false; PL.live = false;
+      plClosing = false;
+      state.mode = "grid";
+      paint();
+    }, 240);
   }
   function setPLLevel(n) {
     PL.level = n;
@@ -1304,6 +1317,7 @@
     paintPL();
   }
   function plKey(k) {
+    if (plClosing) return;        // 收回动画期间不响应
     if (PL.level === 0) {
       var n = PL.playlists.length;
       if (k === "Escape" || k === "ArrowLeft") { closePL(); return; }
