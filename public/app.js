@@ -365,6 +365,7 @@
   function switchTab(tab) {
     state.tab = tab;
     state.mode = "grid";
+    searchActive = false;                 // 换了 tab，搜索结果自然作废
     state.row = 0; state.col = tab; state.wantCol = 0;
     $$("#tabs .tab").forEach(function (t, i) { t.classList.toggle("on", i === tab); });
     if (tab === 2) { openSearch(); return; }
@@ -1733,6 +1734,8 @@
     /* grid */
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape", "Backspace", "BrowserBack", "GoBack"].indexOf(k) > -1) e.preventDefault();
     if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
+      // 搜索结果只是临时内容：先退回原来的主页，再谈别的
+      if (searchActive) { searchActive = false; switchTab(state.tab === 2 ? 0 : state.tab); return; }
       // 返回：内容区 → 顶部菜单栏 → 播放列表；刚从播放列表退出来再按一次才回桌面
       if (state.row > 0) {
         state.row = 0;
@@ -1784,6 +1787,8 @@
   });
 
   /* ---------------- 搜索 ---------------- */
+  /* 搜索结果只是临时铺在主页上的内容，按返回先退回原来的主页 */
+  var searchActive = false;
   /* 搜索条就在顶部那一行（tab 右边），不再在内容区里浮一条大框 */
   function openSearch() {
     state.mode = "search";
@@ -1797,6 +1802,7 @@
   }
   function closeSearch() {
     hideSearchBar();
+    searchActive = false;
     switchTab(0);
   }
   (function bindSearch() {
@@ -1825,6 +1831,7 @@
       items: items
     }]);
     state.row = 1; state.col = 0;
+    searchActive = true;
     paint();
   }
 
