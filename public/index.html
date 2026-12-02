@@ -28,6 +28,7 @@
       <div class="tab search" data-tab="2"><span class="mag">⌕</span></div>
     </div>
     <div class="pill right">
+      <div class="tab" id="tab-plist">播放列表</div>
       <div class="tab" id="tab-playing">播放中</div>
       <div class="tab" id="tab-account">账号</div>
     </div>
@@ -114,6 +115,21 @@
     <div class="lwrap">
       <div class="lcats" id="l-cats"></div>
       <div class="lcontent" id="l-content"></div>
+    </div>
+  </div>
+
+  <!-- 播放列表：① 歌单目录 ② 歌单里的歌（封面大卡横排） -->
+  <div id="pl">
+    <div class="pl-sheet" id="pl-sheet">
+      <div class="pl-hd"><span>播放列表</span><span class="pl-note" id="pl-note"></span></div>
+      <div class="pl-list" id="pl-list"></div>
+      <div class="pl-hint">↑↓ 选择 · Enter 打开 · Esc 关闭</div>
+    </div>
+    <div class="pl-view" id="pl-view">
+      <div class="pl-bg" id="pl-bg"></div>
+      <div class="pl-cap" id="pl-cap">POP · 3 首</div>
+      <div class="pl-row" id="pl-row"></div>
+      <div class="pl-hint">←→ 选择 · Enter 播放 · ↓ / Esc 返回</div>
     </div>
   </div>
 

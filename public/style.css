@@ -488,3 +488,52 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   animation:spFade .7s .12s both}
 @keyframes spIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @keyframes spFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* ---------- 播放列表（顶部入口 → 歌单目录 → 歌单里的歌） ---------- */
+#pl{position:absolute;inset:0;z-index:20;display:none}
+#pl.on{display:block}
+#pl .pl-hint{position:absolute;left:0;right:0;bottom:48px;text-align:center;font-size:14px;color:rgba(255,255,255,.4)}
+
+#pl .pl-sheet{
+  position:absolute;inset:0;display:none;
+  background:linear-gradient(180deg,#17171a,#101012 70%,#0c0c0e);
+}
+#pl.level0 .pl-sheet{display:block}
+#pl .pl-hd{padding:64px 96px 0;display:flex;align-items:baseline;gap:16px}
+#pl .pl-hd span:first-child{font-size:38px;font-weight:700;letter-spacing:-.4px}
+#pl .pl-note{font-size:15px;color:var(--dim)}
+#pl .pl-list{padding:32px 96px 100px;display:flex;flex-direction:column;gap:6px;max-height:100%;overflow:hidden}
+#pl .plrow{display:flex;align-items:center;gap:18px;height:74px;padding:0 18px;border-radius:14px;transition:background .16s,transform .16s}
+#pl .plrow .a{width:52px;height:52px;border-radius:10px;overflow:hidden;background:#2a2a2f;flex:0 0 auto}
+#pl .plrow .a img{width:100%;height:100%;object-fit:cover;display:block}
+#pl .plrow .t{font-size:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pl .plrow .s{font-size:14px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pl .plrow.focus{background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.5);transform:scale(1.01)}
+#pl .plrow.focus .t{color:#17171a}
+#pl .plrow.focus .s{color:rgba(23,23,26,.55)}
+#pl .plrow.focus .a{box-shadow:0 0 0 2px rgba(0,0,0,.15)}
+#pl .plrow .play{width:52px;height:52px;flex:0 0 auto;border-radius:50%;background:rgba(255,255,255,.1);
+  display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff}
+#pl .plrow.focus .play{background:rgba(23,23,26,.12);color:#17171a}
+
+/* 歌单里的歌：封面大卡横排（照实拍） */
+#pl .pl-view{position:absolute;inset:0;display:none;overflow:hidden}
+#pl.level1 .pl-view{display:block}
+#pl .pl-bg{position:absolute;inset:-80px;background-size:cover;background-position:center;
+  filter:blur(60px) saturate(1.2) brightness(.45);transform:scale(1.1)}
+#pl .pl-view::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 45%,rgba(0,0,0,.1),rgba(0,0,0,.62))}
+#pl .pl-cap{position:absolute;left:0;right:0;top:118px;text-align:center;z-index:2;
+  font-size:17px;letter-spacing:6px;color:rgba(255,255,255,.72);text-transform:uppercase}
+#pl .pl-row{
+  position:absolute;left:0;top:50%;transform:translateY(-56%);z-index:2;
+  display:flex;align-items:flex-start;gap:96px;padding-left:calc(50% - 240px);padding-right:50%;
+  transition:transform .34s cubic-bezier(.22,.72,.2,1);
+}
+#pl .pl-card{width:480px;flex:0 0 auto;text-align:center;transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .22s;
+  opacity:.82}
+#pl .pl-card .a{width:480px;height:480px;border-radius:16px;overflow:hidden;background:#232327;
+  box-shadow:0 26px 60px rgba(0,0,0,.55)}
+#pl .pl-card .a img{width:100%;height:100%;object-fit:cover;display:block}
+#pl .pl-card .t{font-size:27px;font-weight:700;margin-top:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pl .pl-card .s{font-size:19px;color:rgba(255,255,255,.62);margin-top:8px}
+#pl .pl-card.focus{transform:scale(1.02);opacity:1}
+#pl .pl-card.focus .a{box-shadow:0 0 0 5px rgba(255,255,255,.95),0 34px 70px rgba(0,0,0,.6)}
