@@ -1871,9 +1871,8 @@
         var upLen = (rows[state.row] || []).length;
         state.col = Math.min(state.wantCol, Math.max(0, upLen - 1));
       } else {
-        // 已经在最顶那一行：先落「播放列表」，停在那儿再按就不动了
-        if (state.col === plTabIndex()) return;
-        focusPLTab(); return;
+        // 已经在最顶那一行（tab 行）：上键什么都不做，不再往「播放列表」上跳
+        return;
       }
     } else if (k === "ArrowDown") {
       if (state.row < rows.length - 1) {
