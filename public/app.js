@@ -500,10 +500,9 @@
       return;
     }
     state.mode = "grid";
+    resetGridScroll();          // 关掉详情页回主页，位置也归零
     paint();
   }
-
-  /* ---------------- 播放 ---------------- */
   var lyrics = [
     "Just gimme them babies", "So, what you doing tonight?",
     'Better say, "Doing you right"', "Yeah",
@@ -1353,6 +1352,7 @@
       plClosedBack = true;        // 记住"是刚从播放列表退出来的"，再按返回就回桌面
       state.mode = "grid";
       state.row = 0; state.col = plTabIndex(); state.wantCol = state.col;
+      resetGridScroll();          // 退出来主页也回到初始位置，不留在下面那截
       paint();
     }, 240);
   }
