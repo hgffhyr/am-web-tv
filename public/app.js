@@ -1,4 +1,4 @@
-/* AM for TV · Web —— 交互层
+﻿/* AM for TV · Web —— 交互层
    遥控器模型（对应 am_atv 的 tv-navigation）：
      顶部胶囊 ↔ 内容货架：←→ 行内移动，↑↓ 换行/回导航，↑ 到导航栏
      Enter 短按 = 打开；长按 = 呼出操作菜单（原版是长按确认）
@@ -388,6 +388,12 @@
   }
   function closeDetail() {
     $("#detail").classList.remove("on");
+    if (detailFrom === "library") {
+      document.getElementById("library").classList.add("on");
+      state.mode = "library";
+      paint();
+      return;
+    }
     state.mode = "grid";
     paint();
   }
@@ -478,12 +484,18 @@
   /* 队列永远是"最近一次播放的入口"那一份，整体替换（用户定的规则）。
      src 记下来源：歌单 / 主页推荐 / 喜欢 / 单曲，队列和播放页都显示它。 */
   var queueSrc = { kind: "track", id: "", title: "" };
+  /* 播放页是从哪一层进来的：grid（主页）/ library（资料库）/ detail（详情页）。
+     退出播放时按这个一层一层退回去，而不是永远掉回主页。 */
+  var playFrom = "grid";
+  /* 详情页是从哪一层进来的 */
+  var detailFrom = "grid";
 
   function playAt(list, i, src) {
     if (!list || !list.length) return;
     hideOverlays();
     if (src) queueSrc = { kind: src.kind || "track", id: src.id || "", title: src.title || "" };
     else if (!queueSrc.title) queueSrc = { kind: "track", id: "", title: "单曲播放" };
+    playFrom = (src && src.from) || "grid";
     queue = list;
     qi = ((i % list.length) + list.length) % list.length;
     var a = queue[qi].attributes || {};
@@ -716,6 +728,19 @@
     clearTimeout(idleTimer);
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = false;
     $("#player").classList.remove("on");
+    /* 一层一层退：资料库点开播的回资料库原位置，详情页开播的回详情页 */
+    if (playFrom === "library") {
+      document.getElementById("library").classList.add("on");
+      state.mode = "library";
+      paint();
+      return;
+    }
+    if (playFrom === "detail") {
+      document.getElementById("detail").classList.add("on");
+      state.mode = "detail";
+      paint();
+      return;
+    }
     state.mode = "grid";
     paint();
   }
@@ -725,7 +750,12 @@
     else { audio.pause(); toast("暂停"); }
     paint();
   }
-  function step(d) { playAt(queue, qi + d); }
+  /* 队列内部换歌（下一首 / 循环 / 从队列里点一首）：来源层不变，退回去还是原来那层 */
+  function rePlay(list, i) {
+    playAt(list, i, { kind: queueSrc.kind, id: queueSrc.id, title: queueSrc.title, from: playFrom });
+  }
+
+  function step(d) { rePlay(queue, qi + d); }
 
   audio.addEventListener("timeupdate", function () {
     var d = audio.duration || 0;
@@ -744,9 +774,9 @@
     var m = MODES[modeIdx].k;
     if (m === "one") { audio.currentTime = 0; audio.play().catch(function () {}); return; }
     if (!queue.length) return;
-    if (m === "shuffle") { playAt(queue, Math.floor(Math.random() * queue.length)); return; }
+    if (m === "shuffle") { rePlay(queue, Math.floor(Math.random() * queue.length)); return; }
     if (qi < queue.length - 1) { step(1); return; }
-    if (m === "all") { playAt(queue, 0); return; }
+    if (m === "all") { rePlay(queue, 0); return; }
     paint();
   });
   audio.addEventListener("play", function () { syncPlayIcon(); });
@@ -876,6 +906,7 @@
       var st = shelf ? (($(".shelf-head h2", shelf) || {}).textContent || "") : "";
       playAt(listFromEl(el), +el.dataset.col, { kind: "shelf", id: st, title: st });
     } else {
+      detailFrom = "grid";
       openDetail(el.dataset.id, {
         name: $(".info .t", el).textContent,
         artist: $(".info .s", el).textContent,
@@ -891,7 +922,7 @@
     var kind = id.slice(0, 2);
     return {
       kind: kind === "pl" ? "playlist" : kind === "al" ? "album" : kind === "ar" ? "artist" : "track",
-      id: id,
+      id: id, from: "detail",
       title: ((d.album || {}).attributes || {}).name || ""
     };
   }
@@ -1113,7 +1144,7 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.songs || !d.songs.length) { toast("这个歌单没有曲目"); return; }
-        playAt(d.songs, fromIdx || 0, { kind: "playlist", id: plId, title: d.name || title });
+        playAt(d.songs, fromIdx || 0, { kind: "playlist", id: plId, title: d.name || title, from: "library" });
       })
       .catch(function () { toast("歌单曲目加载失败"); });
   }
@@ -1127,10 +1158,16 @@
     if (it.type === "song") {
       var list = LIB.items.filter(function (x) { return x.type === "song"; }).map(function (x) { return x.raw; });
       var i = LIB.items.slice(0, libIndex() + 1).filter(function (x) { return x.type === "song"; }).length - 1;
-      playAt(list, i, { kind: cat === "recent" ? "recent" : "liked", id: cat, title: cat === "recent" ? "最近喜欢" : "我喜欢的音乐" });
+      /* 从这一首开始播，后面的接在它后面（整单顺延） */
+      playAt(list, i, {
+        kind: cat === "recent" ? "recent" : "liked",
+        id: cat, title: cat === "recent" ? "最近喜欢" : "我喜欢的音乐",
+        from: "library"
+      });
       return;
     }
     if (it.type === "al" || it.type === "ar") {
+      detailFrom = "library";
       openDetail(it.id, { name: it.name, artist: it.sub, art: it.art });
       return;
     }
@@ -1360,7 +1397,7 @@
       else if (k === "ArrowDown" || k === "ArrowUp") { closeQueue(); e.preventDefault(); }
       else if (k === "ArrowLeft") { state.qi = Math.max(0, state.qi - 1); paint(); e.preventDefault(); }
       else if (k === "ArrowRight") { state.qi = Math.min(queue.length - 1, state.qi + 1); paint(); e.preventDefault(); }
-      else if (k === "Enter") { playAt(queue, state.qi); e.preventDefault(); }
+      else if (k === "Enter") { rePlay(queue, state.qi); e.preventDefault(); }
       return;
     }
 
@@ -1583,11 +1620,12 @@
     var litem = e.target.closest("#l-content .lcard, #l-content .lrow");
     if (litem) {
       var li = +litem.dataset.li;
+      LIB.zone = "content";   /* 记住焦点在内容区，从播放页退回来还落在这张卡上 */
       if (libIsList(LIB.cats[LIB.cat].k)) { LIB.r = li; } else { LIB.r = Math.floor(li / COLUMNS); LIB.c = li % COLUMNS; }
       libActivate(); return;
     }
     var qc = e.target.closest("#q-row .qcard");
-    if (qc) { playAt(queue, +qc.dataset.qi); return; }
+    if (qc) { rePlay(queue, +qc.dataset.qi); return; }
     var el = e.target.closest(".card, .trow");
     if (el && state.mode === "grid") {
       state.row = +el.dataset.row; state.col = +el.dataset.col; paint();
