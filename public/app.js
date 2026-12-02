@@ -1193,9 +1193,12 @@
     switchTab(0);
   }
 
-  /* ---------------- 播放列表（顶部入口：歌单目录 → 歌单里的歌） ---------------- */
+  /* ---------------- 播放列表（顶部入口） ----------------
+     点进来直接看到「当前正在播的那份列表」——队列本来就记着是从哪个入口播的
+     （推荐歌单 / 喜欢的音乐 / 自己的歌单），所以不用再读网络。
+     想换别的歌单就按 ↓ 进歌单目录。 */
   var PL = {
-    open: false, level: 0, i: 0, j: 0,
+    open: false, level: 0, i: 0, j: 0, live: false,
     playlists: [], songs: [], title: "", id: "", loading: false, err: ""
   };
 
@@ -1203,12 +1206,23 @@
     PL.open = true; PL.i = 0; PL.j = 0;
     state.mode = "plist";
     $("#pl").classList.add("on");
-    setPLLevel(0);
-    renderPLSheet();
-    loadPL();
+    if (queue.length) { showQueuePL(); return; }   // 直接看当前播放列表
+    setPLLevel(0); renderPLSheet(); loadPL();
+  }
+  function showQueuePL() {
+    var a = ((queue[qi] || queue[0] || {}).attributes) || {};
+    PL.live = true;
+    PL.id = queueSrc.id || "";
+    PL.title = queueSrc.title || "正在播放";
+    PL.songs = queue.slice();
+    PL.j = Math.min(Math.max(0, qi), queue.length - 1);   // 焦点落在正在播的那首
+    setPLLevel(1);
+    $("#pl-cap").textContent = PL.title + " · " + queue.length + " 首";
+    $("#pl-bg").style.backgroundImage = artOf(a) ? 'url("' + proxy(artOf(a)) + '")' : "none";
+    renderPLView();
   }
   function closePL() {
-    PL.open = false;
+    PL.open = false; PL.live = false;
     $("#pl").classList.remove("on", "level0", "level1");
     state.mode = "grid";
     paint();
@@ -1265,6 +1279,7 @@
   function openPLPlaylist(i) {
     var p = PL.playlists[i];
     if (!p) return;
+    PL.live = false;
     PL.id = p.id; PL.title = p.name; PL.j = 0; PL.songs = [];
     setPLLevel(1);
     $("#pl-cap").textContent = (p.name || "") + " · " + (p.trackCount || 0) + " 首";
@@ -1285,7 +1300,7 @@
       return '<div class="pl-card" data-i="' + i + '"><div class="a"><img src="' + proxy(artOf(a)) + '" alt=""></div>' +
         '<div class="t">' + esc(a.name || "") + '</div><div class="s">' + esc(a.artistName || "") + "</div></div>";
     }).join("");
-    PL.j = 0;
+    PL.j = Math.min(Math.max(0, PL.j), PL.songs.length - 1);
     paintPL();
   }
   function plKey(k) {
@@ -1297,11 +1312,15 @@
       if (k === "Enter") { openPLPlaylist(PL.i); return; }
     } else {
       var m = PL.songs.length;
-      if (k === "Escape" || k === "ArrowDown") { setPLLevel(0); renderPLSheet(); return; }
+      if (k === "Escape") { closePL(); return; }
+      if (k === "ArrowDown") { setPLLevel(0); renderPLSheet(); loadPL(); return; }   // ↓ 去歌单目录
       if (k === "ArrowLeft") { PL.j = Math.max(0, PL.j - 1); paintPL(); return; }
       if (k === "ArrowRight") { PL.j = Math.min(Math.max(0, m - 1), PL.j + 1); paintPL(); return; }
       if (k === "Enter" && m) {
-        playAt(PL.songs, PL.j, { kind: "playlist", id: PL.id, title: PL.title, from: "plist" });
+        playAt(PL.songs, PL.j, {
+          kind: PL.live ? (queueSrc.kind || "playlist") : "playlist",
+          id: PL.id, title: PL.title, from: "plist"
+        });
         return;
       }
     }
