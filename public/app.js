@@ -1860,12 +1860,12 @@
 
     if (k === "ArrowUp") {
       if (state.row > 0) {
-        // 从内容区一按上键，直接回到最顶层的「播放列表」（跟返回键同一个落点）
-        state.row = 0;
-        state.col = plTabIndex();
-        state.wantCol = state.col;
+        // 内容区里逐行往上：回到上一行同一列的那张卡，列位置尽量保留
+        state.row--;
+        var upLen = (rows[state.row] || []).length;
+        state.col = Math.min(state.wantCol, Math.max(0, upLen - 1));
       } else {
-        // 已经停在「播放列表」上，上键不再开列表（只能 Enter / 点击）
+        // 已经在最顶那一行：先落「播放列表」，停在那儿再按就不动了
         if (state.col === plTabIndex()) return;
         focusPLTab(); return;
       }
