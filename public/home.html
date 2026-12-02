@@ -211,27 +211,19 @@
     width:calc(306 * var(--u));
     padding:calc(22 * var(--u)) calc(22 * var(--u)) calc(15 * var(--u));
     border-radius:calc(30 * var(--u));
-    background:rgba(26,30,38,.42);
+    background:rgba(24,28,36,.18);
     border:calc(1 * var(--u)) solid rgba(255,255,255,.15);
-    /* 这里以前是 backdrop-filter:blur(24px)——每次开合都要把底下的画面重新采样一遍。
-       现在换成"固定定位的壁纸 + 静态模糊"：观感是同一块磨砂玻璃，但只栅格化一次 */
+    /* 直接模糊背后的主界面：跟 tvOS 一样是"同一块玻璃"，不是另贴一张模糊图 */
+    backdrop-filter:blur(calc(19 * var(--u))) saturate(1.5);
+    -webkit-backdrop-filter:blur(calc(19 * var(--u))) saturate(1.5);
     box-shadow:0 calc(26 * var(--u)) calc(70 * var(--u)) rgba(0,0,0,.45);
     display:none; flex-direction:column; color:#fff;
     z-index:22; isolation:isolate;
   }
+  /* 只留一层很淡的暗角压字，不再放壁纸图 */
   #cc::before{
     content:""; position:absolute; inset:0; border-radius:inherit; z-index:-1;
-    background-color:var(--wallColor,#0a1420);
-    background-image:var(--wall,none);
-    background-attachment:fixed; background-size:cover; background-position:center;
-    filter:blur(calc(16 * var(--u))) saturate(1.4) brightness(.72);
-  }
-  /* 有预生成的模糊壁纸就用它，运行时不再做 blur：
-     filter:blur 在元素刚显示的那一帧常常还没栅格化完，会先露出清晰壁纸闪一下 */
-  html.wallBlur #cc::before{
-    background-image:var(--wallBlur, var(--wall,none));
-    background-attachment:scroll;
-    filter:saturate(1.4) brightness(.72);
+    background:linear-gradient(180deg, rgba(10,14,20,.14) 0%, rgba(10,14,20,.30) 100%);
   }
   #cc.open{ display:flex; animation:ccIn .34s cubic-bezier(.22,.61,.36,1); }
   #cc.out{ display:flex; animation:ccOut .24s cubic-bezier(.4,0,.6,1) forwards; }
