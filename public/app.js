@@ -332,8 +332,6 @@
   function shelvesForTab(tab) {
     var s = DATA.shelves;
     if (tab === 0) return s;
-    if (tab === 1) return [s.find(function (x) { return x.id === "fresh"; })];
-    if (tab === 2) return [s.find(function (x) { return x.id === "mandarin"; }), s.find(function (x) { return x.id === "classics"; })];
     return s;
   }
 
@@ -342,8 +340,8 @@
     state.mode = "grid";
     state.row = 0; state.col = tab; state.wantCol = 0;
     $$("#tabs .tab").forEach(function (t, i) { t.classList.toggle("on", i === tab); });
-    if (tab === 3) { openSearch(); return; }
-    if (tab === 2) { openLibrary(); return; }
+    if (tab === 2) { openSearch(); return; }
+    if (tab === 1) { openLibrary(); return; }
     renderShelves(shelvesForTab(tab).filter(Boolean));
     paint();
   }
