@@ -1170,6 +1170,7 @@
 
   function openPL() {
     PL.open = true; PL.i = 0; PL.j = 0;
+    plClosedBack = false;
     state.mode = "plist";
     var el = $("#pl");
     clearTimeout(plTimer); plClosing = false;
@@ -1191,7 +1192,7 @@
     renderPLView();
   }
   /* 关的时候先播收回动画（跟待播清单一样），240ms 后再真正卸掉 */
-  var plClosing = false, plTimer = null;
+  var plClosing = false, plTimer = null, plClosedBack = false;
   function closePL() {
     if (plClosing) return;
     var el = $("#pl");
@@ -1202,6 +1203,7 @@
       el.classList.remove("out", "on", "level0", "level1");
       PL.open = false; PL.live = false;
       plClosing = false;
+      plClosedBack = true;        // 记住"是刚从播放列表退出来的"，再按返回就回桌面
       state.mode = "grid";
       paint();
     }, 240);
@@ -1731,16 +1733,18 @@
     /* grid */
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape", "Backspace", "BrowserBack", "GoBack"].indexOf(k) > -1) e.preventDefault();
     if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
-      // 两级返回：内容区 → 顶部菜单栏 → 回桌面
+      // 返回：内容区 → 顶部菜单栏 → 播放列表；刚从播放列表退出来再按一次才回桌面
       if (state.row > 0) {
         state.row = 0;
         state.col = Math.min(state.tab, Math.max(0, (rows[0] || []).length - 1));
         paint();
         return;
       }
-      goHome();
+      if (plClosedBack) { plClosedBack = false; goHome(); return; }
+      openPL();
       return;
     }
+    plClosedBack = false;      // 有任何别的操作，就不算"刚从播放列表退出来"
 
     if (k === "Enter") {
       if (state.row === 0) {
@@ -1760,6 +1764,9 @@
         state.row--;
         var upLen = (rows[state.row] || []).length;
         state.col = state.row === 0 ? Math.min(state.tab, Math.max(0, upLen - 1)) : Math.min(state.wantCol, upLen - 1);
+      } else {
+        openPL();                 // 已经停在最顶层，再往上 = 播放列表
+        return;
       }
     } else if (k === "ArrowDown") {
       if (state.row < rows.length - 1) {
