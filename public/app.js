@@ -406,9 +406,11 @@
     /* 全部用 getBoundingClientRect 同一坐标系比较：clientHeight 是布局像素，
        页面整体缩放过会和 rect 对不上，之前就是把两种单位混着算，滚到后面焦点掉出可视区 */
     var br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
-    var pad = 12, topGap = er.top - br.top, botGap = br.bottom - er.bottom;
-    if (topGap < pad) box.scrollTop += Math.floor(topGap - pad);
-    else if (botGap < pad) box.scrollTop += Math.ceil(pad - botGap);
+    /* 焦点行停在倒数第三行的位置：再往下按焦点不动，列表内容继续往上滚 */
+    var padTop = 12, padBottom = Math.round((el.offsetHeight || 64) * 3);
+    var topGap = er.top - br.top, botGap = br.bottom - er.bottom;
+    if (topGap < padTop) box.scrollTop += Math.floor(topGap - padTop);
+    else if (botGap < padBottom) box.scrollTop += Math.ceil(padBottom - botGap);
   }
 
   function keepQueueVisible(el) {
