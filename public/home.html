@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aerial 桌面 · Web 复刻</title>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/views/network.css">
+<link rel="stylesheet" href="/views/remote.css">
 <style>
   :root{
     --u: 1px;               /* 1dp，由 JS 按 960dp 基准计算 */
@@ -27,9 +29,11 @@
     user-select:none;
   }
 
-  /* ===== 壁纸（纯 CSS 合成，模拟夜间航拍） ===== */
+  /* ===== 壁纸（纯 CSS 合成，模拟夜间航拍） =====
+     默认不再画任何图：先给底色，等下面的内联脚本从本地缓存同步上色。
+     以前默认 url('/wall.png')，冷启动/进设置页会先闪一张内置航拍图，再换成用户的。 */
   .wall{ position:absolute; inset:0; overflow:hidden;
-    background-color:var(--wallColor,#0a1420); background-image:var(--wall,url('/wall.png'));
+    background-color:var(--wallColor,#0a1420); background-image:var(--wall,none);
     background-position:center; background-size:cover; background-repeat:no-repeat;
     /* will-change 锁定壁纸自己的合成层：应用层（黑底 iframe）盖住它时，
        纹理不会被浏览器回收，退回桌面就不用重新栅格化那张大图，也就不会闪一下 */
@@ -413,19 +417,21 @@
   #music .shelfTitle{ font-size:calc(21 * var(--u)); font-weight:600; margin-bottom:calc(14 * var(--u)); letter-spacing:-.01em; }
   #music .cards{ display:flex; gap:calc(22 * var(--u)); }
 
-  .card{ flex:none; width:calc(196 * var(--u)); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
-  .card .art{
+  /* 注意：这些 .card 只属于音乐货架。必须套 #music .cards，否则会漏到 #view 里的
+     网络/蓝牙列表上（曾经把卡片宽度钉死在 196u、还带 flex:none，导致卡片拉不宽） */
+  #music .cards .card{ flex:none; width:calc(196 * var(--u)); transition:transform .18s cubic-bezier(.2,.7,.2,1); }
+  #music .cards .card .art{
     width:100%; aspect-ratio:1/1; border-radius:calc(11 * var(--u)); position:relative;
     display:flex; align-items:center; justify-content:center; overflow:visible;
   }
-  .card .art svg{ height:calc(44 * var(--u)); fill:rgba(255,255,255,.9); }
-  .card .t{ margin-top:calc(9 * var(--u)); font-size:calc(14 * var(--u)); font-weight:500;
+  #music .cards .card .art svg{ height:calc(44 * var(--u)); fill:rgba(255,255,255,.9); }
+  #music .cards .card .t{ margin-top:calc(9 * var(--u)); font-size:calc(14 * var(--u)); font-weight:500;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .card .s{ font-size:calc(12.5 * var(--u)); color:rgba(255,255,255,.55);
+  #music .cards .card .s{ font-size:calc(12.5 * var(--u)); color:rgba(255,255,255,.55);
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .card.on{ transform:scale(1.13); z-index:3; }
-  .card.on .art{ box-shadow:0 calc(14 * var(--u)) calc(34 * var(--u)) rgba(0,0,0,.55); }
-  .card.on .art::after{
+  #music .cards .card.on{ transform:scale(1.13); z-index:3; }
+  #music .cards .card.on .art{ box-shadow:0 calc(14 * var(--u)) calc(34 * var(--u)) rgba(0,0,0,.55); }
+  #music .cards .card.on .art::after{
     content:""; position:absolute; inset:calc(-5 * var(--u));
     border:calc(3 * var(--u)) solid rgba(255,255,255,.95);
     border-radius:calc(15 * var(--u));
@@ -499,10 +505,73 @@
   #voiceBox .mic.live{ background:rgba(90,150,255,.3); border-color:#7fb4ff; animation:vpulse 1.2s ease-in-out infinite; }
   @keyframes vpulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(127,180,255,.55);} 50%{ box-shadow:0 0 0 calc(20 * var(--u)) rgba(127,180,255,0);} }
   #vSaid{ font-size:calc(24 * var(--u)); font-weight:600; min-height:calc(34 * var(--u)); }
-  #vHint{ margin-top:calc(10 * var(--u)); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.55); }</style>
+  #vHint{ margin-top:calc(10 * var(--u)); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.55); }
+
+  /* ===== 视图层：设置类页面是盖在主界面上的一块"液态玻璃"面板 =====
+     主界面（时钟/磁贴/壁纸）作为整体留在下面；
+     设置也是独立一块（每块在 /views/*.js 里自己 mount/unmount），共用同一层壁纸。
+
+     玻璃不用 backdrop-filter：铺满整屏的实时背景采样在这台机器上会把主线程按住十几秒
+     （控制中心当初 blur(50px) 就是这个毛病，CDP 求值直接超时）。
+     改成"面板里放一份同一张壁纸、静态模糊一次"，视觉一样是磨砂玻璃，但只栅格化一次。 */
+  #view{ position:fixed; inset:0; z-index:61; display:none; }
+  #view.on{ display:block; }
+  #view .panel{
+    position:absolute; inset:calc(26 * var(--u)) calc(34 * var(--u));
+    border-radius:calc(34 * var(--u)); overflow:hidden;
+    border:calc(1 * var(--u)) solid rgba(255,255,255,.18);
+    box-shadow:
+      0 calc(40 * var(--u)) calc(120 * var(--u)) rgba(0,0,0,.62),
+      inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.18),
+      inset 0 calc(-1 * var(--u)) 0 rgba(0,0,0,.3);
+    animation:viewIn .28s cubic-bezier(.2,.8,.3,1);
+    background:var(--wallColor,#0a1420);
+  }
+  /* 玻璃底：同一张壁纸放大一点再模糊，避免边缘发虚 */
+  #view .panel .glass{
+    position:absolute; inset:calc(-14 * var(--u)); pointer-events:none;
+    background-color:var(--wallColor,#0a1420);
+    background-image:var(--wall,none);
+    background-position:center; background-size:cover; background-repeat:no-repeat;
+    filter:blur(calc(15 * var(--u))) saturate(1.45) brightness(.72);
+    transform:translateZ(0);
+  }
+  /* 玻璃上的一层薄涂层：顶部高光 + 底部压暗，做出"液体"的厚度感 */
+  #view .panel .coat{
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 18%, rgba(0,0,0,.04) 62%, rgba(0,0,0,.18) 100%),
+      radial-gradient(120% 90% at 50% -10%, rgba(255,255,255,.10), rgba(255,255,255,0) 60%),
+      linear-gradient(90deg, rgba(10,14,20,.20), rgba(10,14,20,.10) 40%, rgba(10,14,20,.24));
+  }
+  #view .viewRoot{ position:absolute; inset:0; }
+  @keyframes viewIn{
+    from{ opacity:0; transform:scale(.985) translateY(calc(10 * var(--u))); }
+    to{ opacity:1; transform:none; }
+  }
+</style>
+<!-- 壁纸首帧：直接从上次的缓存同步上色，避免先画内置航拍图再换 -->
+<script>
+(function(){
+  try{
+    var c = JSON.parse(localStorage.getItem('amWall') || 'null');
+    if (!c) return;
+    var r = document.documentElement.style;
+    if (c.mode === 'color' || c.mode === 'video'){
+      r.setProperty('--wall', 'none');
+      if (c.mode === 'color') r.setProperty('--wallColor', c.color || '#0a1420');
+    } else if (c.src){
+      r.setProperty('--wall', 'url("' + String(c.src).replace(/["\\)]/g, '') + '")');
+    }
+    if (typeof c.dim === 'number') r.setProperty('--dim', String(c.dim));
+  }catch(e){}
+})();
+</script>
 </head>
 <body>
 <div id="appHost"><iframe id="appFrame" title="Apple Music"></iframe></div>
+<!-- 设置类页面挂在这里（同一个 document，共用下面那层壁纸） -->
+<div id="view"></div>
 
 
 <div id="tv">
@@ -684,6 +753,8 @@
 </div>
 
 <script src="/tvkey.js"></script>
+<script src="/views/network.js"></script>
+<script src="/views/remote.js"></script>
 <script>
 /* ================= 数据 ================= */
 /* 桌面磁贴 = 真能打开的东西。没有实现的先不放，做了再接。
@@ -692,8 +763,9 @@
 const apps = [
   { name:'Apple Music', color:['#ff2d55','#8b0f2e'], icon:'music', href:'/music?embed=1' },
   { name:'影视', color:['#e50914','#5c0308'], icon:'netflix', href:'/netflix.html' },
-  { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', href:'/network.html' },
-  { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', href:'/remote-control.html' }
+  // view: 在主页内部挂载（同一个 document），没有 view 的才走 iframe
+  { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', view:'network' },
+  { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', view:'remote' }
 ];
 
 /* ===== 文件夹 / 改名 / 图标库（存在 localStorage，手机整理也会写） ===== */
@@ -798,7 +870,11 @@ function applySettings(){
 }
 /* 壁纸：图片走 CSS 变量，视频走 <video>，纯色走背景色 */
 let wallPre = '';
+/* SETTINGS 里的默认值（wallSrc='/wall.png'）只是兜底，不代表用户选的壁纸。
+   服务端状态回来之前别拿默认值去画——那就是"刚进界面闪一张内置航拍图"的根源。 */
+let wallReady = false;
 function applyWall(){
+  if (!wallReady) return;
   const mode = SETTINGS.wallMode || 'builtin';
   const src = SETTINGS.wallSrc || '/wall.png';
   const gl = document.documentElement.style;
@@ -806,13 +882,22 @@ function applyWall(){
   gl.setProperty('--wall', useImg ? 'url("' + String(src).replace(/["\\)]/g, '') + '")' : 'none');
   gl.setProperty('--wallColor', mode === 'color' ? (SETTINGS.wallColor || '#0a1420') : '#0a1420');
   gl.setProperty('--dim', String(Number(SETTINGS.wallDim) || 0));
-  // 预加载同一张图：让解码位图常驻图片内存缓存，background-image 永远命中缓存，
-  // 应用层盖住壁纸的那段时间也不会因为纹理被回收而重新解码大图（大图重新解码就是那一下闪烁）
+  // 预加载同一张图：让解码位图常驻图片内存缓存，background-image 永远命中缓存
   if (useImg && wallPre !== src){
     wallPre = src;
     const im = new Image();
     im.src = src;
   }
+  // 记到本地：下次冷启动由 <head> 里的内联脚本同步上色，
+  // 就不会出现"先画内置航拍图、再换成你的壁纸"那一下
+  try {
+    localStorage.setItem('amWall', JSON.stringify({
+      mode: mode,
+      src: useImg ? src : '',
+      color: SETTINGS.wallColor || '#0a1420',
+      dim: Number(SETTINGS.wallDim) || 0
+    }));
+  } catch(e){}
   const v = document.getElementById('wallVid');
   if (!v) return;
   if (mode === 'video' && src){
@@ -830,6 +915,7 @@ function applyRemoteState(d){
   remoteApplying = true;
   if (Array.isArray(d.walls)) WALLS = d.walls;
   Object.assign(SETTINGS, d.settings);
+  wallReady = true;          // 到这里才是用户真正选的壁纸，之前一律不画
   applySettings();
   build();
   scheduleIdle();
@@ -1130,8 +1216,8 @@ function closeCC(){
 function ccAct(){
   const row = CC_ROWS[ccIdx];
   if (row.type === 'btnRow'){
-    if (ccBtnIdx === 1){ sndSelect(); location.href = '/network.html'; return; }   // 网络 → 全屏网络页
-    if (ccBtnIdx === 2){ sndSelect(); location.href = '/remote-control.html'; return; }   // 设置 → 遥控器/按键
+    if (ccBtnIdx === 1){ sndSelect(); closeCC(); openView('network', '网络'); return; }   // 网络
+    if (ccBtnIdx === 2){ sndSelect(); closeCC(); openView('remote', '遥控器'); return; }   // 设置 → 遥控器/按键
     const label = ['信号源 HDMI 1', netSsid ? '已连接 ' + netSsid : '打开网络设置', '打开设置'][ccBtnIdx];
     showHint(label);
     sndSelect();
@@ -1503,7 +1589,7 @@ let saverOpen = false, wallDrifting = false;
 let driftTimer = null, saverTimer = null;
 function scheduleIdle(){
   clearTimeout(driftTimer); clearTimeout(saverTimer);
-  const appOn = () => { const h = document.getElementById('appHost'); return !!(h && h.classList.contains('on')); };
+  const appOn = anyAppOn;
   // 应用在前台时不要起屏保/漂移：设置页里的按键都进了 iframe，桌面收不到活动信号，
   // 计时器会把屏保开在应用后面，退回桌面那一下就会闪出另一张图。
   // 只是"顺延自己这一条计时器"，不能整体重排，否则屏保永远等不到时间。
@@ -1526,8 +1612,7 @@ function scheduleIdle(){
 }
 function openSaver(){
   if (saverOpen) return;
-  const h = document.getElementById('appHost');
-  if (h && h.classList.contains('on')) return;   // 应用在前台时别抢画面
+  if (anyAppOn()) return;   // 应用/视图在前台时别抢画面
   saverOpen = true;
   document.getElementById('sTime').textContent = document.getElementById('time').textContent;
   document.getElementById('sDate').textContent = document.getElementById('date').textContent;
@@ -1627,7 +1712,11 @@ addEventListener('keydown', e => {
   const k = e.key;
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' ','Escape','Backspace'].includes(k)) e.preventDefault();
 
-  /* 应用在前台（音乐 / 影视 / 网络 / 遥控器）时桌面不抢键：
+  /* 主页内视图（网络/遥控器）自己处理按键：它挂在 document 捕获阶段，
+     先于这里执行；这里直接让路，避免同一次按键被桌面再消化一遍 */
+  if (viewOpen()) return;
+
+  /* 应用在前台（音乐 / 影视）时桌面不抢键：
      正常情况焦点在 iframe 里，桌面收不到；这里是焦点丢了的兜底，
      把键还回应用，而不是让背后的磁贴跟着乱动 */
   const _host = document.getElementById('appHost');
@@ -1930,15 +2019,53 @@ function openMusic(){
   setTimeout(() => fr.focus(), 80);
 }
 
-/* 真应用统一入口：href 指向哪个页面就开哪个 */
+/* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
 let lastApp = 'Apple Music';
 function openApp(name){
   const a = apps.find(x => x.name === name);
-  if (!a || !a.href){ showHint('「' + name + '」还没有接入'); return; }
+  if (!a){ showHint('「' + name + '」还没有接入'); return; }
   lastApp = name;
+  if (a.view){ openView(a.view, name); return; }
+  if (!a.href){ showHint('「' + name + '」还没有接入'); return; }
   if (a.href.indexOf('/music') === 0){ openMusic(); return; }
   openTool(a.href, name);
 }
+
+/* 视图：同一个 document 里挂一块 UI，壁纸/键盘/焦点都在主页这一层，
+   不用再加载一个带自己壁纸的独立页面，也就不会出现"先闪另一张壁纸" */
+let viewName = '';
+function viewOpen(){ return !!viewName; }
+function openView(key, name){
+  const mod = window.VIEWS && window.VIEWS[key];
+  if (!mod){ showHint('「' + name + '」还没装进来'); return; }
+  closeView();
+  const box = document.getElementById('view');
+  box.setAttribute('data-v', key);
+  box.innerHTML = '';
+  const panel = document.createElement('div');
+  panel.className = 'panel';
+  const glass = document.createElement('div'); glass.className = 'glass';
+  const coat = document.createElement('div'); coat.className = 'coat';
+  const root = document.createElement('div');
+  root.className = 'viewRoot';
+  panel.appendChild(glass); panel.appendChild(coat); panel.appendChild(root);
+  box.appendChild(panel);
+  box.classList.add('on');
+  viewName = key;
+  mod.mount(root);
+  showHint((name || key) + ' · 返回键回桌面');
+}
+function closeView(){
+  if (!viewName) return;
+  const mod = window.VIEWS && window.VIEWS[viewName];
+  try { if (mod && mod.unmount) mod.unmount(); } catch (e) {}
+  const box = document.getElementById('view');
+  box.classList.remove('on');
+  box.removeAttribute('data-v');
+  box.innerHTML = '';
+  viewName = '';
+}
+
 /* 设置类页面用第二个 iframe，关掉即销毁——不占音乐那份驻留实例 */
 function openTool(url, name){
   const host = document.getElementById('appHost');
@@ -1955,9 +2082,17 @@ function openTool(url, name){
   setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
 }
 
+/* 任何"应用在前台"的判断都走这里：iframe 应用 或 主页内视图 */
+function anyAppOn(){
+  const h = document.getElementById('appHost');
+  return viewOpen() || !!(h && h.classList.contains('on'));
+}
+/* 供视图脚本调用：从视图回桌面 */
+window.amHome = function(){ backHome(); };
+
 function backHome(){
   const host = document.getElementById('appHost');
-  if (!host.classList.contains('on')) return;
+  if (!anyAppOn()) return;
   // 先把可能开着的屏保无动画收掉，再露出桌面：否则会看到屏保那张图闪一下
   if (saverOpen){
     const prev = saver.style.transition;
@@ -1965,14 +2100,16 @@ function backHome(){
     closeSaver();
     saver.style.transition = prev || '';
   }
+  // 视图直接摘掉即可：壁纸一直在底下，不存在换图/黑一下
+  closeView();
   host.classList.remove('on');
   const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));
   setFocus(mi >= 0 ? mi : 0);
   showHint('回到桌面');
   window.focus();
   scheduleIdle();   // 从应用回来后重新计时，别让屏保立刻又冒出来
-  // 设置页用完即弃，但别在这一帧里销毁 iframe：拆文档很贵，
-  // 会和桌面的首帧抢主线程，表现就是"退回桌面卡一下、壁纸闪一下"
+  // 影视这类 iframe 用完即弃，但别在这一帧里销毁：拆文档很贵，
+  // 会和桌面的首帧抢主线程，表现就是"退回桌面卡一下"
   const tf = document.getElementById('toolFrame');
   if (tf){
     setTimeout(() => {
@@ -2034,6 +2171,14 @@ if (location.hash === '#music'){   // 仅在预览时展示本地 mock，不跳�
   musicFocus(0, 0);
 }
 setTimeout(()=>showHint('方向键移动焦点 · Enter 打开应用 · 第一排按 ↑ 打开控制中心'), 300);
+// 旧链接兼容：/network.html、/remote-control.html 会跳到这里并自动打开对应视图
+const openQ = new URLSearchParams(location.search).get('open');
+if (openQ && window.VIEWS && window.VIEWS[openQ]){
+  setTimeout(()=>{
+    const a = apps.find(x => x.view === openQ);
+    openView(openQ, a ? a.name : openQ);
+  }, 120);
+}
 </script>
 </body>
 </html>

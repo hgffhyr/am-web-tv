@@ -11,13 +11,16 @@
      R7  影视：同时只有一个白圈（按钮态不再叠两个框）
      R8  影视：行尾长按右，选中卡片放大后不被行容器裁切
      R9  应用在前台时，屏保不会自己开在底下
-     R10 从设置页返回桌面，壁纸不被重新请求、URL 不变
+     R10 进出设置页：壁纸不被重新请求、URL 不变
      R11 返回桌面无长任务、应用层真的收起
+     R12 设置页是主页内视图：不开 iframe、不画 /wall.png
 
    前置：主服务已在跑（默认 http://127.0.0.1:8787）
    跑法：node test/regression.js
         BASE=http://127.0.0.1:8787 node test/regression.js
+        SHOT_DIR=out/shots node test/regression.js   # 顺手存截图
    ============================================================= */
+const path = require("path");
 const { launch, connect, key, evalJS, shot, sleep, waitFor } = require("./cdp");
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
@@ -37,11 +40,40 @@ function bad(name, msg) {
 }
 async function shoot(c, tag) {
   if (!SHOT_DIR) return;
-  try { await shot(c, require("path").join(SHOT_DIR, "r-" + tag + ".png")); } catch (e) {}
+  try { await shot(c, path.join(SHOT_DIR, "r-" + tag + ".png")); } catch (e) {}
 }
 
-/* ---------- 通用小工具 ---------- */
-const appOn = `(function(){var h=document.getElementById('appHost');return !!(h&&h.classList.contains('on'));})()`;
+/* =============================================================
+   页面结构助手
+   设置类应用（网络/遥控器）现在是主页里的 #view 视图；
+   影视仍是 #toolFrame iframe。查询一律走 ROOT：视图根 or iframe 文档 or 主页。
+   ============================================================= */
+const ROOT = `(function(){
+  var v=document.getElementById('view');
+  if(v && v.classList.contains('on')) return v;
+  var f=document.getElementById('toolFrame');
+  return f ? f.contentDocument : document;
+})()`;
+
+/* 在"当前前台的内容根"里求值，表达式里的 ROOT 指那个根 */
+async function q(c, expr) {
+  return await evalJS(c, `(function(){ var ROOT=${ROOT}; return (${expr}); })()`);
+}
+
+const appOn = `(function(){
+  var v=document.getElementById('view');
+  if(v && v.classList.contains('on')) return true;
+  var h=document.getElementById('appHost');
+  return !!(h && h.classList.contains('on'));
+})()`;
+
+const appOff = `(function(){
+  var v=document.getElementById('view');
+  if(v && v.classList.contains('on')) return false;
+  var h=document.getElementById('appHost');
+  return !(h && h.classList.contains('on'));
+})()`;
+
 const opens = `JSON.stringify(['#saver','#menu','#pers','#cc','#phone'].filter(function(s){var e=document.querySelector(s);return e&&e.classList.contains('open');}))`;
 
 async function overlays(c) {
@@ -92,18 +124,7 @@ async function openApp(c, name, settle = 1500) {
   return on;
 }
 
-/* 应用内：某个选择器命中的元素 → 数量 + 位置 + 视口 */
-async function inspectInApp(c, sel) {
-  const raw = await evalJS(c, `(function(){
-    var f=document.getElementById('toolFrame')||document.getElementById('appFrame');
-    var d=f&&f.contentDocument; if(!d) return null;
-    var els=[].slice.call(d.querySelectorAll(${JSON.stringify(sel)}));
-    var e=els[els.length-1], b=e?e.getBoundingClientRect():null;
-    return JSON.stringify({n:els.length, box:b?{x:Math.round(b.left),y:Math.round(b.top),r:Math.round(b.right),b:Math.round(b.bottom)}:null,
-      vw:d.defaultView.innerWidth, vh:d.defaultView.innerHeight});
-  })()`);
-  return raw ? JSON.parse(raw) : null;
-}
+const WALL = `(function(){var v=getComputedStyle(document.documentElement).getPropertyValue('--wall');var m=/url\\([\"']?([^\"')]+)/.exec(v||'');return m?m[1]:v;})()`;
 
 /* =============================================================
    R1 桌面初始有选中框
@@ -118,11 +139,7 @@ async function R1(c) {
    R2 进应用→返回，焦点回到原磁贴
    ============================================================= */
 async function R2(c) {
-  const started = await goTile(c, "网络");
-  if (!started) return bad("R2 返回后焦点恢复", "桌面上走不到「网络」磁贴");
-  await key(c, "Enter");
-  if (!(await waitFor(c, appOn, 9000))) return bad("R2 返回后焦点恢复", "应用没打开");
-  await sleep(1200);
+  if (!(await openApp(c, "网络", 1200))) return bad("R2 返回后焦点恢复", "进不去网络");
   await goHome(c);
   await sleep(400);
   const name = await evalJS(c, "(function(){var t=document.querySelector('.tile.focused');return t?t.dataset.name:'(无)';})()");
@@ -131,16 +148,16 @@ async function R2(c) {
 }
 
 /* =============================================================
-   R3 网络页首屏立刻有画面（这条专治"进设置白屏几秒"）
+   R3 网络页首屏立刻有画面（专治"进设置白屏几秒"）
    ============================================================= */
 async function R3(c) {
   if (!(await goTile(c, "网络"))) return bad("R3 网络页首屏", "走不到磁贴");
   const t0 = Date.now();
   await key(c, "Enter");
   const quick = await waitFor(c, `(function(){
-    var f=document.getElementById('toolFrame'); var d=f&&f.contentDocument;
-    return !!(d && d.querySelector('.railItem.focused'));
-  })()`, 2500, 100);
+    var v=document.getElementById('view');
+    return !!(v && v.classList.contains('on') && v.querySelector('.railItem.focused'));
+  })()`, 2500, 80);
   const cost = Date.now() - t0;
   if (quick && cost < 1500) ok("R3 网络页首屏", cost + "ms 出画面和选中框");
   else bad("R3 网络页首屏", (quick ? "用了 " + cost + "ms（应 <1500ms）" : "2.5 秒内没出现选中框"));
@@ -152,16 +169,14 @@ async function R3(c) {
    R4 网络列表：焦点跟随滚动 + 选中卡片不被裁切
    ============================================================= */
 async function R4(c) {
-  if (!(await openApp(c, "网络", 800))) return bad("R4 网络列表滚动", "进不去网络页");
-  // 等扫描结果（有多个网络才有列表长度可走）
-  await waitFor(c, `(function(){var f=document.getElementById('toolFrame');var d=f&&f.contentDocument;return !!(d&&d.querySelectorAll('#list .card').length>3);})()`, 12000, 300);
+  if (!(await openApp(c, "网络", 900))) return bad("R4 网络列表滚动", "进不去网络页");
+  await waitFor(c, `(function(){var ROOT=${ROOT};return ROOT.querySelectorAll('#list .card').length>3;})()`, 12000, 300);
   await key(c, "ArrowRight");
   await sleep(400);
 
   const check = async (tag) => {
-    const raw = await evalJS(c, `(function(){
-      var f=document.getElementById('toolFrame'); var d=f&&f.contentDocument; if(!d) return null;
-      var list=d.querySelector('.list'), card=d.querySelector('.card.focused');
+    const raw = await q(c, `(function(){
+      var list=ROOT.querySelector('.list'), card=ROOT.querySelector('.card.focused');
       if(!list||!card) return JSON.stringify({none:true});
       var lb=list.getBoundingClientRect(), cb=card.getBoundingClientRect();
       return JSON.stringify({list:{x:lb.left,y:lb.top,r:lb.right,b:lb.bottom},
@@ -170,8 +185,7 @@ async function R4(c) {
     if (!raw) return bad(tag, "读不到页面");
     const s = JSON.parse(raw);
     if (s.none) {
-      // 回到左侧栏也算正常（那边有选中项）
-      const rail = await evalJS(c, `(function(){var f=document.getElementById('toolFrame');var d=f&&f.contentDocument;return d?d.querySelectorAll('.railItem.focused').length:-1;})()`);
+      const rail = await q(c, "ROOT.querySelectorAll('.railItem.focused').length");
       if (rail > 0) return ok(tag, "已回到左侧栏");
       return bad(tag, "列表里没有选中卡片，左侧栏也没有");
     }
@@ -187,13 +201,13 @@ async function R4(c) {
   await check("R4 进入列表");
   for (let i = 0; i < 10; i++) {
     await key(c, "ArrowDown");
-    await sleep(220);
+    await sleep(200);
     await check("R4 ↑↓ 第" + (i + 1) + "次下移");
   }
   await shoot(c, "net-bottom");
   for (let i = 0; i < 10; i++) {
     await key(c, "ArrowUp");
-    await sleep(200);
+    await sleep(180);
     await check("R4 ↑↓ 第" + (i + 1) + "次上移");
   }
   await goHome(c);
@@ -203,18 +217,13 @@ async function R4(c) {
    R5 遥控器：探针/语音/设备区按右不会把焦点切丢
    ============================================================= */
 async function R5(c) {
-  if (!(await openApp(c, "遥控器", 1600))) return bad("R5 遥控器探针区", "进不去遥控器页");
-  // 默认在 probe 区
+  if (!(await openApp(c, "遥控器", 1400))) return bad("R5 遥控器探针区", "进不去遥控器页");
   await key(c, "ArrowRight");
   await sleep(400);
-  const raw = await evalJS(c, `(function(){
-    var f=document.getElementById('toolFrame'); var d=f&&f.contentDocument; if(!d) return null;
-    return JSON.stringify({rail:d.querySelectorAll('.railItem.focused').length,
-      card:d.querySelectorAll('.card.focused').length,
-      listCards:d.querySelectorAll('#list .card').length});
-  })()`);
-  const s = raw ? JSON.parse(raw) : null;
-  if (!s) return bad("R5 遥控器探针区", "读不到页面");
+  const s = JSON.parse(await q(c, `JSON.stringify({
+    rail:ROOT.querySelectorAll('.railItem.focused').length,
+    card:ROOT.querySelectorAll('.card.focused').length
+  })`));
   if (s.rail === 1 && s.card === 0) ok("R5 遥控器探针区", "按右保持左侧栏焦点，不切成空列表");
   else bad("R5 遥控器探针区", "rail=" + s.rail + " card=" + s.card + "（应 rail=1 card=0）");
   await goHome(c);
@@ -224,12 +233,12 @@ async function R5(c) {
    R6 遥控器：按键绑定区可以进列表
    ============================================================= */
 async function R6(c) {
-  if (!(await openApp(c, "遥控器", 1600))) return bad("R6 遥控器绑定区", "进不去遥控器页");
-  await key(c, "ArrowDown");   // probe -> bind
+  if (!(await openApp(c, "遥控器", 1400))) return bad("R6 遥控器绑定区", "进不去遥控器页");
+  await key(c, "ArrowDown");   // probe -> bind（↑↓ 会同步切分区）
   await sleep(260);
   await key(c, "ArrowRight");
   await sleep(400);
-  const n = await evalJS(c, `(function(){var f=document.getElementById('toolFrame');var d=f&&f.contentDocument;return d?d.querySelectorAll('#list .card.focused').length:-1;})()`);
+  const n = await q(c, "ROOT.querySelectorAll('#list .card.focused').length");
   if (n === 1) ok("R6 遥控器绑定区", "进入列表且有选中行");
   else bad("R6 遥控器绑定区", "选中行数量 = " + n + "（应为 1）");
   await shoot(c, "remote-bind");
@@ -241,23 +250,16 @@ async function R6(c) {
    ============================================================= */
 async function R7(c) {
   if (!(await openApp(c, "影视", 2600))) return bad("R7 影视单一焦点", "进不去影视");
-  const rings = async () => await evalJS(c, `(function(){
-    var f=document.getElementById('toolFrame'); var d=f&&f.contentDocument; if(!d) return -1;
-    return [].slice.call(d.querySelectorAll('.f')).filter(function(e){
-      var r=e.getBoundingClientRect(); return r.width>2&&r.height>2;
-    }).length;
-  })()`);
+  const rings = async () => await q(c, `[].slice.call(ROOT.querySelectorAll('.f')).filter(function(e){
+    var r=e.getBoundingClientRect(); return r.width>2&&r.height>2;
+  }).length`);
   await key(c, "ArrowDown"); await sleep(420);
   let worst = 0, sample = [];
   for (let i = 0; i < 6; i++) {
-    const n = await rings();
-    sample.push(n);
-    if (n > worst) worst = n;
-    await key(c, "ArrowDown"); await sleep(320);   // 进/出卡片按钮态
-    const n2 = await rings();
-    sample.push(n2);
-    if (n2 > worst) worst = n2;
-    await key(c, "ArrowUp"); await sleep(300);
+    const n = await rings(); sample.push(n); if (n > worst) worst = n;
+    await key(c, "ArrowDown"); await sleep(300);
+    const n2 = await rings(); sample.push(n2); if (n2 > worst) worst = n2;
+    await key(c, "ArrowUp"); await sleep(280);
   }
   if (worst === 1) ok("R7 影视单一焦点", "采样 " + sample.length + " 次都是 1 个白圈");
   else if (worst === 0) bad("R7 影视单一焦点", "采样出现 0 个白圈：[" + sample.join(",") + "]");
@@ -276,13 +278,11 @@ async function R8(c) {
   for (let i = 0; i < 14; i++) {
     await key(c, "ArrowRight");
     await sleep(130);
-    const raw = await evalJS(c, `(function(){
-      var f=document.getElementById('toolFrame'); var d=f&&f.contentDocument; if(!d) return null;
-      var card=d.querySelector('.card.f'), strip=card?card.closest('.strip'):null;
+    const raw = await q(c, `(function(){
+      var card=ROOT.querySelector('.card.f'), strip=card?card.closest('.strip'):null;
       if(!card||!strip) return JSON.stringify({none:true});
       var cb=card.getBoundingClientRect(), sb=strip.getBoundingClientRect();
-      return JSON.stringify({card:{y:cb.top,b:cb.bottom,x:cb.left,r:cb.right},
-        strip:{y:sb.top,b:sb.bottom,x:sb.left,r:sb.right}, txt:(card.textContent||'').trim().slice(0,8)});
+      return JSON.stringify({card:{y:cb.top,b:cb.bottom},strip:{y:sb.top,b:sb.bottom},txt:(card.textContent||'').trim().slice(0,8)});
     })()`);
     if (!raw) continue;
     const s = JSON.parse(raw);
@@ -297,44 +297,37 @@ async function R8(c) {
 }
 
 /* =============================================================
-   R9 应用在前台时屏保不会开在底下
-   （把 saverSec 临时改成 2 秒，只改内存不落盘）
+   R9 应用在前台时屏保不会开在底下（临时把 saverSec 改成 2 秒，只改内存）
    ============================================================= */
 async function R9(c) {
   if (!(await openApp(c, "网络", 1200))) return bad("R9 屏保不抢画面", "进不去网络页");
   const set = await evalJS(c, "(function(){ if(typeof SETTINGS==='undefined'||typeof scheduleIdle!=='function') return 'no-api'; SETTINGS.saverSec=2; scheduleIdle(); return SETTINGS.saverSec; })()");
   if (set === "no-api") {
-    notes.push("R9 跳过：拿不到 SETTINGS/scheduleIdle（脚本作用域变了？）");
+    notes.push("R9 跳过：拿不到 SETTINGS/scheduleIdle");
     await goHome(c);
     return;
   }
-  await sleep(4500);   // 远超过 2 秒
+  await sleep(4500);
   const cls = await evalJS(c, "(function(){var s=document.getElementById('saver');return s?s.className:'';})()");
   if (/\bopen\b/.test(cls)) bad("R9 屏保不抢画面", "应用在前台时屏保还是开了（class='" + cls + "'）");
   else ok("R9 屏保不抢画面", "等 4.5 秒屏保未启动");
-  // 复原，避免影响后续用例
   await evalJS(c, "(function(){ SETTINGS.saverSec=60; scheduleIdle(); return 1; })()");
 }
 
 /* =============================================================
-   R10 返回桌面：壁纸不被重新请求、URL 不变
+   R10 进出设置页：壁纸不被重新请求、URL 不变
    ============================================================= */
 async function R10(c) {
   await goHome(c);
   await sleep(500);
-  const wallOf = `(function(){
-    var v=getComputedStyle(document.documentElement).getPropertyValue('--wall');
-    var m=/url\\([\"']?([^\"')]+)/.exec(v||'');
-    return m?m[1]:'';
-  })()`;
-  const before = await evalJS(c, wallOf);
-  if (!before) return bad("R10 返回不重载壁纸", "读不到 --wall（当前可能不是图片壁纸）");
+  const before = await evalJS(c, WALL);
+  if (!before) return bad("R10 壁纸不重载", "读不到 --wall（当前可能不是图片壁纸）");
 
-  if (!(await openApp(c, "网络", 1200))) return bad("R10 返回不重载壁纸", "进不去网络页");
+  if (!(await openApp(c, "网络", 1200))) return bad("R10 壁纸不重载", "进不去网络页");
 
   await c.send("Network.enable").catch(() => {});
   await sleep(300);
-  c.events.length = 0;                    // 只观察"返回"这一小段
+  c.events.length = 0;
   await key(c, "Escape");
   await sleep(900);
 
@@ -342,13 +335,13 @@ async function R10(c) {
     .filter(e => e.method === "Network.requestWillBeSent")
     .map(e => (e.params && e.params.request && e.params.request.url) || "")
     .filter(u => u && (u.indexOf("/u/") >= 0 || /wall/i.test(u)));
-  const after = await evalJS(c, wallOf);
+  const after = await evalJS(c, WALL);
 
   const problems = [];
   if (reqs.length) problems.push("壁纸被重新请求 " + reqs.length + " 次：" + reqs.slice(0, 3).join(" , "));
   if (after !== before) problems.push("壁纸 URL 变了 " + before + " → " + after);
-  if (problems.length) bad("R10 返回不重载壁纸", problems.join("；"));
-  else ok("R10 返回不重载壁纸", "URL 未变、无新请求");
+  if (problems.length) bad("R10 壁纸不重载", problems.join("；"));
+  else ok("R10 壁纸不重载", "URL 未变、无新请求");
 }
 
 /* =============================================================
@@ -363,14 +356,14 @@ async function R11(c) {
 
   const t0 = Date.now();
   await key(c, "Escape");
-  const gone = await waitFor(c, "(function(){return !document.getElementById('appHost').classList.contains('on');})()", 3000, 40);
+  const gone = await waitFor(c, appOff, 3000, 30);
   const cost = Date.now() - t0;
   await sleep(700);
   const lt = JSON.parse(await evalJS(c, "JSON.stringify(window.__lt||[])"));
   const focused = await evalJS(c, "document.querySelectorAll('.tile.focused').length");
 
   const problems = [];
-  if (!gone) problems.push("2 秒内应用层没退出");
+  if (!gone) problems.push("2 秒内应用没退出");
   else if (cost > 800) problems.push("退出用了 " + cost + "ms（应 <800ms）");
   if (lt.length) problems.push("返回期间有 " + lt.length + " 个长任务：" + lt.slice(0, 3).join(",") + "ms");
   if (focused !== 1) problems.push("桌面选中磁贴数量 = " + focused);
@@ -380,10 +373,58 @@ async function R11(c) {
 }
 
 /* =============================================================
+   R12 设置页是主页内视图：不开 iframe、不画 /wall.png
+   ============================================================= */
+async function R12(c) {
+  await goHome(c);
+  await sleep(400);
+  const wall0 = await evalJS(c, WALL);
+  await c.send("Network.enable").catch(() => {});
+  c.events.length = 0;
+
+  if (!(await openApp(c, "网络", 1400))) return bad("R12 设置是主页内视图", "进不去网络页");
+
+  const s = JSON.parse(await evalJS(c, `(function(){
+    var v=document.getElementById('view');
+    return JSON.stringify({
+      on:v.classList.contains('on'),
+      dv:v.getAttribute('data-v'),
+      rail:v.querySelectorAll('.railItem').length,
+      focused:v.querySelectorAll('.focused').length,
+      iframe:!!document.getElementById('toolFrame')
+    });
+  })()`));
+
+  const reqs = c.events
+    .filter(e => e.method === "Network.requestWillBeSent")
+    .map(e => (e.params && e.params.request && e.params.request.url) || "")
+    .filter(u => /\/wall\.png/.test(u) || /\/u\/[^/]+\.(jpe?g|png|webp)/i.test(u));
+
+  const problems = [];
+  if (!s.on) problems.push("视图没打开");
+  if (s.iframe) problems.push("还在用 iframe 打开设置页");
+  if (s.rail !== 3) problems.push("左侧分区数量 = " + s.rail);
+  if (s.focused < 1) problems.push("视图里没有选中项（焦点丢了）");
+  if (reqs.length) problems.push("进设置页重新请求了壁纸：" + reqs.slice(0, 2).join(" , "));
+
+  if (problems.length) bad("R12 设置是主页内视图", problems.join("；"));
+  else ok("R12 设置是主页内视图", "视图挂载、rail=3、无 iframe、无壁纸请求");
+
+  const wall1 = await evalJS(c, WALL);
+  if (wall1 !== wall0) bad("R12 壁纸保持", wall0 + " → " + wall1);
+  else ok("R12 壁纸保持", "进出前后同一张");
+
+  await goHome(c);
+  await sleep(300);
+  const left = await evalJS(c, "(function(){var v=document.getElementById('view');return v.innerHTML.length;})()");
+  if (left !== 0) bad("R12 视图清理", "退出后 DOM 残留 " + left + " 字节");
+  else ok("R12 视图清理", "退出后 DOM 已清空");
+}
+
+/* =============================================================
    跑
    ============================================================= */
 (async () => {
-  // 前置检查：服务在不在
   try {
     const r = await fetch(BASE + "/json/state", { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -403,7 +444,7 @@ async function R11(c) {
 
     const cases = [
       ["R1", R1], ["R2", R2], ["R3", R3], ["R4", R4], ["R5", R5], ["R6", R6],
-      ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11]
+      ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11], ["R12", R12]
     ];
     for (const [id, fn] of cases) {
       console.log(">> " + id);
