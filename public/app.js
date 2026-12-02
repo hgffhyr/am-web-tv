@@ -27,6 +27,7 @@
   };
 
   var DATA = null;
+  var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
   var inner = $("#inner");
   var scroller = $("#scroller");
@@ -208,8 +209,15 @@
     $("#stage").classList.toggle("playing", playing);
     if (playing) {
       $("#player").classList.toggle("collapsed", !!state.collapsed);
-      $("#p-lyrics").classList.toggle("fullscreen", state.zone === "lyrics");
-      $("#player").classList.toggle("lyrics-on", state.zone === "lyrics");
+      /* 播放页现在是黄金比双栏（wrap 只有 1560 宽），全屏歌词要按整屏铺，
+         所以进全屏时把它临时挪到 #player 下面，退出再放回右栏 */
+      var lyr = $("#p-lyrics");
+      if (!LYRC_HOME) LYRC_HOME = lyr.parentElement;
+      var fs = state.zone === "lyrics";
+      if (fs && lyr.parentElement !== $("#player")) $("#player").appendChild(lyr);
+      else if (!fs && lyr.parentElement === $("#player")) LYRC_HOME.appendChild(lyr);
+      lyr.classList.toggle("fullscreen", fs);
+      $("#player").classList.toggle("lyrics-on", fs);
       if (curArt) followAura(curArt);
       syncPlayIcon();
     }
