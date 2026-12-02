@@ -506,27 +506,106 @@
     paint();
     armIdle();
 
-    if (a.stream) {
-      audio.src = a.stream;
-      audio.play().catch(function () { toast("音源播放失败"); });
-    } else if (a.previewUrl) {
-      audio.src = a.previewUrl;
-      audio.play().catch(function () { toast("试听源播放失败（可能有版权地区限制）"); });
-    } else if (queue[qi].id) {
-      fetch("/json/preview?id=" + encodeURIComponent(queue[qi].id))
-        .then(function (r) { return r.json(); })
-        .then(function (p) {
-          if (p.reason) { toast(p.reason); return; }
-          if (!p.stream && !p.previewUrl) { toast("这首没有可用音源"); return; }
-          queue[qi].attributes = Object.assign({}, queue[qi].attributes, p);
-          if (p.durationInMillis) $("#p-t1").textContent = fmt(p.durationInMillis / 1000);
-          audio.src = p.stream || p.previewUrl;
-          audio.play().catch(function () {});
-        })
-        .catch(function () { toast("音源获取失败"); });
-    } else {
-      audio.removeAttribute("src");
+    loadAudio(qi, true);
+    saveLast(true);
+  }
+
+  /* 取音源：stream / preview 现成的直接用，否则问 /json/preview。
+     autoplay=false 用于"恢复上次播放"——先把封面歌名摆出来，等用户按播放键再出声 */
+  function loadAudio(idx, autoplay) {
+    var t = queue[idx];
+    if (!t) return;
+    var a = t.attributes || {};
+    function go(src) {
+      audio.src = src;
+      if (restorePos > 0) {
+        var seek = restorePos;
+        restorePos = 0;
+        audio.addEventListener("loadedmetadata", function onMeta() {
+          audio.removeEventListener("loadedmetadata", onMeta);
+          try { audio.currentTime = Math.max(0, Math.min(seek, (audio.duration || seek) - 0.3)); } catch (e) {}
+        });
+      }
+      if (autoplay) audio.play().catch(function () { toast("音源播放失败"); });
     }
+    if (a.stream) { go(a.stream); return; }
+    if (a.previewUrl) { go(a.previewUrl); return; }
+    if (!t.id) { audio.removeAttribute("src"); return; }
+    fetch("/json/preview?id=" + encodeURIComponent(t.id))
+      .then(function (r) { return r.json(); })
+      .then(function (p) {
+        if (p.reason) { toast(p.reason); return; }
+        if (!p.stream && !p.previewUrl) { toast("这首没有可用音源"); return; }
+        queue[idx].attributes = Object.assign({}, queue[idx].attributes, p);
+        if (p.durationInMillis) $("#p-t1").textContent = "-" + fmt(p.durationInMillis / 1000);
+        go(p.stream || p.previewUrl);
+      })
+      .catch(function () { toast("音源获取失败"); });
+  }
+
+  /* ---------------- 上次播放（下次进来点「播放中」能接着听） ---------------- */
+  var LAST_KEY = "amLastTrack";
+  var restorePos = 0;        // 上次听到第几秒
+  var lastSaveAt = 0;
+  function saveLast(force) {
+    var t = queue[qi];
+    if (!t || !t.id) return;
+    var now = Date.now();
+    if (!force && now - lastSaveAt < 4000) return;
+    lastSaveAt = now;
+    var a = t.attributes || {};
+    /* 队列一起存：下次接着听还能按上/下一首，而不是只剩孤零零一首 */
+    var slim = queue.slice(0, 300).map(function (o) {
+      var x = o.attributes || {};
+      return {
+        id: o.id,
+        name: x.name || "",
+        artist: x.artistName || x.albumName || "",
+        album: x.albumName || "",
+        art: (x.artwork && x.artwork.url) || "",
+        dur: x.durationInMillis || 0
+      };
+    });
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify({
+        id: t.id,
+        name: a.name || "",
+        artist: a.artistName || a.albumName || "",
+        album: a.albumName || "",
+        art: (a.artwork && a.artwork.url) || "",
+        dur: a.durationInMillis || 0,
+        pos: audio.currentTime || 0,
+        qi: qi,
+        src: queueSrc,
+        list: slim,
+        at: now
+      }));
+    } catch (e) {}
+  }
+  function restoreLast() {
+    if (audio.src || queue.length) return;
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch (e) {}
+    if (!raw || !raw.id) return;
+    function back(o) {
+      return { id: o.id, attributes: {
+        name: o.name, artistName: o.artist, albumName: o.album,
+        durationInMillis: o.dur || 0, artwork: o.art ? { url: o.art } : null
+      } };
+    }
+    queue = (raw.list && raw.list.length ? raw.list : [{ id: raw.id, name: raw.name, artist: raw.artist, album: raw.album, art: raw.art, dur: raw.dur }]).map(back);
+    qi = Math.max(0, Math.min(queue.length - 1, Number(raw.qi) || 0));
+    if (!queue[qi] || queue[qi].id !== raw.id) {
+      var k = queue.findIndex(function (o) { return o.id === raw.id; });
+      qi = k < 0 ? 0 : k;
+    }
+    queueSrc = raw.src || { kind: "track", id: "", title: "上次播放" };
+    restorePos = Number(raw.pos) || 0;
+    setPlayerUI(queue[qi].attributes);
+    loadLyrics(queue[qi].attributes, queue[qi].id);   // 先把歌词铺上，点开播放页就不是空的
+    if (restorePos) $("#p-t0").textContent = fmt(restorePos);
+    var lab = document.getElementById("tab-playing");
+    if (lab) lab.textContent = "继续播放";
   }
 
   /* 播放页：3 秒没操作就把左侧控制块收起来，按键再叫回来 */
@@ -714,7 +793,9 @@
     location.href = "/?focus=music";
   }
   function openPlayerOnly() {
-    if (!audio.src) { toast("还没有播放内容"); return; }
+    if (!audio.src && !queue.length) { toast("还没有播放内容"); return; }
+    /* 上次播放恢复出来的那首还没取音源：先把页面打开，音源在后台取好，按播放键就出声 */
+    if (!audio.src && queue[qi]) loadAudio(qi, false);
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
@@ -743,7 +824,10 @@
     paint();
   }
   function togglePlay() {
-    if (!audio.src) { toast("还没有播放内容"); return; }
+    if (!audio.src) {
+      if (queue[qi]) { loadAudio(qi, true); paint(); return; }
+      toast("还没有播放内容"); return;
+    }
     if (audio.paused) { audio.play().catch(function () { toast("播放失败"); }); toast("播放"); }
     else { audio.pause(); toast("暂停"); }
     paint();
@@ -761,6 +845,7 @@
       $("#p-progress").style.width = (audio.currentTime / d * 100) + "%";
       $("#p-t0").textContent = fmt(audio.currentTime);
       $("#p-t1").textContent = "-" + fmt(Math.max(0, d - audio.currentTime));
+      saveLast();          // 4 秒一次，够下次接着放
     }
     var idx = -1;
     for (var i = 0; i < LYR.length; i++) { if (LYR[i].t <= audio.currentTime + 0.15) idx = i; else break; }
@@ -777,7 +862,11 @@
     if (m === "all") { rePlay(queue, 0); return; }
     paint();
   });
-  audio.addEventListener("play", function () { syncPlayIcon(); });
+  audio.addEventListener("play", function () {
+    syncPlayIcon();
+    var lab = document.getElementById("tab-playing");
+    if (lab) lab.textContent = "播放中";
+  });
   audio.addEventListener("pause", function () { syncPlayIcon(); });
 
   /* ---------------- 长按：操作菜单 ---------------- */
@@ -1668,6 +1757,9 @@
     renderShelves(DATA.shelves);
     state.row = 1; state.col = 0;
     paint();
+
+    // 上次听的那首还在本地就先摆出来（不自动出声），「播放中」按钮会变成「继续播放」
+    if (!new URLSearchParams(location.search).get("view")) restoreLast();
 
     // 调试入口 ?view=detail|player|play|menu|queue
     var view = new URLSearchParams(location.search).get("view");
