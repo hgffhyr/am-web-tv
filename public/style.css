@@ -336,6 +336,13 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #library .lrow.focus .t{color:#17171a}
 #library .lrow.focus .s, #library .lrow.focus .no{color:rgba(23,23,26,.55)}
 #library .lrow.focus .a{box-shadow:0 0 0 2px rgba(0,0,0,.15)}
+
+/* 播放列表页第一行 = 当前队列：左边一个播放/暂停小方块，右边标题+来源 */
+#library .lrow.qrow{margin-bottom:14px;background:rgba(255,255,255,.06);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+#library .lrow.qrow .ico{width:52px;height:52px;flex:0 0 auto;border-radius:50%;
+  display:grid;place-items:center;font-size:15px;color:#fff;background:rgba(255,255,255,.14)}
+#library .lrow.qrow.focus .ico{color:#17171a;background:rgba(23,23,26,.18)}
 #library .lempty{padding:40px 8px;font-size:17px;color:var(--dim)}
 
 /* ---------- 账号：电视内登录 ---------- */

@@ -383,7 +383,7 @@
       var ta = t.attributes || {};
       return '<div class="tr" data-i="' + i + '" data-id="' + esc(t.id) + '"><i>' + (i + 1) + '</i><span>' + esc(ta.name) + '</span></div>';
     }).join("");
-    window.__detail = d;
+    window.__detail = d; window.__detailId = id;
     paint();
   }
   function closeDetail() {
@@ -415,8 +415,9 @@
     $("#p-lyrics-inner").innerHTML = '<div class="cur">正在获取歌词…</div>';
     lyricLines = $$("#p-lyrics-inner div");
     LYR = [];
-    $("#p-src").textContent = "";
+    $("#p-src").textContent = "";   /* 这个是歌词来源标签，别占用来显示队列 */
     syncLike();
+    syncLikesOnce();
     followAura(curArt);
   }
 
@@ -474,9 +475,15 @@
     $("#stage").classList.remove("dim");
   }
 
-  function playAt(list, i) {
+  /* 队列永远是"最近一次播放的入口"那一份，整体替换（用户定的规则）。
+     src 记下来源：歌单 / 主页推荐 / 喜欢 / 单曲，队列和播放页都显示它。 */
+  var queueSrc = { kind: "track", id: "", title: "" };
+
+  function playAt(list, i, src) {
     if (!list || !list.length) return;
     hideOverlays();
+    if (src) queueSrc = { kind: src.kind || "track", id: src.id || "", title: src.title || "" };
+    else if (!queueSrc.title) queueSrc = { kind: "track", id: "", title: "单曲播放" };
     queue = list;
     qi = ((i % list.length) + list.length) % list.length;
     var a = queue[qi].attributes || {};
@@ -631,12 +638,30 @@
     if (!id) { toast("还没有播放内容"); return; }
     var on = !LIKES[id];
     LIKES[id] = on;
+    SESSION_LIKES[id] = on;
     try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
     syncLike();
     toast(on ? "已喜欢" : "取消喜欢");
-    if (/^\d+$/.test(String(id))) {
-      fetch("/json/nm/like?id=" + encodeURIComponent(id) + "&like=" + (on ? 1 : 0)).catch(function () {});
-    }
+    if (!/^\d+$/.test(String(id))) return;
+    /* 本地立刻生效，云端必须真的写进去：失败就回滚并在界面上说清楚，
+       否则「最近喜欢」和别的设备永远对不上 */
+    fetch("/json/nm/like?id=" + encodeURIComponent(id) + "&like=" + (on ? 1 : 0))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || d.ok) { if (LIB.data) LIB.loading = false; return; }
+        LIKES[id] = !on;
+        SESSION_LIKES[id] = !on;
+        try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+        syncLike();
+        toast((d.error ? "同步失败：" + d.error : "云端没接受这次喜欢") + "，已撤回");
+      })
+      .catch(function () {
+        LIKES[id] = !on;
+        SESSION_LIKES[id] = !on;
+        try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+        syncLike();
+        toast("云端同步失败，已撤回");
+      });
   }
 
   /* 播放模式：按钮已去掉，固定「放完自动下一首，到尾部回到第一首」 */
@@ -645,19 +670,22 @@
 
   /* 鼠标操作（页面在普通浏览器里也能用） */
   function bindPlayerMouse() {
-    $("#p-queue").addEventListener("click", function () { state.qFocus = true; openQueue(); });
-    $("#p-lbtn").addEventListener("click", function () { state.ctrl = 4; state.qFocus = false; openLyricsFull(); });
-    $("#p-like").addEventListener("click", function () { state.ctrl = 0; toggleLike(); paint(); });
-    $("#p-play").addEventListener("click", function () { state.ctrl = 2; togglePlay(); });
+    /* 这三个按钮在 #p-ctrl 里面，自己的点击必须吞掉冒泡，
+       否则 #p-ctrl 的通用处理器会再跑一遍（喜欢被连点两次直接抵消、播放键等于没按） */
+    $("#p-queue").addEventListener("click", function (e) { e.stopPropagation(); state.qFocus = true; openQueue(); });
+    $("#p-lbtn").addEventListener("click", function (e) { e.stopPropagation(); state.ctrl = 4; state.qFocus = false; openLyricsFull(); });
+    $("#p-like").addEventListener("click", function (e) { e.stopPropagation(); state.ctrl = 0; toggleLike(); paint(); });
+    $("#p-play").addEventListener("click", function (e) { e.stopPropagation(); state.ctrl = 2; togglePlay(); });
 
+    /* 这几个按钮在 #p-ctrl 里面，而且各自有专属处理器。
+       通用处理器不能再给它们挂一遍（同一个元素上的两个监听不会被 stopPropagation 挡住），
+       i=0/2/4 交给上面的专属处理器，这里只处理上一首、下一首。 */
     $$("#p-ctrl div").forEach(function (d, i) {
+      if (i === 0 || i === 2 || i === 4) return;
       d.addEventListener("click", function () {
         state.ctrl = i;
-        if (i === 0) toggleLike();
-        else if (i === 1) step(-1);
-        else if (i === 2) togglePlay();
+        if (i === 1) step(-1);
         else if (i === 3) step(1);
-        else openLyricsFull();
         paint();
       });
     });
@@ -789,7 +817,7 @@
     var a = (queue[qi] && queue[qi].attributes) || {};
     var art = artOf(a) || window.__lastArt || "";
     $("#q-bg").style.backgroundImage = art ? 'url("' + proxy(art) + '")' : "none";
-    $("#q-head").textContent = "待播清单 · " + queue.length + " 首";
+    $("#q-head").textContent = (queueSrc.title ? queueSrc.title + " · " : "待播清单 · ") + queue.length + " 首";
     $("#q-row").innerHTML = queue.map(function (t, i) {
       var ta = t.attributes || {};
       var ta_art = artOf(ta);
@@ -843,12 +871,29 @@
     var el = rows[state.row] && rows[state.row][state.col];
     if (!el) return;
     window.__lastArt = decodeURIComponent((($("img", el) || {}).getAttribute && ($("img", el).getAttribute("src") || "") || "").replace("/img?u=", ""));
-    if (el.classList.contains("trow")) playAt(listFromEl(el), +el.dataset.col);
-    else openDetail(el.dataset.id, {
-      name: $(".info .t", el).textContent,
-      artist: $(".info .s", el).textContent,
-      art: window.__lastArt
-    });
+    if (el.classList.contains("trow")) {
+      var shelf = el.closest(".shelf");
+      var st = shelf ? (($(".shelf-head h2", shelf) || {}).textContent || "") : "";
+      playAt(listFromEl(el), +el.dataset.col, { kind: "shelf", id: st, title: st });
+    } else {
+      openDetail(el.dataset.id, {
+        name: $(".info .t", el).textContent,
+        artist: $(".info .s", el).textContent,
+        art: window.__lastArt
+      });
+    }
+  }
+
+  /* 详情页播出来的东西，来源就是那一张（歌单/专辑/艺人/单曲） */
+  function srcOfDetail() {
+    var d = window.__detail || {};
+    var id = String(window.__detailId || "");
+    var kind = id.slice(0, 2);
+    return {
+      kind: kind === "pl" ? "playlist" : kind === "al" ? "album" : kind === "ar" ? "artist" : "track",
+      id: id,
+      title: ((d.album || {}).attributes || {}).name || ""
+    };
   }
 
   /* 长按检测 */
@@ -869,54 +914,113 @@
     longFired = false;
   });
 
-  /* ---------------- 资料库 ---------------- */
+  /* ---------------- 资料库 ----------------
+     数据全部来自登录账号（/json/nm/library）：
+       播放列表 = 当前队列 + 我的歌单
+       专辑     = 收藏专辑（为空时用"喜欢的歌所属专辑"兜底，id 是真的）
+       艺人     = 收藏艺人，点进去是热门 50 首
+       歌曲     = 喜欢的全部
+       最近喜欢 = 喜欢列表的前 50（网易返回顺序 ≈ 最近喜欢的在前） */
   var LIB = {
     cats: [
       { k: "playlists", t: "播放列表" },
       { k: "albums", t: "专辑" },
       { k: "artists", t: "艺人" },
       { k: "songs", t: "歌曲" },
-      { k: "recent", t: "最近添加" }
+      { k: "recent", t: "最近喜欢" }
     ],
-    cat: 1, zone: "cat", r: 0, c: 0, items: [], filter: ""
+    cat: 0, zone: "cat", r: 0, c: 0, items: [], filter: "",
+    data: null, loading: false, err: ""
   };
   var COLUMNS = 5;
+  var RECENT_N = 50;
 
-  function dedupe(list) {
-    var seen = {}, out = [];
-    list.forEach(function (x) {
-      var id = x.id || (x.attributes && x.attributes.name);
-      if (!id || seen[id]) return;
-      seen[id] = 1; out.push(x);
+  /* 这三个分类是竖排列表，不是网格 */
+  function libIsList(k) { return k === "songs" || k === "recent" || k === "playlists"; }
+
+  function loadLibrary(force) {
+    if (LIB.loading) return;
+    if (LIB.data && !force) { renderLibrary(); return; }
+    LIB.loading = true; LIB.err = "";
+    renderLibContent();
+    fetch("/json/nm/library", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        LIB.loading = false;
+        LIB.data = d;
+        if (!d.loggedIn) LIB.err = "资料库要登录网易云才能读";
+        else if (d.error) LIB.err = "资料库读取失败：" + d.error;
+        else mergeCloudLikes(d.likedIds);
+        renderLibrary();
+      })
+      .catch(function (e) {
+        LIB.loading = false;
+        LIB.err = "资料库读取失败：" + (e && e.message || e);
+        renderLibrary();
+      });
+  }
+
+  /* 云端喜欢列表是准的：以它为准重排本地 ♡。
+     只保留本次会话里手动点过的那些（云端可能还没刷到），别的一律听云端，
+     否则别的设备取消过喜欢，这台还会一直亮着。 */
+  var SESSION_LIKES = {};
+  function mergeCloudLikes(ids) {
+    if (!ids) return;
+    var next = {};
+    ids.forEach(function (id) { next[String(id)] = true; });
+    Object.keys(SESSION_LIKES).forEach(function (id) {
+      if (SESSION_LIKES[id]) next[id] = true; else delete next[id];
     });
-    return out;
+    LIKES = next;
+    try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+    syncLike();
   }
-  function libAlbums() {
-    var all = [];
-    DATA.shelves.forEach(function (s) { if (s.style !== "list") all = all.concat(s.items || []); });
-    all = dedupe(all);
-    if (LIB.filter) all = all.filter(function (x) { return (x.attributes.artistName || "").indexOf(LIB.filter) > -1; });
-    return all;
+
+  /* 进页面先在后台对一次云端喜欢，免得播放页的 ♡ 和云端两套状态 */
+  var likesSynced = false;
+  function syncLikesOnce() {
+    if (likesSynced) return;
+    likesSynced = true;
+    fetch("/json/nm/liked", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d && d.ids) mergeCloudLikes(d.ids); })
+      .catch(function () { likesSynced = false; });
   }
-  function libSongs() {
-    var s = DATA.shelves.find(function (x) { return x.style === "list"; });
-    return (s && s.items) || [];
-  }
-  function libArtists() {
-    var map = {}, out = [];
-    libAlbums().forEach(function (x) {
-      var n = x.attributes.artistName || "未知艺人";
-      if (!map[n]) { map[n] = 1; out.push({ name: n, sub: "艺人", art: artOf(x.attributes) }); }
-    });
-    return out;
+
+  function libData() { return LIB.data || {}; }
+
+  function libItems(cat) {
+    var d = libData();
+    if (cat === "playlists") {
+      var rows = [{ type: "queue" }];
+      (d.playlists || []).forEach(function (p) {
+        rows.push({ type: "pl", id: p.id, name: p.name, sub: p.sub, art: p.art, count: p.trackCount });
+      });
+      return rows;
+    }
+    if (cat === "albums") {
+      return (d.albums || []).map(function (a) {
+        return { type: "al", id: a.id, name: a.name, sub: a.sub, art: a.art };
+      });
+    }
+    if (cat === "artists") {
+      return (d.artists || []).map(function (a) {
+        return { type: "ar", id: a.id, name: a.name, sub: a.sub || "艺人", art: a.art };
+      });
+    }
+    var liked = d.liked || [];
+    var list = cat === "recent" ? liked.slice(0, RECENT_N) : liked;
+    return list.map(function (s) { return { type: "song", raw: s }; });
   }
 
   function openLibrary() {
     state.mode = "library";
-    LIB.cat = 1; LIB.zone = "cat"; LIB.r = 0; LIB.c = 0; LIB.filter = "";
+    LIB.zone = "cat"; LIB.r = 0; LIB.c = 0; LIB.filter = "";
+    if (!LIB.cats[LIB.cat]) LIB.cat = 0;
     $("#library").classList.add("on");
     renderLibrary();
     paint();
+    loadLibrary(false);
   }
   function closeLibrary() {
     $("#library").classList.remove("on");
@@ -930,62 +1034,104 @@
     renderLibContent();
   }
 
+  function libNote(cat) {
+    var d = libData();
+    if (LIB.loading) return "读取中…";
+    if (cat === "albums" && d.albumNote === "来自喜欢的歌") return "收藏专辑为空 · 按喜欢的歌归纳";
+    return "";
+  }
+
   function renderLibContent() {
     var cat = LIB.cats[LIB.cat].k;
     var box = $("#l-content");
-    var items;
-    if (cat === "playlists") {
-      items = DATA.shelves.map(function (s) {
-        return { name: s.title, sub: s.note || "歌单", art: artOf(((s.items || [])[0] || {}).attributes || {}) };
-      });
-    } else if (cat === "artists") {
-      items = libArtists();
-    } else if (cat === "songs") {
-      items = libSongs();
-    } else {
-      items = libAlbums().map(function (x) {
-        return { id: x.id, name: x.attributes.name, sub: x.attributes.artistName, art: artOf(x.attributes), raw: x };
-      });
+    var items = LIB.items = libItems(cat);
+    $("#l-title").textContent = cat === "recent" ? "最近喜欢的音乐" : "资料库";
+
+    if (LIB.err) {
+      $("#l-note").textContent = "";
+      box.innerHTML = '<div class="lempty">' + esc(LIB.err) + "</div>";
+      return;
     }
-    LIB.items = items;
-    $("#l-title").textContent = LIB.filter ? "专辑 · " + LIB.filter : "资料库";
-    $("#l-note").textContent = items.length + " 项";
+    if (LIB.loading && !LIB.data) {
+      $("#l-note").textContent = "";
+      box.innerHTML = '<div class="lempty">正在读取你的音乐库…</div>';
+      return;
+    }
 
-    if (!items.length) { box.innerHTML = '<div class="lempty">这里是空的</div>'; return; }
+    var note = libNote(cat);
+    $("#l-note").textContent = note ? note : items.length + " 项";
+    if (!items.length) {
+      $("#l-note").textContent = "0 项";
+      box.innerHTML = '<div class="lempty">' +
+        (cat === "albums" ? "还没有收藏专辑" : cat === "artists" ? "还没有收藏艺人" :
+          cat === "recent" || cat === "songs" ? "还没有喜欢的歌，在播放页按 ♡ 就会进这里" : "这里是空的") +
+        "</div>";
+      return;
+    }
 
-    if (cat === "songs") {
+    if (libIsList(cat)) {
       box.innerHTML = '<div class="llist" id="l-list">' + items.map(function (it, i) {
-        var a = it.attributes || {};
-        return '<div class="lrow" data-li="' + i + '"><div class="no">' + (i + 1) + '</div>' +
+        if (cat === "playlists" && it.type === "queue") {
+          var cur = queue[qi];
+          var t = queueSrc && queueSrc.title ? queueSrc.title : (queue.length ? "单曲播放" : "还没开始播放");
+          var sub = queue.length
+            ? queue.length + " 首 · " + ((cur && cur.attributes && cur.attributes.name) || "")
+            : "从主页或歌单点一首歌，队列会出现在这里";
+          return '<div class="lrow qrow" data-li="' + i + '">' +
+            '<div class="ico">' + (audio.paused ? "❙❙" : "▶") + "</div>" +
+            '<div><div class="t">' + esc(t) + '</div><div class="s">' + esc(sub) + "</div></div></div>";
+        }
+        if (cat === "playlists") {
+          return '<div class="lrow" data-li="' + i + '">' +
+            '<div class="a"><img src="' + proxy(it.art) + '" alt=""></div>' +
+            '<div><div class="t">' + esc(it.name) + '</div><div class="s">' + esc(it.sub || "") + "</div></div></div>";
+        }
+        var a = (it.raw && it.raw.attributes) || {};
+        return '<div class="lrow" data-li="' + i + '"><div class="no">' + (i + 1) + "</div>" +
           '<div class="a"><img src="' + proxy(artOf(a)) + '" alt=""></div>' +
-          '<div><div class="t">' + esc(a.name) + '</div><div class="s">' + esc(a.artistName || "") + '</div></div></div>';
+          '<div><div class="t">' + esc(a.name) + '</div><div class="s">' + esc(a.artistName || "") + "</div></div></div>";
       }).join("") + "</div>";
     } else {
       box.innerHTML = '<div class="lgrid" id="l-grid">' + items.map(function (it, i) {
         return '<div class="lcard" data-li="' + i + '"><div class="a"><img src="' + proxy(it.art) + '" alt=""></div>' +
-          '<div class="t">' + esc(it.name) + '</div><div class="s">' + esc(it.sub || "") + '</div></div>';
+          '<div class="t">' + esc(it.name) + '</div><div class="s">' + esc(it.sub || "") + "</div></div>";
       }).join("") + "</div>";
     }
-    var el = cat === "songs" ? $("#l-list") : $("#l-grid");
+    var el = libIsList(cat) ? $("#l-list") : $("#l-grid");
     if (el) { el.style.transform = "translate(0,0)"; el.dataset.ty = "0"; }
   }
 
-  function libIndex() { return LIB.cats[LIB.cat].k === "songs" ? LIB.r : LIB.r * COLUMNS + LIB.c; }
+  function libIndex() {
+    return libIsList(LIB.cats[LIB.cat].k) ? LIB.r : LIB.r * COLUMNS + LIB.c;
+  }
+
+  /* 从歌单播放：先把整单曲目拉回来，再从选中的那首开始排队列 */
+  function playPlaylist(plId, title, fromIdx) {
+    toast("正在载入「" + title + "」…");
+    fetch("/json/nm/playlist?id=" + encodeURIComponent(plId))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.songs || !d.songs.length) { toast("这个歌单没有曲目"); return; }
+        playAt(d.songs, fromIdx || 0, { kind: "playlist", id: plId, title: d.name || title });
+      })
+      .catch(function () { toast("歌单曲目加载失败"); });
+  }
 
   function libActivate() {
     var cat = LIB.cats[LIB.cat].k;
     var it = LIB.items[libIndex()];
     if (!it) return;
-    if (cat === "albums" || cat === "recent") {
-      if (!it.id) return;
+    if (it.type === "queue") { openQueue(); return; }
+    if (it.type === "pl") { playPlaylist(it.id, it.name, 0); return; }
+    if (it.type === "song") {
+      var list = LIB.items.filter(function (x) { return x.type === "song"; }).map(function (x) { return x.raw; });
+      var i = LIB.items.slice(0, libIndex() + 1).filter(function (x) { return x.type === "song"; }).length - 1;
+      playAt(list, i, { kind: cat === "recent" ? "recent" : "liked", id: cat, title: cat === "recent" ? "最近喜欢" : "我喜欢的音乐" });
+      return;
+    }
+    if (it.type === "al" || it.type === "ar") {
       openDetail(it.id, { name: it.name, artist: it.sub, art: it.art });
-    } else if (cat === "songs") {
-      playAt(LIB.items, libIndex());
-    } else if (cat === "artists") {
-      LIB.filter = it.name; LIB.cat = 1; LIB.zone = "cat"; LIB.r = 0; LIB.c = 0;
-      renderLibrary(); toast("筛选艺人：" + it.name);
-    } else {
-      toast("打开歌单：" + it.name);
+      return;
     }
   }
 
@@ -1156,13 +1302,13 @@
       }
       if (k === "ArrowLeft") {
         if (LIB.zone === "content") {
-          if (catK !== "songs" && LIB.c > 0) LIB.c--; else LIB.zone = "cat";
+          if (!libIsList(catK) && LIB.c > 0) LIB.c--; else LIB.zone = "cat";
         }
         paint(); e.preventDefault(); return;
       }
       if (k === "ArrowRight") {
         if (LIB.zone === "cat") { LIB.zone = "content"; LIB.r = 0; LIB.c = 0; }
-        else if (catK !== "songs" && LIB.c < COLUMNS - 1 && (LIB.r * COLUMNS + LIB.c + 1) < total) LIB.c++;
+        else if (!libIsList(catK) && LIB.c < COLUMNS - 1 && (LIB.r * COLUMNS + LIB.c + 1) < total) LIB.c++;
         paint(); e.preventDefault(); return;
       }
       if (k === "ArrowUp") {
@@ -1172,7 +1318,7 @@
       }
       if (k === "ArrowDown") {
         if (LIB.zone === "cat") { LIB.cat = Math.min(LIB.cats.length - 1, LIB.cat + 1); LIB.filter = ""; LIB.r = 0; LIB.c = 0; renderLibrary(); }
-        else if (catK === "songs") { if (LIB.r < total - 1) LIB.r++; }
+        else if (libIsList(catK)) { if (LIB.r < total - 1) LIB.r++; }
         else if ((LIB.r + 1) * COLUMNS + LIB.c < total) LIB.r++;
         paint(); e.preventDefault(); return;
       }
@@ -1270,10 +1416,10 @@
         if (state.tr < 0) {
           if (state.act === 1) tracks.sort(function () { return Math.random() - .5; });
           $("#detail").classList.remove("on");
-          playAt(tracks, 0);
+          playAt(tracks, 0, srcOfDetail());
         } else {
           $("#detail").classList.remove("on");
-          playAt(tracks, state.tr);
+          playAt(tracks, state.tr, srcOfDetail());
         }
         e.preventDefault(); return;
       }
@@ -1400,7 +1546,7 @@
       var dtracks = ((window.__detail || {}).tracks || []).slice();
       state.tr = +dtr.dataset.i;
       $("#detail").classList.remove("on");
-      playAt(dtracks, state.tr);
+      playAt(dtracks, state.tr, srcOfDetail());
       return;
     }
     var dact = e.target.closest("#d-acts .btn");
@@ -1409,7 +1555,7 @@
       var act = +(dact.dataset.act || 0);
       if (act === 1) dtracks2.sort(function () { return Math.random() - .5; });
       $("#detail").classList.remove("on");
-      playAt(dtracks2, 0);
+      playAt(dtracks2, 0, srcOfDetail());
       return;
     }
     var mi = e.target.closest("#m-items .mi");
@@ -1422,7 +1568,7 @@
     var litem = e.target.closest("#l-content .lcard, #l-content .lrow");
     if (litem) {
       var li = +litem.dataset.li;
-      if (LIB.cats[LIB.cat].k === "songs") { LIB.r = li; } else { LIB.r = Math.floor(li / COLUMNS); LIB.c = li % COLUMNS; }
+      if (libIsList(LIB.cats[LIB.cat].k)) { LIB.r = li; } else { LIB.r = Math.floor(li / COLUMNS); LIB.c = li % COLUMNS; }
       libActivate(); return;
     }
     var qc = e.target.closest("#q-row .qcard");

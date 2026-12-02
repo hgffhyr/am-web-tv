@@ -1,0 +1,25 @@
+const cdp = require('./cdp');
+const BASE = process.env.BASE || 'http://127.0.0.1:8787';
+const OUT = __dirname + '/../out/view/';
+const likeTxt = `(() => (document.getElementById('p-like')||{}).className||'')()`;
+const qh = `(() => (document.getElementById('q-head')||{}).textContent||'')()`;
+const liked = async () => (await (await fetch(BASE + '/json/nm/liked')).json()).ids;
+(async () => {
+  const b = cdp.launch(BASE + '/music', { width: 1600, height: 900 });
+  const c = await cdp.connect();
+  await cdp.sleep(3800);
+  await cdp.evalJS(c, `document.querySelectorAll('.shelf .row .trow')[0].dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+  await cdp.sleep(2200);
+  const a0 = await liked();
+  console.log('初始喜欢数', a0.length, '| ♡', await cdp.evalJS(c, likeTxt));
+  await cdp.evalJS(c, `document.getElementById('p-like').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+  await cdp.sleep(1800);
+  const a1 = await liked();
+  console.log('点一次后  ', a1.length, '| ♡', await cdp.evalJS(c, likeTxt), '| toast', await cdp.evalJS(c, `(document.getElementById('toast')||{}).textContent||''`));
+  await cdp.shot(c, OUT + 'like-on.png');
+  await cdp.evalJS(c, `document.getElementById('p-like').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+  await cdp.sleep(1800);
+  const a2 = await liked();
+  console.log('再点一次  ', a2.length, '| ♡', await cdp.evalJS(c, likeTxt), '| 数据已还原', a2.length === a0.length);
+  b.proc.kill();
+})();

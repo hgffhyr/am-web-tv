@@ -608,6 +608,7 @@ function nmSongCard(s0, i) {
       name: s.name || "",
       artistName: artists,
       albumName: al.name || "",
+      albumId: al.id ? String(al.id) : "",
       artwork: { url: nmPic(al.picUrl || s0.picUrl || "") },
       durationInMillis: s.dt || s.duration || 0
     }
@@ -659,6 +660,16 @@ async function nmSearch(term, limit = 20) {
 
 async function nmDetail(id) {
   const [kind, raw] = String(id).split(":");
+  if (kind === "ar") {
+    /* 艺人页：热门 50 首直接放成曲目列表，别让"艺人"点进去只是个空壳 */
+    const d = await nm("/artists", { id: raw }, 60 * 1000);
+    const a = d.artist || {};
+    const hot = (d.hotSongs || []).map(nmSongCard);
+    return {
+      album: nmCard(id, a.name || "艺人", (a.alias || []).join(" / ") || "艺人", a.img1v1Url || a.picUrl, hot.length + " 首热门"),
+      tracks: hot
+    };
+  }
   if (kind === "sg") {
     const d = await nm("/song/detail", { ids: raw });
     const s = (d.songs || [])[0];
@@ -686,6 +697,82 @@ async function nmDetail(id) {
     tracks: songs
   };
 }
+
+/* ================= 资料库（登录账号的真实收藏） =================
+   前端资料库的五项全部落在这里：
+     播放列表 → 我的歌单（/user/playlist）+ 曲目（/playlist/track/all）
+     专辑/艺人 → 收藏（/album/sublist、/artist/sublist）
+     歌曲/最近喜欢 → 喜欢列表（/likelist + /song/detail 分批补字段）
+   收藏专辑为空时用"喜欢的歌所属专辑"兜底：歌曲对象里带真实的 al.id，
+   比对专辑名反查可靠得多。 */
+let nmUid = 0;
+async function nmSelf() {
+  if (nmUid) return nmUid;
+  const a = await nm("/user/account", {}, 5 * 60 * 1000).catch(() => ({}));
+  nmUid = (a.profile && a.profile.userId) || 0;
+  return nmUid;
+}
+
+async function nmSongsByIds(ids) {
+  const out = [];
+  const uniq = Array.from(new Set((ids || []).map(String))).filter(Boolean);
+  for (let i = 0; i < uniq.length; i += 200) {
+    const chunk = uniq.slice(i, i + 200);
+    const d = await nm("/song/detail", { ids: chunk.join(",") }, 60 * 1000).catch(() => ({ songs: [] }));
+    (d.songs || []).forEach(s => out.push(nmSongCard(s)));
+  }
+  return out;
+}
+
+async function nmLibrary() {
+  if (!NM_COOKIE) return { loggedIn: false, playlists: [], albums: [], artists: [], liked: [], likedIds: [] };
+  const uid = await nmSelf();
+  const [pls, likes, alSub, arSub] = await Promise.all([
+    nm("/user/playlist", { uid, limit: 200 }, 60 * 1000).catch(() => ({ playlist: [] })),
+    nm("/likelist", { uid }, 30 * 1000).catch(() => ({ ids: [] })),
+    nm("/album/sublist", { limit: 100 }, 60 * 1000).catch(() => ({})),
+    nm("/artist/sublist", { limit: 100 }, 60 * 1000).catch(() => ({ data: [] }))
+  ]);
+  const list = (pls.playlist || []).filter(p => p && p.id);
+  const likedIds = (likes.ids || []).map(String);
+  const liked = await nmSongsByIds(likedIds.slice(0, 300));
+
+  const playlists = list.map(p => ({
+    id: String(p.id),
+    name: p.name || "歌单",
+    sub: (p.trackCount || 0) + " 首" + (p.creator && p.creator.nickname ? " · " + p.creator.nickname : ""),
+    art: nmPic(p.coverImgUrl),
+    trackCount: p.trackCount || 0,
+    mine: !!(p.creator && String(p.creator.userId) === String(uid))
+  }));
+
+  const subAlbums = ((alSub.data || [])).map(a => ({
+    id: "al:" + a.id, name: a.name, sub: (a.artists || []).map(x => x.name).join(" / "),
+    art: nmPic(a.picUrl)
+  }));
+  // 收藏专辑为 0 时（这台账号就是这种情况），从喜欢的歌里提取专辑
+  let albums = subAlbums, albumNote = "收藏";
+  if (!albums.length) {
+    const seen = new Set();
+    albums = [];
+    liked.forEach(s => {
+      const a = s.attributes || {};
+      const alId = a.albumId;
+      if (!alId || seen.has(alId)) return;
+      seen.add(alId);
+      albums.push({ id: "al:" + alId, name: a.albumName || a.name, sub: a.artistName, art: artOf2(a) });
+    });
+    albumNote = "来自喜欢的歌";
+  }
+
+  const artists = ((arSub.data || [])).map(a => ({
+    id: a.id, name: a.name, sub: "艺人", art: nmPic(a.picUrl || (a.img1v1Url || ""))
+  }));
+
+  return { loggedIn: true, uid, playlists, albums, albumNote, artists, liked, likedIds };
+}
+
+const artOf2 = a => (a && a.artwork && a.artwork.url) || "";
 
 async function nmAudio(id) {
   // crypto=weapi：默认的 eapi 会被网易判定“网络环境存在风险”(-460)
@@ -971,6 +1058,41 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (u.pathname === "/json/home") return json(res, await home());
+
+    /* 资料库：一次把歌单/收藏/喜欢都取回来，前端只发一个请求 */
+    if (u.pathname === "/json/nm/library") {
+      try { return json(res, await nmLibrary()); }
+      catch (e) { return json(res, { ok: false, loggedIn: !!NM_COOKIE, error: String(e.message || e), playlists: [], albums: [], artists: [], liked: [], likedIds: [] }); }
+    }
+    /* 喜欢列表：只拿歌曲卡片（最近喜欢/歌曲两页共用） */
+    if (u.pathname === "/json/nm/liked") {
+      try {
+        const uid = await nmSelf();
+        const lk = await nm("/likelist", { uid }, 30 * 1000).catch(() => ({ ids: [] }));
+        const songs = await nmSongsByIds((lk.ids || []).slice(0, 300));
+        return json(res, { ok: true, ids: lk.ids || [], songs });
+      } catch (e) { return json(res, { ok: false, error: String(e.message || e), ids: [], songs: [] }); }
+    }
+    /* 歌单全量曲目：从歌单播放时队列要是整单，不能只有首屏那几首 */
+    if (u.pathname === "/json/nm/playlist") {
+      try {
+        const id = u.searchParams.get("id") || "";
+        const d = await nm("/playlist/detail", { id }, 60 * 1000);
+        const p = (d.playlist) || {};
+        let songs = (p.tracks || []).map(nmSongCard);
+        if (!songs.length) {
+          const all = await nm("/playlist/track/all", { id, limit: 500 }, 60 * 1000).catch(() => ({ songs: [] }));
+          songs = (all.songs || []).map(nmSongCard);
+        }
+        return json(res, {
+          ok: true,
+          name: p.name || "歌单",
+          art: nmPic(p.coverImgUrl),
+          creator: (p.creator || {}).nickname || "",
+          songs
+        });
+      } catch (e) { return json(res, { ok: false, error: String(e.message || e), songs: [] }); }
+    }
     if (u.pathname === "/json/search") {
       const q = u.searchParams.get("q") || "";
       if (SRC === "nm") return json(res, { items: await nmSearch(q) });
