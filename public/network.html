@@ -44,7 +44,9 @@
     display:none; flex-direction:column; }
   #pane.on{ display:flex; }
 
-  .list{ flex:1; overflow-y:auto; padding-right:calc(10 * var(--u)); display:flex; flex-direction:column; gap:calc(12 * var(--u)); scrollbar-width:none; }
+  /* 上下留出放大余量：选中卡片会 scale 到 1.02 并带 2.4u 白圈，
+     内边距不够的话边缘会被容器裁掉、看着像"放出去一截" */
+  .list{ flex:1; overflow-y:auto; padding:calc(8 * var(--u)) calc(18 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u)); display:flex; flex-direction:column; gap:calc(12 * var(--u)); scrollbar-width:none; }
   .list::-webkit-scrollbar{ display:none; }
 
   .card{ position:relative; display:flex; align-items:center; gap:calc(20 * var(--u));

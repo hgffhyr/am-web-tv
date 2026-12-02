@@ -28,9 +28,11 @@
   }
 
   /* ===== 壁纸（纯 CSS 合成，模拟夜间航拍） ===== */
-  .wall{ position:absolute; inset:0; overflow:hidden; transition:filter .45s ease, transform .6s ease;
+  .wall{ position:absolute; inset:0; overflow:hidden;
     background-color:var(--wallColor,#0a1420); background-image:var(--wall,url('/wall.png'));
-    background-position:center; background-size:cover; background-repeat:no-repeat; will-change:transform; }
+    background-position:center; background-size:cover; background-repeat:no-repeat;
+    /* 单独一个合成层：回桌面时不会因为重排重绘把壁纸重新栅格化而闪一下 */
+    transform:translateZ(0); backface-visibility:hidden; contain:paint; }
   /* 手机传上来的视频壁纸 */
   .wall video#wallVid{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
   .wall video#wallVid.on{ display:block; }
@@ -466,10 +468,13 @@
   }
   #osd .card b{ display:block; font-size:calc(26 * var(--u)); font-weight:600; margin-bottom:calc(8 * var(--u)); }
   #osd .card span{ font-size:calc(14 * var(--u)); color:rgba(255,255,255,.75); }
-  /* 应用容器：音乐应用驻在里面，回桌面只是隐藏，不卸载 → 继续播放 */
+  /* 应用容器：音乐应用驻在里面，回桌面只是隐藏，不卸载 → 继续播放
+     visibility 也带延时，退出时先淡出再彻底隐藏，避免"啪"一下切回桌面 */
   #appHost{ position:fixed; inset:0; z-index:60; background:#000;
-    opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease; }
-  #appHost.on{ opacity:1; visibility:visible; pointer-events:auto; }
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .2s ease, visibility 0s linear .2s; }
+  #appHost.on{ opacity:1; visibility:visible; pointer-events:auto;
+    transition:opacity .2s ease, visibility 0s linear 0s; }
   #appHost iframe{ width:100%; height:100%; border:0; display:block; background:#000; }  /* 实拍壁纸偏亮，给左上角时钟和底部图标条压一点底 */
   #appHost #toolFrame{ position:absolute; inset:0; z-index:3; }   /* 设置类页面盖在音乐之上 */
   .wall::after{ content:""; position:absolute; inset:0; pointer-events:none;
@@ -1489,17 +1494,31 @@ let saverOpen = false, wallDrifting = false;
 let driftTimer = null, saverTimer = null;
 function scheduleIdle(){
   clearTimeout(driftTimer); clearTimeout(saverTimer);
-  driftTimer = setTimeout(()=>{
-    const tv = document.getElementById('tv');
-    if (tv.classList.contains('gridmode')) return;
-    tv.classList.add('wallDrift'); tv.classList.remove('wallHold'); wallDrifting = true;
-  }, 10000);
+  const appOn = () => { const h = document.getElementById('appHost'); return !!(h && h.classList.contains('on')); };
+  // 应用在前台时不要起屏保/漂移：设置页里的按键都进了 iframe，桌面收不到活动信号，
+  // 计时器会把屏保开在应用后面，退回桌面那一下就会闪出另一张图。
+  // 只是"顺延自己这一条计时器"，不能整体重排，否则屏保永远等不到时间。
+  (function armDrift(){
+    driftTimer = setTimeout(()=>{
+      if (appOn()) { armDrift(); return; }
+      const tv = document.getElementById('tv');
+      if (tv.classList.contains('gridmode')) return;
+      tv.classList.add('wallDrift'); tv.classList.remove('wallHold'); wallDrifting = true;
+    }, 10000);
+  })();
   if (SETTINGS.saverSec > 0){
-    saverTimer = setTimeout(()=>openSaver(), SETTINGS.saverSec * 1000);
+    (function armSaver(){
+      saverTimer = setTimeout(()=>{
+        if (appOn()) { armSaver(); return; }
+        openSaver();
+      }, SETTINGS.saverSec * 1000);
+    })();
   }
 }
 function openSaver(){
   if (saverOpen) return;
+  const h = document.getElementById('appHost');
+  if (h && h.classList.contains('on')) return;   // 应用在前台时别抢画面
   saverOpen = true;
   document.getElementById('sTime').textContent = document.getElementById('time').textContent;
   document.getElementById('sDate').textContent = document.getElementById('date').textContent;
@@ -1930,13 +1949,27 @@ function openTool(url, name){
 function backHome(){
   const host = document.getElementById('appHost');
   if (!host.classList.contains('on')) return;
+  // 先把可能开着的屏保无动画收掉，再露出桌面：否则会看到屏保那张图闪一下
+  if (saverOpen){
+    const prev = saver.style.transition;
+    saver.style.transition = 'none';
+    closeSaver();
+    saver.style.transition = prev || '';
+  }
   host.classList.remove('on');
-  const tf = document.getElementById('toolFrame');
-  if (tf){ try { tf.remove(); } catch (e) { tf.src = 'about:blank'; } }   // 设置页用完即弃，下次重进是新的
   const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));
   setFocus(mi >= 0 ? mi : 0);
   showHint('回到桌面');
   window.focus();
+  scheduleIdle();   // 从应用回来后重新计时，别让屏保立刻又冒出来
+  // 设置页用完即弃，但别在这一帧里销毁 iframe：拆文档很贵，
+  // 会和桌面的首帧抢主线程，表现就是"退回桌面卡一下、壁纸闪一下"
+  const tf = document.getElementById('toolFrame');
+  if (tf){
+    setTimeout(() => {
+      try { if (tf.parentNode) tf.parentNode.removeChild(tf); } catch (e) { try { tf.src = 'about:blank'; } catch (_) {} }
+    }, 240);
+  }
 }
 addEventListener('message', e => { if (e.data === 'am-home') backHome(); });
 

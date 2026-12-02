@@ -30,7 +30,8 @@
 
   #pane{ position:absolute; left:calc(288 * var(--u)); right:calc(56 * var(--u)); top:calc(124 * var(--u)); bottom:calc(76 * var(--u)); display:flex; flex-direction:column; }
 
-  .list{ flex:1; overflow-y:auto; padding-right:calc(8 * var(--u)); display:flex; flex-direction:column; gap:calc(10 * var(--u)); scrollbar-width:none; }
+  /* 留出放大余量，免得选中卡片被容器边缘裁掉 */
+  .list{ flex:1; overflow-y:auto; padding:calc(8 * var(--u)) calc(16 * var(--u)) calc(10 * var(--u)) calc(12 * var(--u)); display:flex; flex-direction:column; gap:calc(10 * var(--u)); scrollbar-width:none; }
   .list::-webkit-scrollbar{ display:none; }
 
   .card{ display:flex; align-items:center; gap:calc(18 * var(--u)); padding:calc(15 * var(--u)) calc(22 * var(--u)); border-radius:calc(16 * var(--u));
