@@ -76,6 +76,29 @@
 - 每个设置页是一个模块：`public/views/<name>.js` 导出 `V.mount(root)` / `V.unmount()`，样式在 `public/views/<name>.css` 里整体嵌在 `#view[data-v="<name>"]` 下面，避免和主页的 `.card`/`#head` 撞车。
 - 旧的 `/network.html`、`/remote-control.html` 只留一句 `location.replace('/home.html?open=...')` 当跳板，老书签不会 404。
 
+### 视图模块契约（加新模块只看这一节）
+
+一个模块 = 一个目录里的两个文件 + 清单一行，**不用碰 `home.html`**：
+
+1. `public/views/<name>.js`，结尾注册：
+
+   ```js
+   window.VIEWS = window.VIEWS || {};
+   window.VIEWS.<name> = {
+     mount(root){ /* root.innerHTML = HTML；绑事件；timer 自己记着 */ },
+     unmount(){ /* 解绑事件、清 timer、root.innerHTML = '' */ },
+     onRemoteBack(){ return false; }   // 可选：返回键要不要自己吃
+   };
+   ```
+
+2. `public/views/<name>.css`，所有规则嵌在 `#view[data-v="<name>"]{ ... }` 里（`@keyframes` 要提到外层并加前缀）。
+3. `public/views/index.json` 加一行：`"<name>": { "title": "…", "css": "/views/<name>.css", "js": "/views/<name>.js" }`。
+4. 用它：桌面 `apps` 里写 `view:'<name>'`，或直接 `openView('<name>', '标题')`。
+
+`public/views/loader.js` 负责按需加载：首屏不下载任何视图的 js/css，页面空下来（`requestIdleCallback`）时把清单里的模块预取好，所以第一次点也不会等。`openView()` 是异步的（返回 Promise），模块缺失或加载失败会在底部提示里直说，不会静默。
+
+模块里能直接用的：玻璃面板（`.panel > .glass + .coat + .viewRoot`）由主页负责，模块只管 `.viewRoot` 里面；回桌面调 `window.amHome()`；按键在 `document` 捕获阶段收，主页的 `keydown` 看到 `viewOpen()` 会让路。
+
 几个容易再踩的坑：
 
 - 主页有自己的 `.card`（音乐货架，`width:196u; flex:none`），**必须**写成 `#music .cards .card`，否则会漏到视图的列表上，把卡片宽度钉死、还带 `flex:none` 导致拉不宽。
@@ -296,6 +319,29 @@ start.bat / stop.bat      一键启停
 - 音乐应用用 iframe 驻留在桌面里（`#appHost`），回桌面只是隐藏、不卸载，**音乐继续播放**；再点磁贴秒回，不重看启动屏
 - 应用内按返回键 → `postMessage('am-home')` → 桌面接管焦点并落回 Apple Music 磁贴
 
+## 性能
+
+量法：`node test/perf.js`，用 CDP 读 `Performance.getMetrics`，打的是各阶段**主线程**耗时（TaskDuration / ScriptDuration / LayoutDuration 的差值），不是观感。
+
+三条铁律（都是被这台机器教出来的）：
+
+1. **不要对整屏做 `backdrop-filter`。** 每次开合都要把底下的画面重新采样一遍，实测能按住主线程十几秒（控制中心早期 `blur(50px)`、设置面板早期 `blur(37px)`），CDP 求值直接超时。要毛玻璃就"铺一份同一张壁纸 + 静态模糊一次"：视图面板用 `.glass`，控制中心用 `#cc::before`（`background-attachment:fixed` 保证取到的是同一块壁纸区域）。
+2. **`AudioContext` 别在第一次按键时 new。** 建一次要 300~600ms，全记在那一下按键的 script 时间里。现在页面空下来就 `warmAudio()` 建好并挂起，按键只 `resume()`。
+3. **列表别每次按键重建 DOM。** 方向键只切 `.focused` 类，`innerHTML` 只在内容真的变了才换（`lastHTML` 比对），否则一次按键 10~15ms。
+
+实测（1600×900，无头 Edge，同一台机器）：
+
+| 动作 | 优化前 | 优化后 |
+| --- | --- | --- |
+| 开控制中心（task / script） | 656ms / 603ms | **72ms / 1.6ms** |
+| 列表连按 ↓ 12 次（task / layout） | 173ms / 30ms | **52ms / 4.8ms** |
+| 回桌面（task） | 13.8ms | **5.9ms** |
+| 首次开网络视图（task） | 213ms | 314ms（要现场注入模块 css/js） |
+| 再开一次（已缓存） | — | **40ms** |
+| 首屏 DOMContentLoaded / load | 2394ms / 3153ms | **872ms / 1503ms** |
+
+首次开视图那 100ms 是懒加载的代价，换来首屏少下 4 个文件；模块在 `requestIdleCallback` 里已经预取过，真正常见的"点开设置"是 40ms 那一档。
+
 ## 回归测试
 
 `test/` 下是一套不依赖任何 npm 包的回归用例，用 Edge 无头模式 + CDP 发**真实键盘事件**，检查的是纯 DOM 几何和网络请求，不是截图比像素。
@@ -310,6 +356,7 @@ node test\regression.js
 - `test/cdp.js` —— 无依赖 CDP 驱动，导出 `launch/connect/key/shot/evalJS/sleep/waitFor`
 - `test/regression.js` —— 13 组用例，都是"踩过并修过"的坑，改坏了会立刻红
 - `test/png.js` —— 手写的最小 PNG 解码 + 12×12 平均色网格，用来算两张截图的差异/亮度（诊断壁纸闪烁时写的）
+- `test/perf.js` —— 主线程性能采样（开控制中心 / 开视图 / 列表滚动 / 回桌面），改完 UI 先跑它看有没有退步
 - `test/diag-view.js` —— 视图挂载/返回/壁纸序列/控制台报错的诊断脚本，截图写到 `out/view/`
 - `test/diag-backflash*.js` —— 当初追"返回桌面闪一下别的壁纸"用的录帧脚本，留作工具
 

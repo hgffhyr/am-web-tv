@@ -1,0 +1,12 @@
+{
+  "network": {
+    "title": "网络",
+    "css": "/views/network.css",
+    "js": "/views/network.js"
+  },
+  "remote": {
+    "title": "遥控器",
+    "css": "/views/remote.css",
+    "js": "/views/remote.js"
+  }
+}

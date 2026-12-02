@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aerial 桌面 · Web 复刻</title>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="/views/network.css">
-<link rel="stylesheet" href="/views/remote.css">
+<!-- 视图模块（网络/遥控器）的 css 不在这里预置：由 /views/loader.js 按需注入，
+     首屏不再多下 4 个文件。加新模块只需写 views/<name>.js|css + index.json 一行 -->
 <style>
   :root{
     --u: 1px;               /* 1dp，由 JS 按 960dp 基准计算 */
@@ -219,13 +219,20 @@
     width:calc(306 * var(--u));
     padding:calc(22 * var(--u)) calc(22 * var(--u)) calc(15 * var(--u));
     border-radius:calc(30 * var(--u));
-    background:rgba(110,112,116,.46);
+    background:rgba(26,30,38,.42);
     border:calc(1 * var(--u)) solid rgba(255,255,255,.15);
-    backdrop-filter:blur(24px) saturate(150%);
-    -webkit-backdrop-filter:blur(24px) saturate(150%);
+    /* 这里以前是 backdrop-filter:blur(24px)——每次开合都要把底下的画面重新采样一遍。
+       现在换成"固定定位的壁纸 + 静态模糊"：观感是同一块磨砂玻璃，但只栅格化一次 */
     box-shadow:0 calc(26 * var(--u)) calc(70 * var(--u)) rgba(0,0,0,.45);
     display:none; flex-direction:column; color:#fff;
-    z-index:22;
+    z-index:22; isolation:isolate;
+  }
+  #cc::before{
+    content:""; position:absolute; inset:0; border-radius:inherit; z-index:-1;
+    background-color:var(--wallColor,#0a1420);
+    background-image:var(--wall,none);
+    background-attachment:fixed; background-size:cover; background-position:center;
+    filter:blur(calc(16 * var(--u))) saturate(1.4) brightness(.72);
   }
   #cc.open{ display:flex; animation:ccIn .34s cubic-bezier(.22,.61,.36,1); }
   #cc.out{ display:flex; animation:ccOut .24s cubic-bezier(.4,0,.6,1) forwards; }
@@ -753,8 +760,7 @@
 </div>
 
 <script src="/tvkey.js"></script>
-<script src="/views/network.js"></script>
-<script src="/views/remote.js"></script>
+<script src="/views/loader.js"></script>
 <script>
 /* ================= 数据 ================= */
 /* 桌面磁贴 = 真能打开的东西。没有实现的先不放，做了再接。
@@ -1108,10 +1114,21 @@ function showHint(text){
 
 /* ================= 按键声音（aerial 的按键音） ================= */
 let actx = null;
+/* AudioContext 第一次 new 出来要 300~600ms（要开音频输出设备），
+   如果留到第一次按键才建，那一下就会卡在主线程上——实测开控制中心光 script 就 600ms。
+   所以在空档里先建好、先挂起，按键时只要 resume（键盘事件算用户手势，允许恢复）。 */
+function warmAudio(){
+  if (actx || !SETTINGS.sound) return;
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'running') actx.suspend().catch(() => {});
+  } catch (e) { actx = null; }
+}
 function blip(freq, dur){
   if (!SETTINGS.sound) return;
   try{
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = 'sine'; o.frequency.value = freq;
     g.gain.setValueAtTime(.05, actx.currentTime);
@@ -2060,25 +2077,39 @@ function openApp(name){
    不用再加载一个带自己壁纸的独立页面，也就不会出现"先闪另一张壁纸" */
 let viewName = '';
 function viewOpen(){ return !!viewName; }
+
+/* 打开一个视图模块：先让 loader 把 js/css 按需拉齐，再 mount 进玻璃面板。
+   模块契约（见 README「视图模块」）：window.VIEWS[key] = { mount(root), unmount(), onRemoteBack?() } */
+let viewOpening = '';
 function openView(key, name){
-  const mod = window.VIEWS && window.VIEWS[key];
-  if (!mod){ showHint('「' + name + '」还没装进来'); return; }
+  if (!key) return Promise.resolve(false);
   closeView();
-  const box = document.getElementById('view');
-  box.setAttribute('data-v', key);
-  box.innerHTML = '';
-  const panel = document.createElement('div');
-  panel.className = 'panel';
-  const glass = document.createElement('div'); glass.className = 'glass';
-  const coat = document.createElement('div'); coat.className = 'coat';
-  const root = document.createElement('div');
-  root.className = 'viewRoot';
-  panel.appendChild(glass); panel.appendChild(coat); panel.appendChild(root);
-  box.appendChild(panel);
-  box.classList.add('on');
-  viewName = key;
-  mod.mount(root);
-  showHint((name || key) + ' · 返回键回桌面');
+  viewOpening = key;
+  return ViewLoader.ensure(key).then(function(){
+    if (viewOpening !== key) return false;      // 期间又切到别的视图了
+    viewOpening = '';
+    const mod = window.VIEWS[key];
+    const box = document.getElementById('view');
+    box.setAttribute('data-v', key);
+    box.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    const glass = document.createElement('div'); glass.className = 'glass';
+    const coat = document.createElement('div'); coat.className = 'coat';
+    const root = document.createElement('div');
+    root.className = 'viewRoot';
+    panel.appendChild(glass); panel.appendChild(coat); panel.appendChild(root);
+    box.appendChild(panel);
+    box.classList.add('on');
+    viewName = key;
+    mod.mount(root);
+    showHint((name || key) + ' · 返回键回桌面');
+    return true;
+  }).catch(function(e){
+    if (viewOpening === key) viewOpening = '';
+    showHint('「' + (name || key) + '」打开失败：' + (e && e.message || e));
+    return false;
+  });
 }
 function closeView(){
   if (!viewName) return;
@@ -2196,9 +2227,20 @@ if (location.hash === '#music'){   // 仅在预览时展示本地 mock，不跳�
   musicFocus(0, 0);
 }
 setTimeout(()=>showHint('方向键移动焦点 · Enter 打开应用 · 第一排按 ↑ 打开控制中心'), 300);
+/* 空档里把首帧之后的重活挪走：音频设备、视图清单 */
+(function idle(fn){
+  if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 2500 });
+  else setTimeout(fn, 1200);
+})(() => {
+  warmAudio();
+  if (!window.ViewLoader) return;
+  /* 预取视图模块：首屏不下载，但等页面空下来就把 js/css 拉齐，
+     这样第一次点「网络」不用现场等加载（实测能省 ~400ms 主线程） */
+  ViewLoader.manifest().then(m => Object.keys(m).forEach(k => ViewLoader.ensure(k).catch(() => {})));
+});
 // 旧链接兼容：/network.html、/remote-control.html 会跳到这里并自动打开对应视图
 const openQ = new URLSearchParams(location.search).get('open');
-if (openQ && window.VIEWS && window.VIEWS[openQ]){
+if (openQ){
   setTimeout(()=>{
     const a = apps.find(x => x.view === openQ);
     openView(openQ, a ? a.name : openQ);

@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   const V = {};
-  let ROOT = null, ACTIVE = false, pollTimer = 0;
+  let ROOT = null, ACTIVE = false, pollTimer = 0, lastHTML = '';
   const $ = (s) => ROOT.querySelector(s);
   const $$ = (s) => Array.from(ROOT.querySelectorAll(s));
 
@@ -101,17 +101,14 @@
   }
 
   function renderWifi() {
-    const list = $('#list');
     if (WIFI.loading && !WIFI.nets.length) {
-      list.innerHTML = '<div class="card' + (zone === 'list' ? ' focused' : '') + '"><div class="spin"></div><div class="main"><div class="nm">正在扫描…</div><div class="sub">Windows 扫描需要几秒</div></div></div>';
-      return;
+      return '<div class="card ph' + (zone === 'list' ? ' focused' : '') + '"><div class="spin"></div><div class="main"><div class="nm">正在扫描…</div><div class="sub">Windows 扫描需要几秒</div></div></div>';
     }
     if (!WIFI.nets.length) {
-      list.innerHTML = '<div class="card' + (zone === 'list' ? ' focused' : '') + '"><div class="main"><div class="nm">没扫到网络</div><div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
-      return;
+      return '<div class="card ph' + (zone === 'list' ? ' focused' : '') + '"><div class="main"><div class="nm">没扫到网络</div><div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
     }
     const cur = WIFI.status || {};
-    list.innerHTML = WIFI.nets.map((n, i) => {
+    return WIFI.nets.map((n, i) => {
       const conn = cur.state && /connected/i.test(cur.state) && cur.ssid === n.ssid;
       const sub = [];
       if (conn) sub.push('<span class="pill">已连接</span>');
@@ -122,20 +119,19 @@
       const right = busy === n.ssid
         ? '<div class="spin"></div>'
         : '<div class="' + sigClass(n.signal) + '"><i></i><i></i><i></i><i></i></div>';
-      return '<div class="card' + (zone === 'list' && i === listIdx ? ' focused' : '') + '" data-i="' + i + '">'
+      return '<div class="card" data-i="' + i + '">'
         + '<div class="main"><div class="nm">' + esc(n.ssid) + '</div><div class="sub">' + lock + sub.join('') + '</div></div>'
         + right + '</div>';
     }).join('');
   }
 
   function renderBt() {
-    const list = $('#list');
-    const add = '<div class="card' + (zone === 'list' && listIdx === 0 ? ' focused' : '') + '" data-i="0">'
+    const add = '<div class="card" data-i="0">'
       + '<div class="main"><div class="nm">添加新设备</div><div class="sub"><span>打开 Windows 蓝牙配对面板，配对完回到这里刷新</span></div></div>'
       + '<div class="sig s0"><svg class="lock" viewBox="0 0 24 24" style="width:20px;height:20px;fill:#fff"><path d="M11 5h2v6h-2zM11 13h2v6h-2z"/></svg></div></div>';
     const items = BT.devices.map((d, i) => {
       const on = /connected/.test(d.status);
-      return '<div class="card' + (zone === 'list' && listIdx === i + 1 ? ' focused' : '') + '" data-i="' + (i + 1) + '">'
+      return '<div class="card" data-i="' + (i + 1) + '">'
         + '<div class="main"><div class="nm">' + esc(d.name) + '</div><div class="sub">'
         + '<span class="pill ' + (on ? '' : 'gray') + '">' + (on ? '已连接' : '未连接') + '</span>'
         + (d.mac ? '<span>' + esc(d.mac) + '</span>' : '')
@@ -143,13 +139,13 @@
         + '<svg class="lock" viewBox="0 0 24 24" style="width:22px;height:22px;fill:rgba(255,255,255,.55)"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg>'
         + '</div>';
     }).join('');
-    list.innerHTML = add + items + (BT.devices.length ? '' : '<div class="card"><div class="main"><div class="nm">还没有已配对设备</div><div class="sub">用上面的「添加新设备」去配对</div></div></div>');
+    return add + items + (BT.devices.length ? '' : '<div class="card"><div class="main"><div class="nm">还没有已配对设备</div><div class="sub">用上面的「添加新设备」去配对</div></div></div>');
   }
 
   function renderInfo() {
     const w = WIFI.status || {};
     const row = (k, v) => '<b>' + k + '</b><span>' + esc(v == null || v === '' ? '—' : v) + '</span>';
-    $('#list').innerHTML = '<div class="kv">'
+    return '<div class="kv">'
       + row('无线网卡', w.desc || '未检测到')
       + row('连接状态', /connected/i.test(w.state || '') ? '已连接' : (w.state || '未连接'))
       + row('当前网络', w.ssid || '—')
@@ -184,20 +180,35 @@
     if (box) box.classList.toggle('topfade', box.scrollTop > 4);
   }
 
+  /* 只切选中态，不动 DOM 结构：方向键每按一次都重建 13 张卡片的话，
+     一次按键要花 10~15ms 在 innerHTML + layout 上，列表长了会明显拖顿 */
+  function paintListFocus() {
+    const box = $('#list');
+    if (!box) return;
+    const cards = box.querySelectorAll('.card[data-i]');
+    for (let i = 0; i < cards.length; i++) {
+      const el = cards[i];
+      el.classList.toggle('focused', zone === 'list' && +el.dataset.i === listIdx);
+    }
+  }
+
   function render() {
     if (!ROOT || !ACTIVE) return;
     $('#pane').classList.add('on');
     renderRail();
     RAIL.forEach(el => el.classList.toggle('on', el.dataset.sec === SEC));
-    // renderWifi/renderBt 会整体换掉 #list 的 innerHTML，scrollTop 会被打回 0，
-    // 表现为方向键往下走时列表"跳一下"。先存再还，再用 keepFocusInView 微调。
+
+    // 内容和上次一致就完全不动 DOM（8 秒一次的轮询拿到同样结果时不该repaint）；
+    // 变了才换，换之前先把 scrollTop 记下来，否则会被打回 0，方向键往下走时列表"跳一下"
     const listBox = $('#list');
     const keepTop = listBox ? listBox.scrollTop : 0;
-    if (SEC === 'wifi') renderWifi();
-    else if (SEC === 'bt') renderBt();
-    else renderInfo();
-    const after = $('#list');
-    if (after && keepTop && listBox === after) after.scrollTop = keepTop;
+    const html = SEC === 'wifi' ? renderWifi() : SEC === 'bt' ? renderBt() : renderInfo();
+    if (html !== lastHTML) {
+      listBox.innerHTML = html;
+      lastHTML = html;
+      if (keepTop) listBox.scrollTop = keepTop;
+    }
+    paintListFocus();
     keepFocusInView();
     onListScroll();
     const w = WIFI.status || {};
@@ -421,6 +432,7 @@
     ROOT.innerHTML = HTML;
     ACTIVE = true;
     SEC = 'wifi'; zone = 'rail'; railIdx = 0; listIdx = 0; busy = '';
+    lastHTML = '';
     RAIL = $$('.railItem');
 
     document.addEventListener('keydown', onKey, true);
