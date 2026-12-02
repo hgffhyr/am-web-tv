@@ -545,14 +545,6 @@
     var a = t.attributes || {};
     function go(src) {
       audio.src = src;
-      if (restorePos > 0) {
-        var seek = restorePos;
-        restorePos = 0;
-        audio.addEventListener("loadedmetadata", function onMeta() {
-          audio.removeEventListener("loadedmetadata", onMeta);
-          try { audio.currentTime = Math.max(0, Math.min(seek, (audio.duration || seek) - 0.3)); } catch (e) {}
-        });
-      }
       if (autoplay) audio.play().catch(function () { toast("音源播放失败"); });
     }
     if (a.stream) { go(a.stream); return; }
@@ -572,8 +564,8 @@
 
   /* ---------------- 上次播放（下次进来点「播放中」能接着听） ---------------- */
   var LAST_KEY = "amLastTrack";
-  var restorePos = 0;        // 上次听到第几秒
   var lastSaveAt = 0;
+  /* 只记"上次播的是哪一首"，不存队列、不存进度：下次开机就是这一首从头放 */
   function saveLast(force) {
     var t = queue[qi];
     if (!t || !t.id) return;
@@ -581,18 +573,6 @@
     if (!force && now - lastSaveAt < 4000) return;
     lastSaveAt = now;
     var a = t.attributes || {};
-    /* 队列一起存：下次接着听还能按上/下一首，而不是只剩孤零零一首 */
-    var slim = queue.slice(0, 300).map(function (o) {
-      var x = o.attributes || {};
-      return {
-        id: o.id,
-        name: x.name || "",
-        artist: x.artistName || x.albumName || "",
-        album: x.albumName || "",
-        art: (x.artwork && x.artwork.url) || "",
-        dur: x.durationInMillis || 0
-      };
-    });
     try {
       localStorage.setItem(LAST_KEY, JSON.stringify({
         id: t.id,
@@ -601,10 +581,6 @@
         album: a.albumName || "",
         art: (a.artwork && a.artwork.url) || "",
         dur: a.durationInMillis || 0,
-        pos: audio.currentTime || 0,
-        qi: qi,
-        src: queueSrc,
-        list: slim,
         at: now
       }));
     } catch (e) {}
@@ -614,23 +590,14 @@
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch (e) {}
     if (!raw || !raw.id) return;
-    function back(o) {
-      return { id: o.id, attributes: {
-        name: o.name, artistName: o.artist, albumName: o.album,
-        durationInMillis: o.dur || 0, artwork: o.art ? { url: o.art } : null
-      } };
-    }
-    queue = (raw.list && raw.list.length ? raw.list : [{ id: raw.id, name: raw.name, artist: raw.artist, album: raw.album, art: raw.art, dur: raw.dur }]).map(back);
-    qi = Math.max(0, Math.min(queue.length - 1, Number(raw.qi) || 0));
-    if (!queue[qi] || queue[qi].id !== raw.id) {
-      var k = queue.findIndex(function (o) { return o.id === raw.id; });
-      qi = k < 0 ? 0 : k;
-    }
-    queueSrc = raw.src || { kind: "track", id: "", title: "上次播放" };
-    restorePos = Number(raw.pos) || 0;
+    queue = [{ id: raw.id, attributes: {
+      name: raw.name, artistName: raw.artist, albumName: raw.album,
+      durationInMillis: raw.dur || 0, artwork: raw.art ? { url: raw.art } : null
+    } }];
+    qi = 0;
+    queueSrc = { kind: "track", id: raw.id, title: "上次播放" };
     setPlayerUI(queue[qi].attributes);
     loadLyrics(queue[qi].attributes, queue[qi].id);   // 先把歌词铺上，点开播放页就不是空的
-    if (restorePos) $("#p-t0").textContent = fmt(restorePos);
     var lab = document.getElementById("tab-playing-lab");
     if (lab) lab.textContent = "继续播放";
   }
@@ -885,7 +852,6 @@
       $("#p-progress").style.width = (audio.currentTime / d * 100) + "%";
       $("#p-t0").textContent = fmt(audio.currentTime);
       $("#p-t1").textContent = "-" + fmt(Math.max(0, d - audio.currentTime));
-      saveLast();          // 4 秒一次，够下次接着放
     }
     var idx = -1;
     for (var i = 0; i < LYR.length; i++) { if (LYR[i].t <= audio.currentTime + 0.15) idx = i; else break; }
