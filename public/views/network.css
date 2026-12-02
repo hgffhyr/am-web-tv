@@ -34,6 +34,8 @@
     mask-image:linear-gradient(180deg, #000 calc(100% - calc(26 * var(--u))), transparent 100%);
     -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - calc(26 * var(--u))), transparent 100%); }
   .list::-webkit-scrollbar{ display:none; }
+  /* 详情：最后一行要能从下沿渐隐带里露出来，不然看着永远差半行 */
+  .list.info{ padding-bottom:calc(30 * var(--u)); }
   /* 滚过之后才需要顶部渐隐：停在最上面时第一张卡是完整的，不该被淡掉 */
   .list.topfade{
     mask-image:linear-gradient(180deg, transparent 0, #000 calc(26 * var(--u)), #000 calc(100% - calc(26 * var(--u))), transparent 100%);
@@ -88,7 +90,17 @@
     background:rgba(255,255,255,.09); border:calc(1.2 * var(--u)) solid rgba(255,255,255,.12);
     font-size:calc(16 * var(--u)); }
   .kv b{ font-weight:600; color:rgba(255,255,255,.55); }
-  .kv span{ font-weight:500; }
+  .kv span{ font-weight:500; min-width:0; overflow-wrap:anywhere; }
+
+  /* 右侧细滚动条：只有详情这种"一屏放不下"的面板才出现。
+     注意别在这里重写 #pane 的 position —— 它本来是 absolute 钉住四边的，
+     改一次整个列表就不再受高度约束、直接长到内容那么高（实测 388→688）。 */
+  .sbar{ position:absolute; right:calc(4 * var(--u)); top:calc(14 * var(--u)); bottom:calc(16 * var(--u));
+    width:calc(4 * var(--u)); border-radius:calc(3 * var(--u)); background:rgba(255,255,255,.09);
+    opacity:0; transition:opacity .22s ease; pointer-events:none; }
+  .sbar.on{ opacity:1; }
+  .sbar i{ display:block; width:100%; border-radius:calc(3 * var(--u)); background:rgba(255,255,255,.55);
+    transition:transform .12s linear; }
 
   /* ===== 底部提示 ===== */
   #foot{ position:absolute; left:calc(310 * var(--u)); right:calc(64 * var(--u)); bottom:calc(40 * var(--u));

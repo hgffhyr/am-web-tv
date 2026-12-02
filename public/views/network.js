@@ -39,10 +39,11 @@
 
     <div id="pane">
       <div class="list" id="list"></div>
+      <div class="sbar" id="sbar"><i></i></div>
     </div>
 
     <div id="foot">
-      <span>↑↓ 选择 · Enter 确认 · ← 回分区 · Esc 返回</span>
+      <span id="footHint">↑↓ 选择 · Enter 确认 · ← 回分区 · Esc 返回</span>
       <span class="st" id="footSt"></span>
     </div>
 
@@ -214,6 +215,49 @@
   function onListScroll() {
     const box = $('#list');
     if (box) box.classList.toggle('topfade', box.scrollTop > 4);
+    updateInfoBar();
+  }
+
+  /* 详情是一整块长面板，一屏放不下 11 行，得让方向键能拖动它。
+     走一格 = 一行的行距，按 ↑↓ 逐行挪，比整页跳好定位。 */
+  let infoBarOn = false;
+  function scrollInfo(dir) {
+    const box = $('#list');
+    if (!box) return false;
+    const max = box.scrollHeight - box.clientHeight;
+    if (max <= 0) return false;
+    const bs = box.querySelectorAll('.kv b');
+    let step = 0;
+    if (bs.length > 1) {
+      const a = bs[0].getBoundingClientRect().top, b = bs[1].getBoundingClientRect().top;
+      if (b > a) step = b - a;
+    }
+    if (!step) {
+      const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
+      step = 42 * u;
+    }
+    const next = Math.max(0, Math.min(max, box.scrollTop + dir * step));
+    if (next === box.scrollTop) return false;
+    box.scrollTop = next;
+    onListScroll();
+    return true;
+  }
+
+  /* 右侧细滚动条：只在详情这种"一屏放不下"的时候露出来，头部一个
+     方位提示都没有的话，用户不知道下面还有东西 */
+  function updateInfoBar() {
+    const bar = $('#sbar'), box = $('#list');
+    if (!bar || !box) return;
+    const max = box.scrollHeight - box.clientHeight;
+    const on = SEC === 'info' && max > 1;
+    if (on !== infoBarOn) { bar.classList.toggle('on', on); infoBarOn = on; }
+    if (!on) return;
+    const track = bar.clientHeight;
+    const h = Math.max(28, Math.round(track * box.clientHeight / box.scrollHeight));
+    const y = Math.round((track - h) * (box.scrollTop / max));
+    const i = bar.firstElementChild;
+    i.style.height = h + 'px';
+    i.style.transform = 'translateY(' + y + 'px)';
   }
 
   /* 只切选中态，不动 DOM 结构：方向键每按一次都重建 13 张卡片的话，
@@ -253,6 +297,7 @@
     }
     /* 详情区没有可选项，焦点不能停在空列表上 */
     if (SEC === 'info' && zone === 'list') { zone = 'rail'; railIdx = Math.max(0, secIndex()); }
+    listBox.classList.toggle('info', SEC === 'info');
     paintListFocus();
     keepFocusInView();
     onListScroll();
@@ -269,6 +314,11 @@
     $('#railWifi').textContent = conn ? '已连' : '';
     $('#railBt').textContent = BT.devices.length ? BT.devices.length : '';
     $('#footSt').textContent = busy ? '正在连接 ' + busy + '…' : '';
+    /* 详情里没有 Enter 能做的事，底部就把话说清楚：↑↓ 是滚动，不是选卡 */
+    const fh = $('#footHint');
+    if (fh) fh.textContent = SEC === 'info' && listBox && listBox.scrollHeight > listBox.clientHeight + 1
+      ? '↑↓ 滚动查看全部 · ← 回分区 · Esc 返回'
+      : '↑↓ 选择 · Enter 确认 · ← 回分区 · Esc 返回';
   }
 
   function listCount() { return items().length; }
@@ -444,6 +494,14 @@
     }
   }
 
+  /* 详情里按 ← 或滚到顶再 ↑：退回上一个分区，并且直接落在它的卡片列表上 */
+  function leaveInfo() {
+    const i = Math.max(0, secIndex() - 1);
+    zone = 'list';
+    railIdx = i;
+    switchSec(RAIL[i].dataset.sec);
+  }
+
   async function activate() {
     if (zone === 'rail') {
       SEC = RAIL[railIdx].dataset.sec; zone = 'list'; listIdx = 0;
@@ -482,6 +540,15 @@
     }
 
     if (zone === 'rail') {
+      /* 详情是一整块长面板，没有可选项：↑↓ 直接滚它，别拿去切分区，
+         否则一屏放不下的那几行永远看不到 */
+      if (SEC === 'info') {
+        if (k === 'ArrowDown') scrollInfo(1);
+        else if (k === 'ArrowUp') { if (!scrollInfo(-1)) leaveInfo(); }
+        else if (k === 'ArrowRight' || k === 'Enter' || k === ' ') scrollInfo(1);
+        else if (k === 'ArrowLeft') leaveInfo();
+        e.preventDefault(); return;
+      }
       /* 上下移动左栏 = 直接换分区（面板立刻跟着换，跟 Windows 设置一个手感）。
          以前只挪高亮、要 Enter 才换，按上下看着像卡住。 */
       if (k === 'ArrowUp' || k === 'ArrowDown') {

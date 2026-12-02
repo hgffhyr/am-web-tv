@@ -552,6 +552,52 @@ async function R14(c) {
   await sleep(300);
 }
 
+/* R15 详情一屏放不下时，方向键必须能把它滚到底（以前 ↑↓ 被拿去切分区，下面几行永远看不到） */
+async function R15(c) {
+  await goHome(c);
+  await sleep(300);
+  if (!(await openApp(c, "网络", 1200))) return bad("R15 详情可滚动", "进不去网络页");
+
+  const st = async () => JSON.parse(await evalJS(c, `(function(){
+    var b=document.getElementById('list');
+    return JSON.stringify({ clip:b?b.scrollHeight-b.clientHeight:0, top:b?Math.round(b.scrollTop):-1,
+      sec:(document.querySelector('#view .railItem.sel')||{}).textContent||'',
+      bar:(document.getElementById('sbar')||{}).className||'',
+      foot:(document.getElementById('footHint')||{}).textContent||'' });
+  })()`));
+
+  // ← 回左栏，再 ↓ 两次到「详情」
+  await key(c, "ArrowLeft"); await sleep(200);
+  for (let i = 0; i < 2; i++) { await key(c, "ArrowDown"); await sleep(300); }
+  await waitFor(c, `(function(){ var b=document.getElementById('list'); return b && b.scrollHeight - b.clientHeight > 1; })()`, 8000, 200);
+  const s0 = await st();
+  if (!/详情/.test(s0.sec)) return bad("R15 详情可滚动", "没切到详情分区：" + s0.sec.replace(/\s+/g, ""));
+  if (s0.clip <= 1) return bad("R15 详情可滚动", "详情被压进一屏了，测不到滚动");
+  if (s0.top !== 0) return bad("R15 详情可滚动", "进来就不在顶部：" + s0.top);
+  if (!/滚动/.test(s0.foot)) return bad("R15 详情可滚动", "底部提示没说明是滚动：" + s0.foot);
+
+  const seq = [s0.top];
+  for (let i = 0; i < 4; i++) { await key(c, "ArrowDown"); await sleep(160); seq.push((await st()).top); }
+  if (seq.findIndex((v, i) => i && v <= seq[i - 1]) !== -1) bad("R15 上键滚动", "↓ 没往下走：" + seq.join("→"));
+  else ok("R15 上键滚动", "scrollTop " + seq.join("→") + "（可滚 " + s0.clip + "px）");
+
+  // 一直按到底，最后一行必须真的进视口
+  for (let i = 0; i < 12; i++) { await key(c, "ArrowDown"); await sleep(90); }
+  const s1 = await st();
+  const lastIn = await evalJS(c, `(function(){
+    var b=document.getElementById('list'), rows=b.querySelectorAll('.kv b');
+    if(!rows.length) return false;
+    var r=rows[rows.length-1].getBoundingClientRect(), br=b.getBoundingClientRect();
+    return r.bottom <= br.bottom + 1 && r.top >= br.top;
+  })()`);
+  if (s1.top < s1.clip - 1) bad("R15 滚到底", "按到底只滚到 " + s1.top + "/" + s1.clip);
+  else if (!lastIn) bad("R15 滚到底", "滚到底了但最后一行仍不在视口内");
+  else ok("R15 滚到底", s1.top + "/" + s1.clip + "，最后一行「" + "蓝牙设备" + "」可见，滚动条 " + (s1.bar || "none"));
+
+  await goHome(c);
+  await sleep(300);
+}
+
 /* =============================================================
    跑
    ============================================================= */
@@ -576,7 +622,7 @@ async function R14(c) {
     const cases = [
       ["R1", R1], ["R2", R2], ["R3", R3], ["R4", R4], ["R5", R5], ["R6", R6],
       ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11], ["R12", R12],
-      ["R13", R13], ["R14", R14]
+      ["R13", R13], ["R14", R14], ["R15", R15]
     ];
     for (const [id, fn] of cases) {
       console.log(">> " + id);
