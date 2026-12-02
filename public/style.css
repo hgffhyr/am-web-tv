@@ -1,4 +1,4 @@
-:root{
+﻿:root{
   --bg:#161618;
   --bg2:#0f0f11;
   --text:#fff;
@@ -87,7 +87,7 @@ body{
 /* ---------- 内容区 ---------- */
 #content{flex:1;position:relative;overflow:hidden;margin-top:12px}
 #scroller{position:absolute;inset:0;overflow:hidden}
-#inner{padding:0 0 200px 96px;will-change:transform;transition:transform .19s cubic-bezier(.22,.61,.36,1)}
+#inner{padding:0 0 360px 96px;will-change:transform;transition:transform .19s cubic-bezier(.22,.61,.36,1)}
 h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .shelf{margin-top:44px}
 .shelf:first-of-type{margin-top:34px}

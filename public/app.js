@@ -323,15 +323,21 @@
     var vh = scroller.clientHeight;
     var shelf = el.closest(".shelf");
     var head = shelf ? $(".shelf-head", shelf) : null;
-    var headH = head ? head.offsetHeight + 12 : 0;
+    /* 标题最多占屏幕三分之一，免得某个货架标题太高把可用区挤没了 */
+    var headH = head ? Math.min(head.offsetHeight + 12, Math.round(vh * 0.34)) : 0;
 
     var pos = offsetIn(el, inner);
     var elH = el.offsetHeight;
     var y = parseFloat(inner.dataset.ty || "0");
     var screenTop = pos.y + y;
 
-    if (screenTop - headH < PAD_TOP) {
-      y = PAD_TOP + headH - pos.y;                 // 往上顶，顺便带出标题
+    /* 顶部余量 / 底部余量：元素比可用高度还高时，只保证顶边对齐，别让底部规则把它顶飞 */
+    var topPad = PAD_TOP + headH;
+    var avail = vh - PAD_BOTTOM - topPad;
+    if (screenTop - topPad < 0) {
+      y = topPad - pos.y;                          // 往上顶，顺便带出标题
+    } else if (elH >= avail) {
+      if (screenTop > topPad + 1) y = topPad - pos.y;   // 超高元素：始终顶边对齐
     } else if (screenTop + elH > vh - PAD_BOTTOM) {
       y = (vh - PAD_BOTTOM) - (pos.y + elH);       // 往下推，留出底部余量
     }
@@ -343,6 +349,7 @@
       inner.style.transform = "translateY(" + y + "px)";
       inner.dataset.ty = y;
     }
+    guardFocusLater();
 
     // 横向：每行独立平移，按布局位置算，不累加（竖排 .stack 没有横向轨道，跳过）
     var rowEl = el.parentElement;
@@ -360,6 +367,37 @@
       rowEl.dataset.tx = shift;
       rowEl.style.transform = "translateX(" + shift + "px)";
     }
+  }
+
+  /* 兜底：等 transform 的 190ms 过渡走完，再用真实矩形校一次。
+     某些窗口尺寸/缩放下算出来的目标位置有偏差，焦点会一小步一小步往下漂、
+     最后掉出可视区；这里按实测矩形把它拉回来。 */
+  var guardTimer = null;
+  function guardFocusLater() {
+    clearTimeout(guardTimer);
+    guardTimer = setTimeout(function () {
+      if (state.mode !== "grid" || state.row === 0) return;
+      var el = document.querySelector("#inner .focus");
+      var box = scroller.getBoundingClientRect();
+      if (!el || !box.height) return;
+      var r = el.getBoundingClientRect();
+      var scale = (box.height / (scroller.clientHeight || 1)) || 1;
+      var y = parseFloat(inner.dataset.ty || "0");
+      var topLimit = box.top + PAD_TOP * scale;
+      var botLimit = box.bottom - PAD_BOTTOM * scale;
+      var dy = 0;
+      if (r.bottom > botLimit) dy = (botLimit - r.bottom) / scale;
+      if (r.top + dy * scale < topLimit) dy = (topLimit - r.top) / scale;
+      if (Math.abs(dy) < 4) return;
+      var ny = y + dy;
+      if (ny > 0) ny = 0;
+      var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
+      if (-ny > maxUp) ny = -maxUp;
+      if (Math.abs(ny - y) > 0.5) {
+        inner.style.transform = "translateY(" + ny + "px)";
+        inner.dataset.ty = ny;
+      }
+    }, 230);
   }
 
   function scrollTrackList() {
