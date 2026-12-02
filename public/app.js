@@ -1296,6 +1296,21 @@
     paint();
   }
 
+  /* 按返回键退出内容区时，主页整体回到初始状态：
+     纵向滚回顶部、每行的横向偏移清零，别留在下面那截 */
+  function resetGridScroll() {
+    if (!inner) return;
+    markJump();
+    inner.style.transform = "translateY(0px)";
+    inner.dataset.ty = "0";
+    $$("#inner .row").forEach(function (r) {
+      r.dataset.tx = "0";
+      r.style.transform = "translateX(0px)";
+    });
+    var sc = document.getElementById("scroller");
+    if (sc) sc.scrollTop = 0;
+  }
+
   /* ---------------- 退出确认（快速两下返回） ---------------- */
   var QUIT = { open: false, i: 0, closing: false, timer: null };
   function openQuit() {
@@ -1825,7 +1840,7 @@
       if (searchActive) { closeSearch(); return; }
       // 返回：不管焦点在内容区还是菜单栏，都先落回「播放列表」这一项；
       // 已经停在它上面了，就弹「退出 Apple Music」确认
-      if (state.row > 0 || state.col !== plTabIndex()) { focusPLTab(); return; }
+      if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return; }
       openQuit();
       return;
     }
