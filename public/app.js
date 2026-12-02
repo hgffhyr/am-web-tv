@@ -1746,39 +1746,36 @@
   });
 
   /* ---------------- 搜索 ---------------- */
+  /* 搜索条就在顶部那一行（tab 右边），不再在内容区里浮一条大框 */
   function openSearch() {
     state.mode = "search";
-    var box = $("#searchbox");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "searchbox";
-      box.setAttribute("style", "position:absolute;left:96px;right:96px;top:150px;z-index:25;display:flex;gap:16px;align-items:center");
-      box.innerHTML =
-        '<input id="q" placeholder="搜索艺人、专辑…" style="flex:1;height:76px;border-radius:38px;border:none;outline:none;padding:0 36px;font-size:24px;background:rgba(255,255,255,.1);color:#fff">' +
-        '<div id="qgo" style="height:66px;padding:0 34px;border-radius:33px;background:#fff;color:#17171a;font-size:20px;font-weight:600;display:flex;align-items:center">搜索</div>';
-      $("#content").appendChild(box);
-      $("#qgo").addEventListener("click", runSearch);
-      $("#q").addEventListener("keydown", function (e) {
-        e.stopPropagation();
-        if (e.key === "Enter") runSearch();
-        if (e.key === "Escape") closeSearch();
-      });
-    }
-    box.style.display = "flex";
-    setTimeout(function () { $("#q").focus(); }, 30);
+    var bar = document.getElementById("searchbar");
+    if (bar) bar.classList.add("on");
+    setTimeout(function () { var q = document.getElementById("q"); if (q) q.focus(); }, 30);
+  }
+  function hideSearchBar() {
+    var bar = document.getElementById("searchbar");
+    if (bar) bar.classList.remove("on");
   }
   function closeSearch() {
-    var box = $("#searchbox");
-    if (box) box.style.display = "none";
+    hideSearchBar();
     switchTab(0);
   }
+  (function bindSearch() {
+    var q = document.getElementById("q"), go = document.getElementById("qgo");
+    if (go) go.addEventListener("click", runSearch);
+    if (q) q.addEventListener("keydown", function (e) {
+      e.stopPropagation();
+      if (e.key === "Enter") runSearch();
+      if (e.key === "Escape") closeSearch();
+    });
+  })();
   async function runSearch() {
     var q = $("#q").value.trim();
     if (!q) return;
     toast("搜索：" + q);
     var d = await (await fetch("/json/search?q=" + encodeURIComponent(q))).json();
-    var box = $("#searchbox");
-    if (box) box.style.display = "none";
+    hideSearchBar();
     state.mode = "grid";
     renderShelves([{ title: "「" + q + "」的结果", note: (d.items || []).length + " 张专辑", style: "poster", items: d.items || [] }]);
     state.row = 1; state.col = 0;
