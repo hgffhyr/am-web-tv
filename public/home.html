@@ -92,16 +92,15 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
-  /* ===== 时钟区（照电视实拍那种左上角小胶囊：时间 + 天气 + 城市温度） ===== */
+  /* ===== 时钟区（左上角只浮字：不上底、不描边，纯透明压在壁纸上） ===== */
   #clock{
     position:absolute; left:calc(52 * var(--u)); top:calc(38 * var(--u));
     display:flex; align-items:center; gap:calc(14 * var(--u));
-    padding:calc(9 * var(--u)) calc(20 * var(--u)) calc(9 * var(--u)) calc(18 * var(--u));
-    border-radius:calc(13 * var(--u));
-    background:rgba(16,16,18,.42);
-    box-shadow:inset 0 0 0 1px rgba(255,255,255,.16), 0 calc(6 * var(--u)) calc(20 * var(--u)) rgba(0,0,0,.22);
-    backdrop-filter:blur(calc(16 * var(--u))) saturate(1.25);
-    -webkit-backdrop-filter:blur(calc(16 * var(--u))) saturate(1.25);
+    padding:calc(9 * var(--u)) 0;
+    background:none;
+    box-shadow:none;
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
     transition:opacity .4s ease, transform .4s ease;
   }
   /* 个性化：焦点样式已定稿 —— 像 Apple TV 那样靠"磁贴放大 + 上浮 + 投影"表示选中，
@@ -619,7 +618,7 @@
   <!-- 状态图标 -->
   <div id="status">
     <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
-    <svg viewBox="0 0 24 24"><path d="M10.2 1.7h3.6v2.6h-3.6z"/><path d="M8.1 4.2h7.8c1.6 0 2.9 1.3 2.9 2.9v12.1c0 1.6-1.3 2.9-2.9 2.9H8.1c-1.6 0-2.9-1.3-2.9-2.9V7.1c0-1.6 1.3-2.9 2.9-2.9z"/></svg>
+    <svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6.6 2.8H17.4A3.8 3.8 0 0 1 21.2 6.6A3.8 3.8 0 0 1 17.4 10.4H6.6A3.8 3.8 0 0 1 2.8 6.6A3.8 3.8 0 0 1 6.6 2.8ZM13 6A.75.75 0 0 1 13.75 5.25H16.55A.75.75 0 0 1 16.55 6.75H13.75A.75.75 0 0 1 13 6ZM6.6 13.6H17.4A3.8 3.8 0 0 1 21.2 17.4A3.8 3.8 0 0 1 17.4 21.2H6.6A3.8 3.8 0 0 1 2.8 17.4A3.8 3.8 0 0 1 6.6 13.6ZM15.3 17.4A2 2 0 1 0 19.3 17.4A2 2 0 1 0 15.3 17.4Z"/></svg>
   </div>
 
   <!-- 第一排玻璃底板 -->
