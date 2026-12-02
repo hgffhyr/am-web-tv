@@ -471,6 +471,7 @@
     opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease; }
   #appHost.on{ opacity:1; visibility:visible; pointer-events:auto; }
   #appHost iframe{ width:100%; height:100%; border:0; display:block; background:#000; }  /* 实拍壁纸偏亮，给左上角时钟和底部图标条压一点底 */
+  #appHost #toolFrame{ position:absolute; inset:0; z-index:3; }   /* 设置类页面盖在音乐之上 */
   .wall::after{ content:""; position:absolute; inset:0; pointer-events:none;
     background:
       linear-gradient(104deg, rgba(0,0,0,.46) 0%, rgba(0,0,0,.22) 26%, rgba(0,0,0,0) 52%),
@@ -679,39 +680,18 @@
 <script src="/tvkey.js"></script>
 <script>
 /* ================= 数据 ================= */
+/* 桌面磁贴 = 真能打开的东西。没有实现的先不放，做了再接。
+   加一个应用：这里加一行（name/color/icon/href），href 指向真实页面即可；
+   同名的也往 apps.json 里加一条，手机控制台的排序列表会自动跟着变。 */
 const apps = [
-  { name:'HDMI 1', color:['#2f6df6','#1b2f8f'], icon:'hdmi', label:true },
-  { name:'Apple Music', color:['#ff2d55','#8b0f2e'], icon:'music' },
-  { name:'哔哩哔哩', color:['#ff5f8a','#ff2f56'], icon:'tv' },
-  { name:'Netflix', color:['#ffffff','#f2f2f2'], icon:'netflix', dark:true },
-  { name:'奇异果 TV', color:['#43d68a','#0e8f5a'], icon:'kiwi' },
-  { name:'云视听', color:['#6a5cff','#2b1fb0'], icon:'cloud' },
-  { name:'电视家', color:['#3b8cff','#1256c8'], icon:'tv' },
-  { name:'应用商店', color:['#ff9b3d','#f2691b'], icon:'store' },
-  { name:'影视快搜', color:['#ff5c5c','#c81a1a'], icon:'search' },
-  { name:'AIDA64', color:['#8b1a1a','#5c0d0d'], icon:'gear' },
-  { name:'文件管理', color:['#f0a03a','#c8721a'], icon:'folder2' },
-  { name:'系统设置', color:['#f24d5c','#b81f33'], icon:'gear' },
-  { name:'投屏', color:['#5b6bff','#2a35b8'], icon:'cast' },
-  { name:'浏览器', color:['#39a7ff','#1565c0'], icon:'globe' },
-  { name:'相册', color:['#ff8a5c','#e2571f'], icon:'photo' },
-  { name:'音乐', color:['#ff5f7e','#c81f45'], icon:'music' },
-  { name:'电视直播', color:['#3f7dfd','#1546a8'], icon:'tv' },
-  { name:'芒果 TV', color:['#ff8a00','#e35d00'], icon:'kiwi' },
-  { name:'优酷', color:['#38b6ff','#0a7bd6'], icon:'cloud' },
-  { name:'爱奇艺', color:['#5ad35a','#149c3f'], icon:'store' },
-  { name:'Kodi', color:['#8a6bff','#4326b8'], icon:'cast' },
-  { name:'文件快传', color:['#4a5a7a','#232c40'], icon:'folder2' },
-  { name:'时钟', color:['#2f3646','#14181f'], icon:'gear' },
-  { name:'天气', color:['#4ea8ff','#1f6fd0'], icon:'globe' },
-  { name:'游戏中心', color:['#ff5f3d','#c8301a'], icon:'music' },
-  { name:'远程协助', color:['#43c6a7','#1a8a75'], icon:'cast' },
-  { name:'Aerial', color:['#3fd0c9','#1b7fbf'], icon:'aerial' }
+  { name:'Apple Music', color:['#ff2d55','#8b0f2e'], icon:'music', href:'/music?embed=1' },
+  { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', href:'/network.html' },
+  { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', href:'/remote-control.html' }
 ];
 
 /* ===== 文件夹 / 改名 / 图标库（存在 localStorage，手机整理也会写） ===== */
 const FOLDER_NAME = '系统应用';
-let FOLDER_ITEMS = ['电视家','应用商店','影视快搜','AIDA64','文件管理','系统设置','投屏','浏览器','相册','Kodi'];
+let FOLDER_ITEMS = [];
 const RENAMES = {};
 const ART_OVERRIDES = {};
 try { Object.assign(RENAMES, JSON.parse(localStorage.getItem('aerialWeb.renames') || '{}')); } catch(e){}
@@ -748,6 +728,8 @@ addEventListener('resize', fitStage);
 
 /* ================= 图标 ================= */
 const ICONS = {
+  wifi:'<svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>',
+  remote:'<svg viewBox="0 0 24 24"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 3.2a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4zM9.3 11h5.4v1.6H9.3V11zm0 3h5.4v1.6H9.3V14z"/></svg>',
   hdmi:'<svg viewBox="0 0 24 24"><path d="M3 8h18l-2 7H5L3 8zm6 1.5 1.2 3.4h3.6L15 9.5h-1.6l-.6 2h-1.6l-.6-2H9zM6 17h12v1.6H6z"/></svg>',
   tv:'<svg viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4.6l2.1 2.4-1.2 1L13.4 18h-2.8l-2.9 3.4-1.2-1L8.6 18H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>',
   cloud:'<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18 10.2 4 4 0 0 1 17.5 18H7z"/></svg>',
@@ -1650,7 +1632,7 @@ addEventListener('keyup', e => {
   setTimeout(()=>f.el.classList.remove('pressing'), 120);
   sndSelect();
   if (f.el.dataset.name === FOLDER_NAME){ openFolder(folderObj()); return; }
-  if (f.el.dataset.name === 'Apple Music' || f.el.dataset.name === '音乐') openMusic();
+  openApp(f.el.dataset.name);
 });
 
 /* 鼠标也能点（方便电脑上试） */
@@ -1661,7 +1643,7 @@ document.addEventListener('click', e => {
   if (i >= 0){
     setFocus(i, true);
     if (tile.dataset.name === FOLDER_NAME){ openFolder(folderObj()); return; }
-    if (tile.dataset.name === 'Apple Music' || tile.dataset.name === '音乐') openMusic();
+    openApp(tile.dataset.name);
   }
 });
 /* 鼠标右键 = 长按菜单 */
@@ -1880,16 +1862,45 @@ function openMusic(){
   const fr = document.getElementById('appFrame');
   if (!fr.getAttribute('src')) fr.src = '/music?embed=1';
   host.classList.add('on');
+  lastApp = 'Apple Music';
   showHint('返回键回桌面 · 音乐在后台继续播放');
   setTimeout(() => fr.focus(), 80);
 }
+
+/* 真应用统一入口：href 指向哪个页面就开哪个 */
+let lastApp = 'Apple Music';
+function openApp(name){
+  const a = apps.find(x => x.name === name);
+  if (!a || !a.href){ showHint('「' + name + '」还没有接入'); return; }
+  lastApp = name;
+  if (a.href.indexOf('/music') === 0){ openMusic(); return; }
+  openTool(a.href, name);
+}
+/* 设置类页面用第二个 iframe，关掉即销毁——不占音乐那份驻留实例 */
+function openTool(url, name){
+  const host = document.getElementById('appHost');
+  let f = document.getElementById('toolFrame');
+  if (!f){
+    f = document.createElement('iframe');
+    f.id = 'toolFrame';
+    f.title = name || '';
+    host.appendChild(f);
+  }
+  f.src = url;
+  host.classList.add('on');
+  showHint(name + ' · 返回键回桌面');
+  setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
+}
+
 function backHome(){
   const host = document.getElementById('appHost');
   if (!host.classList.contains('on')) return;
   host.classList.remove('on');
-  const mi = focusables.findIndex(f => f.el.dataset.name === 'Apple Music');
+  const tf = document.getElementById('toolFrame');
+  if (tf){ try { tf.remove(); } catch (e) { tf.src = 'about:blank'; } }   // 设置页用完即弃，下次重进是新的
+  const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));
   setFocus(mi >= 0 ? mi : 0);
-  showHint('回到桌面 · 音乐继续播放');
+  showHint('回到桌面');
   window.focus();
 }
 addEventListener('message', e => { if (e.data === 'am-home') backHome(); });

@@ -121,6 +121,11 @@
 <script src="/tvkey.js"></script>
 <script>
 const $ = s => document.querySelector(s);
+/* 从桌面 iframe 里打开时，返回通知父页面 */
+function goBack(){
+  if (window.parent !== window){ try { parent.postMessage('am-home', '*'); } catch (e) {} return; }
+  location.href = '/home.html';
+}
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let toastT = 0;
 function toast(m, ms = 2400){ const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
@@ -333,7 +338,7 @@ function syncWall(){
 function onKey(e){
   const k = e.key;
   if (capAction) return;                       // 绑定时全部交给捕获逻辑
-  if (k === 'Escape' || k === 'Backspace'){ location.href = '/home.html'; e.preventDefault(); return; }
+  if (k === 'Escape' || k === 'Backspace'){ goBack(); e.preventDefault(); return; }
   if (zone === 'rail'){
     if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); render(); }
     else if (k === 'ArrowDown'){ railIdx = Math.min(SECS.length - 1, railIdx + 1); render(); }
@@ -372,3 +377,4 @@ TVKey.on('voice', () => { SEC = 'voice'; railIdx = SECS.indexOf('voice'); zone =
 </script>
 </body>
 </html>
+

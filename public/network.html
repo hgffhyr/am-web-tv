@@ -191,6 +191,12 @@ if (location.search.indexOf('dbg') >= 0){
   }, 1200);
 }
 
+/* 从桌面 iframe 里打开时，返回要通知父页面，而不是把自己换成主界面 */
+function goBack(){
+  if (window.parent !== window){ try { parent.postMessage('am-home', '*'); } catch (e) {} return; }
+  location.href = '/home.html';
+}
+
 /* ================= 小工具 ================= */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -488,7 +494,7 @@ function onKey(e){
   const k = e.key;
   if ($('#pw').classList.contains('on')){ pwKey(k); e.preventDefault(); return; }
 
-  if (k === 'Escape' || k === 'Backspace'){ location.href = '/home.html'; e.preventDefault(); return; }
+  if (k === 'Escape' || k === 'Backspace'){ goBack(); e.preventDefault(); return; }
 
   if (zone === 'rail'){
     if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); render(); }
@@ -519,8 +525,8 @@ document.addEventListener('click', e => {
 
 /* 遥控器的「返回」键有时是 BrowserBack、「主页」是 Home，统一交给按键层 */
 if (window.TVKey){
-  TVKey.on('back', () => { location.href = '/home.html'; });
-  TVKey.on('home', () => { location.href = '/home.html'; });
+  TVKey.on('back', () => { goBack(); });
+  TVKey.on('home', () => { goBack(); });
 }
 
 /* ================= 启动 ================= */
@@ -550,3 +556,4 @@ function syncWall(){
 </script>
 </body>
 </html>
+
