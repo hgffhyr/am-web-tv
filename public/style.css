@@ -653,3 +653,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* 搜索条收起：跟展开反着来 */
 .pill.srch.on.out{animation:srchOut .18s cubic-bezier(.4,0,.7,1) forwards;pointer-events:none}
 @keyframes srchOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-10px)}}
+
+/* 搜索这颗 tab 只有一个图标，光描一圈白边看着不像"选中"；
+   给它实心白底，返回后焦点落回来一眼就能看见 */
+.pill .tab.search.focus{background:#fff;color:#17171a;transform:scale(1.05);
+  box-shadow:0 0 0 3px #fff,0 14px 30px rgba(0,0,0,.45)}
+.pill .tab.search.focus .mag{color:#17171a}
