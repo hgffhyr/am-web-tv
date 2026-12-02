@@ -1,4 +1,4 @@
-﻿/* AM for TV · Web —— 交互层
+/* AM for TV · Web —— 交互层
    遥控器模型（对应 am_atv 的 tv-navigation）：
      顶部胶囊 ↔ 内容货架：←→ 行内移动，↑↓ 换行/回导航，↑ 到导航栏
      Enter 短按 = 打开；长按 = 呼出操作菜单（原版是长按确认）
@@ -27,6 +27,8 @@
   };
 
   var DATA = null;
+  /* 版本指纹：页面右下角会显示，用来确认浏览器跑的是这份 JS 而不是缓存 */
+  try { var _h = document.getElementById("hint"); if (_h) _h.insertAdjacentHTML("beforeend", " · js v38"); } catch (e) {}
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
   var inner = $("#inner");

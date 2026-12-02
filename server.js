@@ -1474,6 +1474,18 @@ const server = http.createServer(async (req, res) => {
       const head = { "content-type": MIME[ext] || "application/octet-stream" };
       /* 页面 / 样式 / 脚本都不让浏览器长时间缓存，改完刷新就生效（以前 CSS 改完看不到就是这个坑） */
       if (ext === ".html" || ext === ".css" || ext === ".js") head["cache-control"] = "no-cache";
+      /* HTML 里 css/js 的 ?v= 用文件修改时间动态替换：改一次文件版本自动变，不必再手动升版本号 */
+      if (ext === ".html") {
+        let html = data.toString("utf8");
+        const stamp = (name) => {
+          try { return Math.round(fs.statSync(path.join(ROOT, name)).mtimeMs).toString(36); }
+          catch (e) { return "0"; }
+        };
+        html = html.replace(/(app\.js|style\.css)\?v=[^"']*/g, (m, name) => name + "?v=" + stamp(name));
+        res.writeHead(200, head);
+        res.end(html);
+        return;
+      }
       res.writeHead(200, head);
       res.end(data);
     });
