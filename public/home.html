@@ -29,7 +29,13 @@
 
   /* ===== 壁纸（纯 CSS 合成，模拟夜间航拍） ===== */
   .wall{ position:absolute; inset:0; overflow:hidden; transition:filter .45s ease, transform .6s ease;
-    background:#0a1420 url('/wall.png') center/cover no-repeat; will-change:transform; }
+    background-color:var(--wallColor,#0a1420); background-image:var(--wall,url('/wall.png'));
+    background-position:center; background-size:cover; background-repeat:no-repeat; will-change:transform; }
+  /* 手机传上来的视频壁纸 */
+  .wall video#wallVid{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  .wall video#wallVid.on{ display:block; }
+  /* 暗化层：让图标和文字在有细节的壁纸上也读得清 */
+  .wall .dim{ position:absolute; inset:0; background:#000; opacity:var(--dim,0); pointer-events:none; }
   /* 停在主屏幕 10 秒后，壁纸像航拍一样缓慢移动；按键后停在当前画面 */
   #tv.wallDrift:not(.gridmode) .wall{ animation:wallDrift 72s ease-in-out infinite alternate; }
   #tv.wallHold .wall{ animation-play-state:paused; }
@@ -479,6 +485,8 @@
 <div id="tv">
   <!-- 壁纸 -->
   <div class="wall">
+    <video id="wallVid" muted loop playsinline autoplay></video>
+    <div class="dim"></div>
     <div class="sky"></div>
     <div class="glow g1"></div>
     <div class="glow g2"></div>
@@ -734,18 +742,34 @@ const ICONS = {
 const DEFAULTS = {
   cols: 5,            // 每排 App：4 / 5 / 6
   rows: 1,            // 底板排数：1 单排 / 2 双排
+  gap: 34,            // App 之间横向间距
+  scale: 1,           // 图标整体缩放
   clockBig: false,    // 时钟大小
   clockBottom: false, // 时钟位置：左上 / 左下
   names: true,        // 显示 App 名称
   focusStyle: 'ring', // ring / glass / soft
   sound: true,        // 按键声音
   saverSec: 60,       // 屏保：0 关闭 / 30 / 60 / 180
-  saverSource: 'photos' // aerial / photos / clock
+  saverSource: 'photos', // aerial / photos / clock
+  wallMode: 'builtin',   // builtin / jpg / url / video / color
+  wallSrc: '/wall.png',
+  wallColor: '#0a1420',
+  wallDim: 0.18,
+  wallDrift: true
 };
 let SETTINGS = Object.assign({}, DEFAULTS);
 try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem('aerialWeb.settings') || '{}')); } catch(e){}
+let remoteApplying = false;   // 正在应用远端推送，别回写形成环
+var WALLS = [];               // 服务端下发的壁纸列表
 function saveSettings(){
   try { localStorage.setItem('aerialWeb.settings', JSON.stringify(SETTINGS)); } catch(e){}
+  if (remoteApplying) return;
+  try {
+    fetch('/json/settings', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(SETTINGS)
+    });
+  } catch(e){}
 }
 function applySettings(){
   const tv = document.getElementById('tv');
@@ -754,6 +778,50 @@ function applySettings(){
   tv.classList.toggle('noNames', !SETTINGS.names);
   tv.classList.toggle('focusGlass', SETTINGS.focusStyle === 'glass');
   tv.classList.toggle('focusSoft', SETTINGS.focusStyle === 'soft');
+  applyWall();
+}
+/* 壁纸：图片走 CSS 变量，视频走 <video>，纯色走背景色 */
+function applyWall(){
+  const mode = SETTINGS.wallMode || 'builtin';
+  const src = SETTINGS.wallSrc || '/wall.png';
+  const gl = document.documentElement.style;
+  const useImg = (mode === 'builtin' || mode === 'jpg' || mode === 'url') && src;
+  gl.setProperty('--wall', useImg ? 'url("' + String(src).replace(/["\\)]/g, '') + '")' : 'none');
+  gl.setProperty('--wallColor', mode === 'color' ? (SETTINGS.wallColor || '#0a1420') : '#0a1420');
+  gl.setProperty('--dim', String(Number(SETTINGS.wallDim) || 0));
+  const v = document.getElementById('wallVid');
+  if (!v) return;
+  if (mode === 'video' && src){
+    if (v.getAttribute('src') !== src) v.setAttribute('src', src);
+    v.classList.add('on');
+    const p = v.play(); if (p && p.catch) p.catch(()=>{});
+  } else {
+    try { v.pause(); v.removeAttribute('src'); } catch(e){}
+    v.classList.remove('on');
+  }
+}
+/* 和服务端对齐：先拉全量，再订阅 SSE，手机上改一下电视立刻变 */
+function applyRemoteState(d){
+  if (!d || !d.settings) return;
+  remoteApplying = true;
+  if (Array.isArray(d.walls)) WALLS = d.walls;
+  Object.assign(SETTINGS, d.settings);
+  applySettings();
+  build();
+  scheduleIdle();
+  remoteApplying = false;
+}
+async function syncWithServer(){
+  try {
+    const s = await (await fetch('/json/state', { cache: 'no-store' })).json();
+    applyRemoteState(s);
+  } catch(e){}
+  try {
+    const es = new EventSource('/events');
+    es.onmessage = ev => {
+      try { applyRemoteState(JSON.parse(ev.data)); } catch(e){}
+    };
+  } catch(e){}
 }
 
 /* ================= 渲染 ================= */
@@ -766,9 +834,10 @@ let focusIdx = 0;
 
 function metrics(){
   const cols = SETTINGS.cols;
-  const gap = cols >= 6 ? 26 : (cols === 4 ? 40 : 34);
+  const gap = Math.max(16, Math.min(72, Number(SETTINGS.gap) || (cols >= 6 ? 26 : (cols === 4 ? 40 : 34))));
+  const scale = Math.max(0.8, Math.min(1.2, Number(SETTINGS.scale) || 1));
   const avail = DP_W - GRID_LEFT - GRID_RIGHT;
-  const tw = (avail - (cols - 1) * gap) / cols;
+  const tw = ((avail - (cols - 1) * gap) / cols) * scale;
   const th = tw * 0.5625;
   return { cols, gap, tw, th, pitchY: th + 50 };
 }
@@ -856,6 +925,7 @@ function build(){
   });
 }
 build();
+syncWithServer();
 
 /* ================= 布局：网格裁剪区 + 行滚动 ================= */
 const PLATE_BOTTOM = 30;
@@ -1063,7 +1133,10 @@ const PERS_VALS = {
 };
 let persWall = 0;
 function persValue(row){
-  if (row.key === 'wall') return row.opts[persWall];
+  if (row.key === 'wall'){
+    const hit = WALLS.find(w => w.src === SETTINGS.wallSrc);
+    return hit ? hit.name : (row.opts[0] || '默认');
+  }
   if (row.key === 'phone') return '›';
   const arr = PERS_VALS[row.key];
   const cur = SETTINGS[row.key];
@@ -1102,8 +1175,17 @@ function persChange(d){
     return;
   }
   if (row.key === 'wall'){
-    persWall = (persWall + d + row.opts.length) % row.opts.length;
-    showHint('壁纸：' + row.opts[persWall] + '（网页版用本机这张照片）');
+    let pool = WALLS.length ? WALLS : [{ src:'/wall.png', name:'默认航拍' }];
+    let i = pool.findIndex(w => w.src === SETTINGS.wallSrc);
+    if (i < 0) i = 0;
+    i = (i + d + pool.length) % pool.length;
+    const pick = pool[i];
+    persWall = i;
+    SETTINGS.wallSrc = pick.src;
+    SETTINGS.wallMode = pick.video ? 'video' : 'jpg';
+    saveSettings();
+    applySettings();
+    showHint('壁纸：' + pick.name);
   } else {
     const arr = PERS_VALS[row.key];
     let i = arr.indexOf(SETTINGS[row.key]);
@@ -1297,9 +1379,13 @@ let phoneOpen = false, layoutV = 0;
 async function openPhone(){
   phoneOpen = true;
   phoneEl.classList.add('open');
-  let lan = '127.0.0.1';
-  try { const s = await (await fetch('/json/auth/state')).json(); lan = s.lan || lan; } catch(e){}
-  const url = 'http://' + lan + ':8787/arrange';
+  let lan = '127.0.0.1', path = '/arrange';
+  try {
+    const s = await (await fetch('/json/state', { cache: 'no-store' })).json();
+    lan = s.lan || lan;
+    path = s.phone || path;
+  } catch(e){}
+  const url = 'http://' + lan + ':8787' + path;
   document.getElementById('phoneUrl').textContent = url;
   document.getElementById('qrImg').src = '/qr?text=' + encodeURIComponent(url);
   sndSelect();

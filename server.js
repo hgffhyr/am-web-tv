@@ -38,6 +38,153 @@ function readLayout() {
 let qrLib = null;
 try { qrLib = require(path.join(__dirname, "netease", "node_modules", "qrcode")); } catch (e) {}
 
+/* ================= 手机控制台（做法参考 aerial-tv 的 token-in-URL） =================
+   1) 8 位 token 放在 URL 路径里，猜不到就进不来，不用建账号也不用换发
+   2) token 持久化，手机收藏的地址重启后仍然有效
+   3) 状态全量下发 /api/state，写操作都是窄接口，改完立刻广播
+*/
+const DATA_DIR = path.join(__dirname, "data");
+const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
+const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+const PHONE_TOKEN_FILE = path.join(DATA_DIR, "phone-token");
+try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
+
+const DEFAULTS = {
+  cols: 5, rows: 1, gap: 34, scale: 1,      // 网格：每排 4/5/6、底板 1/2 排、间距、缩放
+  clockBig: false, clockBottom: false, names: true,
+  focusStyle: "ring", sound: true,
+  saverSec: 60, saverSource: "photos",       // 屏保：0关闭/30/60/180，aerial/photos/clock
+  wallMode: "builtin", wallSrc: "/wall.png",
+  wallColor: "#0a1420", wallDim: 0.18, wallDrift: true
+};
+let SETTINGS = Object.assign({}, DEFAULTS);
+try { Object.assign(SETTINGS, JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"))); } catch (e) {}
+
+function saveSettings() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(SETTINGS, null, 2), "utf8");
+  } catch (e) {}
+}
+
+/** 只接受认识的字段，并且把值夹进合法区间，避免手机端传脏数据把电视搞白屏 */
+function pickSettings(b) {
+  const o = {}, has = k => Object.prototype.hasOwnProperty.call(b, k);
+  const clampI = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  const clampF = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  if (has("cols")) o.cols = clampI(b.cols, 4, 6, SETTINGS.cols);
+  if (has("rows")) o.rows = clampI(b.rows, 1, 2, SETTINGS.rows);
+  if (has("gap")) o.gap = clampI(b.gap, 16, 72, SETTINGS.gap);
+  if (has("scale")) o.scale = clampF(b.scale, 0.8, 1.2, SETTINGS.scale);
+  if (has("clockBig")) o.clockBig = !!b.clockBig;
+  if (has("clockBottom")) o.clockBottom = !!b.clockBottom;
+  if (has("names")) o.names = !!b.names;
+  if (has("sound")) o.sound = !!b.sound;
+  if (has("focusStyle")) o.focusStyle = ["ring", "glass", "soft"].indexOf(b.focusStyle) >= 0 ? b.focusStyle : SETTINGS.focusStyle;
+  if (has("saverSec")) o.saverSec = [0, 30, 60, 180].indexOf(Number(b.saverSec)) >= 0 ? Number(b.saverSec) : SETTINGS.saverSec;
+  if (has("saverSource")) o.saverSource = ["aerial", "photos", "clock"].indexOf(b.saverSource) >= 0 ? b.saverSource : SETTINGS.saverSource;
+  if (has("wallMode")) o.wallMode = ["builtin", "jpg", "url", "video", "color"].indexOf(b.wallMode) >= 0 ? b.wallMode : SETTINGS.wallMode;
+  if (has("wallSrc")) o.wallSrc = String(b.wallSrc || "").slice(0, 600);
+  if (has("wallColor")) o.wallColor = /^#[0-9a-fA-F]{6}$/.test(String(b.wallColor)) ? String(b.wallColor) : SETTINGS.wallColor;
+  if (has("wallDim")) o.wallDim = clampF(b.wallDim, 0, 0.85, SETTINGS.wallDim);
+  if (has("wallDrift")) o.wallDrift = !!b.wallDrift;
+  return o;
+}
+
+/** 可用壁纸：public/walls 里的内置图 + 根目录 wall.png + 手机传上来的 */
+function wallCatalog() {
+  const out = [];
+  const seen = new Set();
+  const push = (src, name, own) => {
+    if (!src || seen.has(src)) return;
+    seen.add(src);
+    out.push({ src, name, own: !!own, video: /\.mp4$/i.test(src) });
+  };
+  try {
+    for (const f of fs.readdirSync(path.join(ROOT, "walls")).sort()) {
+      if (!/\.(jpe?g|png|webp|mp4)$/i.test(f)) continue;
+      const label = f.replace(/\.[^.]+$/, "").replace(/^aerial-?/, "Aerial ");
+      push("/walls/" + encodeURIComponent(f), label, false);
+    }
+  } catch (e) {}
+  push("/wall.png", "默认航拍", false);
+  try {
+    for (const f of fs.readdirSync(UPLOAD_DIR).sort()) {
+      if (!/\.(jpe?g|png|webp|mp4)$/i.test(f)) continue;
+      push("/u/" + encodeURIComponent(f), "我的壁纸", true);
+    }
+  } catch (e) {}
+  return out;
+}
+
+/* ---- 手机页 token：8 位，去掉了 0/o/1/l/i 这些容易看错的字符 ---- */
+function loadPhoneToken() {
+  let t = "";
+  try { t = fs.readFileSync(PHONE_TOKEN_FILE, "utf8").trim(); } catch (e) {}
+  if (!/^[a-z2-9]{8}$/.test(t)) {
+    const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+    t = "";
+    for (let i = 0; i < 8; i++) t += abc[crypto.randomInt(abc.length)];
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(PHONE_TOKEN_FILE, t, "utf8");
+    } catch (e) {}
+  }
+  return t;
+}
+const PHONE_TOKEN = loadPhoneToken();
+const PHONE_PREFIX = "/r/" + PHONE_TOKEN;
+function phoneUrl() { return "http://" + lanAddress() + ":" + PORT + PHONE_PREFIX + "/"; }
+
+/* ---- 变更广播：电视端和手机端都订阅同一条 SSE ---- */
+const sseClients = new Set();
+function stateObject() {
+  return {
+    v: Date.now(),
+    settings: SETTINGS,
+    layout: readLayout() || { v: 0, order: [], hidden: [], renames: {} },
+    walls: wallCatalog(),
+    lan: lanAddress(),
+    port: PORT,
+    phone: PHONE_PREFIX + "/"
+  };
+}
+function broadcast() {
+  const payload = "data: " + JSON.stringify(stateObject()) + "\n\n";
+  for (const c of sseClients) {
+    try { c.write(payload); } catch (e) { sseClients.delete(c); }
+  }
+}
+function openSSE(res) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-store",
+    "connection": "keep-alive",
+    "x-accel-buffering": "no"
+  });
+  res.write("retry: 2000\n\n");
+  try { res.write("data: " + JSON.stringify(stateObject()) + "\n\n"); } catch (e) {}
+  sseClients.add(res);
+  const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch (e) {} }, 25000);
+  res.on("close", () => { clearInterval(ping); sseClients.delete(res); });
+}
+
+/** 上传原始字节（手机端直接把 File 塞进 body，省掉 multipart 解析） */
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", c => {
+      size += c.length;
+      if (size > limit) { reject(new Error("too large")); try { req.destroy(); } catch (e) {} return; }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+
 // 上次输入的 token 直接复用，省得每次重启都贴
 if (!TOKEN && fs.existsSync(TOKEN_FILE)) {
   try { TOKEN = fs.readFileSync(TOKEN_FILE, "utf8").trim(); } catch (e) {}
@@ -46,11 +193,38 @@ if (!TOKEN && fs.existsSync(TOKEN_FILE)) {
 /* 局域网扫码登录会话：{ at, state: 'waiting'|'done'|'error', userToken } */
 const authSessions = new Map();
 
+/* 局域网地址：避开代理隧道和虚拟网卡，否则二维码给出的地址手机根本连不上
+   —— aerial-tv 在这上面踩过坑（Clash 的 198.18.0.0/15 fake-ip），这里一并处理 */
+const VIRTUAL_IF = /(vmware|virtualbox|vethernet|hyper-v|wsl|docker|tailscale|zerotier|tap|tun|npcap|loopback|bluetooth|clash|mihomo)/i;
+function ipScore(ip) {
+  const p = ip.split(".").map(Number);
+  if (p.length !== 4 || p.some(n => !Number.isFinite(n))) return -1;
+  if (p[0] === 127) return -1;                          // 回环
+  if (p[0] === 169 && p[1] === 254) return -1;          // 链路本地
+  if (p[0] === 198 && (p[1] === 18 || p[1] === 19)) return -1;  // 代理 fake-ip 段
+  if (p[0] === 192 && p[1] === 168) return 4;           // 家用路由最常见
+  if (p[0] === 10) return 3;
+  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return 2;
+  if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return 1;      // 运营商级 NAT
+  return 0;                                             // 公网地址，凑合能用
+}
 function lanAddress() {
   const nets = os.networkInterfaces();
+  let best = null, bestScore = -1;
+  for (const name of Object.keys(nets)) {
+    if (VIRTUAL_IF.test(name)) continue;
+    for (const ni of nets[name] || []) {
+      if (!(ni.family === "IPv4" || ni.family === 4)) continue;
+      if (ni.internal) continue;
+      const s = ipScore(ni.address);
+      if (s > bestScore) { bestScore = s; best = ni.address; }
+    }
+  }
+  if (best) return best;
+  // 全被过滤掉了，退一步：任何非回环 IPv4
   for (const name of Object.keys(nets)) {
     for (const ni of nets[name] || []) {
-      if (ni.family === "IPv4" && !ni.internal) return ni.address;
+      if ((ni.family === "IPv4" || ni.family === 4) && !ni.internal) return ni.address;
     }
   }
   return "127.0.0.1";
@@ -595,24 +769,96 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    /* ---- 主屏幕整理（电视 ↔ 手机共用一份 layout.json） ---- */
-    if (u.pathname === "/json/layout") {
+    /* ---- 主屏幕整理：读-合并-写，手机和电视同时改不会互相覆盖 ---- */
+    if (u.pathname === "/json/layout" || u.pathname === PHONE_PREFIX + "/api/layout") {
       if (req.method === "POST") {
         const body = await readBody(req);
+        const cur = readLayout() || { order: [], hidden: [], renames: {} };
+        const hasKey = k => Object.prototype.hasOwnProperty.call(body, k);
         const data = {
           v: Date.now(),
-          order: Array.isArray(body.order) ? body.order.map(String).slice(0, 200) : [],
-          hidden: Array.isArray(body.hidden) ? body.hidden.map(String).slice(0, 200) : [],
-          renames: body.renames && typeof body.renames === "object" ? body.renames : {}
+          order: hasKey("order") && Array.isArray(body.order) ? body.order.map(String).slice(0, 200) : (cur.order || []),
+          hidden: hasKey("hidden") && Array.isArray(body.hidden) ? body.hidden.map(String).slice(0, 200) : (cur.hidden || []),
+          renames: hasKey("renames") && body.renames && typeof body.renames === "object"
+            ? body.renames : (cur.renames || {})
         };
         try { fs.writeFileSync(LAYOUT_FILE, JSON.stringify(data), "utf8"); } catch (e) {}
-        return json(res, { ok: true, v: data.v });
+        broadcast();
+        return json(res, { ok: true, v: data.v, layout: data });
       }
       return json(res, readLayout() || { v: 0, order: [], hidden: [], renames: {} });
     }
+
+    /* ---- 全量状态：电视和手机共用同一份 ---- */
+    if (u.pathname === "/json/state" || u.pathname === PHONE_PREFIX + "/api/state") {
+      return json(res, stateObject());
+    }
+
+    /* ---- 电视端改设置（个性化面板 / 遥控） ---- */
+    if (u.pathname === "/json/settings" && req.method === "POST") {
+      const body = await readBody(req);
+      Object.assign(SETTINGS, pickSettings(body || {}));
+      saveSettings();
+      broadcast();
+      return json(res, { ok: true, settings: SETTINGS });
+    }
+
+    /* ---- 变更推送（SSE） ---- */
+    if (u.pathname === "/events" || u.pathname === PHONE_PREFIX + "/events") {
+      return openSSE(res);
+    }
+
+    /* ---- 手机端写设置 ---- */
+    if (u.pathname === PHONE_PREFIX + "/api/settings" && req.method === "POST") {
+      const body = await readBody(req);
+      Object.assign(SETTINGS, pickSettings(body || {}));
+      saveSettings();
+      broadcast();
+      return json(res, { ok: true, settings: SETTINGS, walls: wallCatalog() });
+    }
+
+    /* ---- 恢复默认 ---- */
+    if (u.pathname === PHONE_PREFIX + "/api/reset" && req.method === "POST") {
+      SETTINGS = Object.assign({}, DEFAULTS);
+      saveSettings();
+      broadcast();
+      return json(res, { ok: true, settings: SETTINGS });
+    }
+
+    /* ---- 手机传图/传视频当壁纸 ---- */
+    if (u.pathname === PHONE_PREFIX + "/api/upload" && req.method === "POST") {
+      const name = String(u.searchParams.get("name") || "wall.jpg");
+      const ext = (name.match(/\.(jpe?g|png|webp|mp4)$/i) || [0, "jpg"])[1].toLowerCase();
+      try {
+        const buf = await readRaw(req, 40 * 1024 * 1024);
+        if (!buf.length) return json(res, { ok: false, error: "空文件" }, 400);
+        const file = crypto.randomBytes(6).toString("hex") + "." + ext;
+        fs.writeFileSync(path.join(UPLOAD_DIR, file), buf);
+        const src = "/u/" + file;
+        Object.assign(SETTINGS, { wallMode: ext === "mp4" ? "video" : "jpg", wallSrc: src });
+        saveSettings();
+        broadcast();
+        return json(res, { ok: true, src: src, settings: SETTINGS, walls: wallCatalog() });
+      } catch (e) {
+        return json(res, { ok: false, error: String(e.message || e) }, 413);
+      }
+    }
+
+    /* ---- 上传的壁纸原文件 ---- */
+    if (u.pathname.startsWith("/u/")) {
+      const f = decodeURIComponent(u.pathname.slice(3));
+      if (!/^[a-f0-9]{12}\.(jpe?g|png|webp|mp4)$/i.test(f)) { res.writeHead(404).end(); return; }
+      fs.readFile(path.join(UPLOAD_DIR, f), (err, data) => {
+        if (err) { res.writeHead(404).end(); return; }
+        const mime = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4" }[path.extname(f).toLowerCase()] || "application/octet-stream";
+        res.writeHead(200, { "content-type": mime, "cache-control": "public, max-age=86400" });
+        res.end(data);
+      });
+      return;
+    }
     /* ---- 二维码（手机整理入口） ---- */
     if (u.pathname === "/qr") {
-      const text = u.searchParams.get("text") || ("http://" + lanAddress() + ":" + PORT + "/arrange");
+      const text = u.searchParams.get("text") || phoneUrl();
       if (!qrLib) return json(res, { error: "no qrcode module" }, 500);
       try {
         const buf = await qrLib.toBuffer(text, { type: "png", width: 420, margin: 1, color: { dark: "#000000", light: "#ffffff" } });
@@ -626,7 +872,11 @@ const server = http.createServer(async (req, res) => {
     let p = u.pathname === "/" ? "/home.html" : u.pathname;
     if (p === "/music" || p === "/music/") p = "/index.html";
     if (p === "/phone-auth") p = "/phone.html";
-    if (p === "/arrange") p = "/arrange.html";
+    if (p === PHONE_PREFIX || p === PHONE_PREFIX + "/") p = "/remote.html";
+    if (p === "/arrange" || p === "/arrange/") {
+      res.writeHead(302, { location: PHONE_PREFIX + "/", "cache-control": "no-store" });
+      return res.end();
+    }
     const file = path.join(ROOT, path.normalize(p).replace(/^(\.\.[/\\])+/, ""));
     if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
     fs.readFile(file, (err, data) => {
@@ -650,6 +900,7 @@ function json(res, obj, code = 200) {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`AM for TV · Web  →  http://127.0.0.1:${PORT}`);
+  console.log(`手机控制台        →  ${phoneUrl()}`);
   console.log(`手机扫码登录      →  http://${lanAddress()}:${PORT}/phone-auth`);
   console.log(`storefront=${SF}  source=${TOKEN ? "api.music.apple.com" : "apple-public"}`);
 });

@@ -8,6 +8,12 @@ netease/node_modules/
 # 隐私：网易云登录 cookie
 .nm-cookie
 
+# 运行时数据：手机 token、设置、上传的壁纸
+data/
+
+# 验证截图
+verify-*.png
+
 # 日志
 *.log
 s.err.log
