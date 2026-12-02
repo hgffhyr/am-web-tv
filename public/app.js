@@ -1763,8 +1763,8 @@
         var upLen = (rows[state.row] || []).length;
         state.col = state.row === 0 ? Math.min(state.tab, Math.max(0, upLen - 1)) : Math.min(state.wantCol, upLen - 1);
       } else {
-        // 最顶层就是「播放列表」：先落到它上面，已经在它上面再往上就打开列表
-        if (state.col === plTabIndex()) { openPL(); return; }
+        // 最顶层就是「播放列表」：不在它上面就先落过去；已经停在它上面，上键不再开列表（只能 Enter / 点击）
+        if (state.col === plTabIndex()) return;
         focusPLTab(); return;
       }
     } else if (k === "ArrowDown") {
