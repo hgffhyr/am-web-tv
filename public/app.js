@@ -790,8 +790,9 @@
   }
   function openPlayerOnly() {
     if (!audio.src && !queue.length) { toast("还没有播放内容"); return; }
-    /* 上次播放恢复出来的那首还没取音源：先把页面打开，音源在后台取好，按播放键就出声 */
-    if (!audio.src && queue[qi]) loadAudio(qi, false);
+    /* 上次那首还没出声（没取音源或暂停着）：进来就直接播，不用再按一次播放键 */
+    var needPlay = !audio.src || audio.paused;
+    if (!audio.src && queue[qi]) loadAudio(qi, needPlay);
     playFrom = "grid";      /* 从主页/桌面直接进播放页：退出就回主页，不带上次的入口 */
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
@@ -799,6 +800,7 @@
     $("#player").classList.add("on");
     paint();
     armIdle();
+    if (needPlay && audio.src && audio.paused) audio.play().catch(function () {});
   }
   function closePlayer() {
     clearTimeout(idleTimer);
@@ -1591,7 +1593,10 @@
   /* ---------------- 键盘 ---------------- */
   document.addEventListener("keydown", function (e) {
     var k = e.key;
-    if (state.mode === "search") return;
+    if (state.mode === "search") {
+      if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") { closeSearch(); e.preventDefault(); }
+      return;
+    }
     if (state.mode === "plist") { plKey(k); e.preventDefault(); return; }
 
     if (state.mode === "account") {
