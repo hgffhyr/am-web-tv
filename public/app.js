@@ -11,7 +11,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
   var state = {
-    mode: "grid",     // grid | detail | player | menu | queue | search
+    mode: "grid",     // grid | detail | player | menu | queue | search | plist | quit
     row: 0,           // 0 = 顶部导航，1..n = 货架
     col: 0,
     wantCol: 0,       // 纵向移动时想回到的列（TV 式：行短了也不丢列）
@@ -1197,6 +1197,48 @@
   }
   /* 关的时候先播收回动画（跟待播清单一样），240ms 后再真正卸掉 */
   var plClosing = false, plTimer = null, plClosedBack = false;
+  /* 顶部那一行里「播放列表」的位置：返回键和上键最终都落在这里 */
+  function plTabIndex() {
+    var row0 = rows[0] || [];
+    for (var i = 0; i < row0.length; i++) if (row0[i].id === "tab-plist") return i;
+    return 0;
+  }
+  function focusPLTab() {
+    state.row = 0;
+    state.col = plTabIndex();
+    state.wantCol = state.col;
+    paint();
+  }
+
+  /* ---------------- 退出确认（快速两下返回） ---------------- */
+  var QUIT = { open: false, i: 0, closing: false, timer: null };
+  function openQuit() {
+    if (QUIT.open) return;
+    QUIT.open = true; QUIT.i = 0; QUIT.closing = false;
+    clearTimeout(QUIT.timer);
+    var el = $("#quit");
+    el.classList.remove("out");
+    el.classList.add("on");
+    state.mode = "quit";
+    paintQuit();
+  }
+  function paintQuit() {
+    $$("#quit .qbtn").forEach(function (b, i) { b.classList.toggle("focus", i === QUIT.i); });
+  }
+  function closeQuit(exitMusic) {
+    if (!QUIT.open || QUIT.closing) return;
+    QUIT.closing = true;
+    var el = $("#quit");
+    el.classList.add("out");
+    clearTimeout(QUIT.timer);
+    QUIT.timer = setTimeout(function () {
+      el.classList.remove("on", "out");
+      QUIT.open = false; QUIT.closing = false;
+      state.mode = "grid";
+      focusPLTab();
+      if (exitMusic) goHome();
+    }, 200);
+  }
   function closePL() {
     if (plClosing) return;
     var el = $("#pl");
@@ -1209,6 +1251,7 @@
       plClosing = false;
       plClosedBack = true;        // 记住"是刚从播放列表退出来的"，再按返回就回桌面
       state.mode = "grid";
+      state.row = 0; state.col = plTabIndex(); state.wantCol = state.col;
       paint();
     }, 240);
   }
@@ -1541,6 +1584,15 @@
       if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") { closeSearch(); e.preventDefault(); }
       return;
     }
+    if (state.mode === "quit") {
+      e.preventDefault();
+      if (QUIT.closing) return;
+      if (k === "ArrowLeft" || k === "ArrowRight") { QUIT.i = QUIT.i ? 0 : 1; paintQuit(); return; }
+      if (k === "Enter") { closeQuit(QUIT.i === 1); return; }
+      if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") { closeQuit(false); return; }
+      return;
+    }
+
     if (state.mode === "plist") { plKey(k); e.preventDefault(); return; }
 
     if (state.mode === "account") {
@@ -1685,18 +1737,12 @@
     if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
       // 搜索结果只是临时内容：先退回原来的主页，再谈别的
       if (searchActive) { closeSearch(); return; }
-      // 返回：内容区 → 顶部菜单栏 → 播放列表；刚从播放列表退出来再按一次才回桌面
-      if (state.row > 0) {
-        state.row = 0;
-        state.col = Math.min(state.tab, Math.max(0, (rows[0] || []).length - 1));
-        paint();
-        return;
-      }
-      if (plClosedBack) { plClosedBack = false; goHome(); return; }
-      openPL();
+      // 返回：不管焦点在内容区还是菜单栏，都先落回「播放列表」这一项；
+      // 已经停在它上面了，就弹「退出 Apple Music」确认
+      if (state.row > 0 || state.col !== plTabIndex()) { focusPLTab(); return; }
+      openQuit();
       return;
     }
-    plClosedBack = false;      // 有任何别的操作，就不算"刚从播放列表退出来"
 
     if (k === "Enter") {
       if (state.row === 0) {
@@ -1717,8 +1763,9 @@
         var upLen = (rows[state.row] || []).length;
         state.col = state.row === 0 ? Math.min(state.tab, Math.max(0, upLen - 1)) : Math.min(state.wantCol, upLen - 1);
       } else {
-        openPL();                 // 已经停在最顶层，再往上 = 播放列表
-        return;
+        // 最顶层就是「播放列表」：先落到它上面，已经在它上面再往上就打开列表
+        if (state.col === plTabIndex()) { openPL(); return; }
+        focusPLTab(); return;
       }
     } else if (k === "ArrowDown") {
       if (state.row < rows.length - 1) {
@@ -1818,6 +1865,8 @@
     }
   });
   document.addEventListener("click", function (e) {
+    var qb = e.target.closest("#quit .qbtn");
+    if (qb && state.mode === "quit") { QUIT.i = +qb.dataset.a; paintQuit(); closeQuit(QUIT.i === 1); return; }
     if (e.target.closest("#tab-plist")) { openPL(); return; }
     var plcard = e.target.closest("#pl .pl-card");
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {

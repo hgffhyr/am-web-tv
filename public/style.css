@@ -599,3 +599,24 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #pl .pl-card .s{font-size:19px;color:rgba(255,255,255,.62);margin-top:8px}
 #pl .pl-card.focus{transform:scale(1.02);opacity:1}
 #pl .pl-card.focus .a{box-shadow:0 0 0 5px rgba(255,255,255,.95),0 34px 70px rgba(0,0,0,.6)}
+
+/* ---------------- 退出确认弹窗 ----------------
+   跟待播清单同一套进出路子：整块淡入 + 轻微放大，卡片再单独弹一下 */
+#quit{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.42);backdrop-filter:blur(20px) saturate(115%)}
+#quit.on{display:flex;animation:qFade .26s ease both}
+#quit.out{display:flex;animation:qFadeOut .2s ease both}
+#quit .qc{width:min(44vw,720px);padding:56px 58px 44px;border-radius:36px;text-align:center;
+  background:rgba(30,30,33,.88);box-shadow:0 44px 100px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.09);
+  animation:qPop .3s cubic-bezier(.22,.61,.36,1) both}
+#quit.out .qc{animation:qPopOut .2s cubic-bezier(.4,0,1,1) both}
+#quit .qt{font-size:clamp(26px,2vw,34px);font-weight:700;letter-spacing:.01em}
+#quit .qs{margin-top:14px;font-size:clamp(15px,1.05vw,19px);color:rgba(255,255,255,.55)}
+#quit .qbtns{display:flex;gap:18px;justify-content:center;margin-top:40px}
+#quit .qbtn{padding:15px 46px;border-radius:999px;font-size:clamp(16px,1.15vw,20px);
+  background:rgba(255,255,255,.1);transition:transform .24s cubic-bezier(.2,.7,.2,1),background .24s,color .24s}
+#quit .qbtn.focus{background:#fff;color:#111;transform:scale(1.07)}
+@keyframes qFade{from{opacity:0}to{opacity:1}}
+@keyframes qFadeOut{from{opacity:1}to{opacity:0}}
+@keyframes qPop{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:none}}
+@keyframes qPopOut{from{opacity:1;transform:none}to{opacity:0;transform:scale(.94) translateY(10px)}}
