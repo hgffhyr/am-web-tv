@@ -22,6 +22,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { URL } = require("url");
+const video = require("./video");
 
 const PORT = Number(process.env.AM_PORT || 8787);
 let TOKEN = process.env.AM_TOKEN || "";            // 官方 API 的 Developer Token
@@ -871,6 +872,9 @@ function readBody(req) {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://127.0.0.1:" + PORT);
   try {
+    /* ---- 影视模块（Netflix 风格）：目录 / 片源 / 本地媒体流 ---- */
+    if (await video.handleVideo(u, req, res)) return;
+
     /* ---- 登录（电视扫码 / 电视直接授权） ---- */
     if (u.pathname === "/json/auth/state") {
       return json(res, { hasToken: !!TOKEN, lan: lanAddress(), port: PORT });

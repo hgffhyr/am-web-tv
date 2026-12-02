@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Netflix · 影视</title>
+<style>
+  :root{
+    --red:#e50914;
+    --card-w: 11vw;
+    --card-h: 16.5vw;
+    --gap: .62vw;
+    --ease: cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#000;color:#fff;overflow:hidden;
+    font-family:"Netflix Sans","Helvetica Neue",Helvetica,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;border:0;background:none;color:inherit;cursor:pointer}
+  img{display:block}
+
+  #stage{position:fixed;inset:0;overflow:hidden}
+
+  /* ================= 顶栏 ================= */
+  #topbar{
+    position:absolute;top:0;left:0;right:0;height:5.2vh;z-index:60;
+    display:flex;align-items:center;gap:2.2vw;padding:0 3.4vw;
+    background:linear-gradient(180deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.55) 55%,transparent 100%);
+    transition:background .3s var(--ease);
+  }
+  #topbar.solid{background:#0b0b0b}
+  .logo{
+    color:var(--red);font-weight:900;font-size:1.72vw;letter-spacing:.055em;
+    transform:scaleY(1.12);white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.4);
+  }
+  #nav{display:flex;align-items:center;gap:1.5vw}
+  #nav a{
+    font-size:.94vw;color:#e5e5e5;opacity:.72;padding:.5vh .1vw;position:relative;
+    transition:opacity .2s,color .2s;white-space:nowrap;
+  }
+  #nav a.on{opacity:1;font-weight:600}
+  #nav a.f{opacity:1;color:#fff}
+  #nav a.f::after{
+    content:"";position:absolute;left:-.45vw;right:-.45vw;top:-.35vh;bottom:-.35vh;
+    border:1.6px solid #fff;border-radius:2px;
+  }
+  #topbar .spacer{flex:1}
+  #clock{font-size:.82vw;color:#b3b3b3;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+
+  /* ================= 滚动区 ================= */
+  #scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth}
+  #scroller::-webkit-scrollbar{width:0}
+
+  /* ================= Hero ================= */
+  #hero{position:relative;height:56vh;min-height:280px}
+  #heroBg{
+    position:absolute;inset:0;background-size:cover;background-position:center 32%;
+    transition:opacity .7s var(--ease);
+  }
+  #heroBg.fade{opacity:.25}
+  .hero-shade{
+    position:absolute;inset:0;
+    background:
+      linear-gradient(90deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.62) 30%,rgba(0,0,0,0) 62%),
+      linear-gradient(0deg,#000 1%,rgba(0,0,0,.62) 14%,rgba(0,0,0,0) 46%);
+  }
+  .hero-info{
+    position:absolute;left:3.4vw;bottom:6.5vh;width:42vw;z-index:4;
+  }
+  .hero-badge{
+    display:inline-flex;align-items:center;gap:.4vw;margin-bottom:1.15vh;
+    font-size:.74vw;letter-spacing:.14em;color:#d2d2d2;
+  }
+  .hero-badge b{color:var(--red);font-size:1.15vw;letter-spacing:0;line-height:1;transform:scaleY(1.15)}
+  #heroTitle{font-size:3.1vw;font-weight:800;line-height:1.02;letter-spacing:-.015em;margin-bottom:1.3vh;text-shadow:0 2px 22px rgba(0,0,0,.55)}
+  .meta{display:flex;align-items:center;gap:.7vw;font-size:.86vw;color:#d5d5d5;margin-bottom:1.35vh}
+  .meta .score{color:#46d369;font-weight:700}
+  .meta i{width:1px;height:.95vw;background:rgba(255,255,255,.32);display:block}
+  .meta .tag{
+    border:1px solid rgba(255,255,255,.42);padding:.06vw .38vw;font-size:.7vw;letter-spacing:.04em;
+  }
+  #heroDesc{font-size:.92vw;line-height:1.62;color:#e8e8e8;margin-bottom:2.1vh;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+    text-shadow:0 1px 12px rgba(0,0,0,.6)}
+  .hero-btns{display:flex;gap:.75vw}
+  .btn{
+    display:inline-flex;align-items:center;gap:.45vw;height:3.55vh;padding:0 1.45vw;
+    border-radius:3px;font-size:.95vw;font-weight:600;white-space:nowrap;
+    transition:background .18s,color .18s,transform .18s var(--ease);
+  }
+  .btn svg{width:1.02vw;height:1.02vw}
+  .btn.play{background:#fff;color:#000}
+  .btn.play:hover{background:rgba(255,255,255,.78)}
+  .btn.info{background:rgba(109,109,110,.62);color:#fff}
+  .btn.info:hover{background:rgba(109,109,110,.45)}
+  .btn.f{outline:2.4px solid #fff;outline-offset:2px}
+  .hero-dots{position:absolute;right:3.4vw;bottom:9vh;display:flex;gap:.42vw;z-index:5}
+  .hero-dots b{width:1.5vw;height:2.5px;background:rgba(255,255,255,.26);display:block;transition:background .3s}
+  .hero-dots b.on{background:#e5e5e5}
+
+  /* ================= 行 ================= */
+  #rows{position:relative;z-index:10;padding-bottom:3vh;margin-top:-2.5vh}
+  .row{margin-bottom:.2vh;position:relative}
+  .row h3{
+    font-size:1.12vw;font-weight:700;color:#e5e5e5;margin:0 0 1vh 3.4vw;letter-spacing:.01em;
+  }
+  .strip{
+    display:flex;gap:var(--gap);padding:1.35vw 3.4vw;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;scroll-behavior:smooth;
+  }
+  .strip::-webkit-scrollbar{height:0}
+  .card{
+    position:relative;flex:0 0 var(--card-w);width:var(--card-w);height:var(--card-h);
+    border-radius:4px;overflow:hidden;background:#1a1a1a;
+    transition:transform .22s var(--ease),box-shadow .22s var(--ease);
+    transform-origin:center center;
+  }
+  .card img{width:100%;height:100%;object-fit:cover}
+  .card::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(0deg,rgba(0,0,0,.72) 0%,rgba(0,0,0,0) 45%);
+    opacity:0;transition:opacity .2s;
+  }
+  .card .label{
+    position:absolute;left:0;right:0;bottom:0;padding:.55vw .6vw;z-index:3;
+    font-size:.72vw;font-weight:600;line-height:1.2;
+    opacity:0;transition:opacity .2s;
+  }
+  .card .bar{
+    position:absolute;left:.42vw;right:.42vw;bottom:.32vw;height:2.5px;background:rgba(255,255,255,.28);
+    border-radius:2px;overflow:hidden;z-index:4;
+  }
+  .card .bar i{display:block;height:100%;background:var(--red)}
+  .card.f{
+    transform:scale(1.19);z-index:30;
+    box-shadow:0 10px 34px rgba(0,0,0,.8),0 0 0 2.4px rgba(255,255,255,.94);
+  }
+  .card.f::after,.card.f .label{opacity:1}
+  .card .acts{
+    position:absolute;left:0;right:0;bottom:.55vw;display:flex;gap:.3vw;justify-content:center;
+    opacity:0;transform:translateY(4px);transition:.2s;z-index:5;pointer-events:none;
+  }
+  .card.f .acts{opacity:1;transform:none}
+  .card .act{
+    width:1.62vw;height:1.62vw;border-radius:50%;display:grid;place-items:center;
+    background:rgba(30,30,30,.88);border:1.4px solid rgba(255,255,255,.6);
+  }
+  .card .act svg{width:.85vw;height:.85vw;fill:#fff}
+  .card .act.f{background:#fff;border-color:#fff}
+  .card .act.f svg{fill:#000}
+
+  footer#foot{
+    padding:2vh 3.4vw 4vh;color:#6d6d6d;font-size:.74vw;line-height:1.7;
+  }
+  footer#foot code{color:#9a9a9a;background:#141414;padding:.12vw .38vw;border-radius:3px}
+
+  /* ================= 详情弹层 ================= */
+  #detail{
+    position:absolute;inset:0;z-index:80;background:rgba(0,0,0,.72);
+    display:none;align-items:center;justify-content:center;
+  }
+  #detail.on{display:flex}
+  .sheet{
+    width:56vw;max-height:82vh;background:#141414;border-radius:8px;overflow:hidden;
+    box-shadow:0 24px 80px rgba(0,0,0,.9);animation:pop .22s var(--ease);
+  }
+  @keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+  .sheet-hero{position:relative;height:22vh;overflow:hidden}
+  .sheet-hero img{width:100%;height:100%;object-fit:cover;object-position:center 30%}
+  .sheet-hero::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(0deg,#141414 2%,rgba(20,20,20,.35) 46%,rgba(20,20,20,0) 100%);
+  }
+  .sheet-hero .t{
+    position:absolute;left:2.2vw;bottom:1.6vh;font-size:2.1vw;font-weight:800;z-index:2;
+    text-shadow:0 2px 16px rgba(0,0,0,.7);
+  }
+  .sheet-body{padding:1.6vh 2.2vw 2.4vh}
+  .sheet-body .meta{margin-bottom:1.2vh}
+  .sheet-body p{font-size:.86vw;line-height:1.72;color:#d3d3d3;margin-bottom:2vh;max-height:9vh;overflow:auto}
+  .sheet-btns{display:flex;gap:.75vw;align-items:center}
+  .sheet-btns .round{
+    width:3.3vw;height:3.3vw;border-radius:50%;border:2px solid rgba(255,255,255,.45);
+    display:grid;place-items:center;
+  }
+  .sheet-btns .round svg{width:1.3vw;height:1.3vw;fill:#fff}
+  .sheet-btns .round.f,.sheet-btns .btn.f{outline:2.4px solid #fff;outline-offset:2px}
+  .hint{font-size:.74vw;color:#8c8c8c;margin-top:1.4vh;line-height:1.6}
+
+  /* ================= 播放器 ================= */
+  #player{position:absolute;inset:0;z-index:120;background:#000;display:none}
+  #player.on{display:block}
+  #player video{width:100%;height:100%;object-fit:contain;background:#000}
+  #pctl{
+    position:absolute;inset:0;opacity:0;transition:opacity .28s;pointer-events:none;
+  }
+  #pctl.show{opacity:1}
+  #pctl::before{
+    content:"";position:absolute;left:0;right:0;bottom:0;height:26vh;
+    background:linear-gradient(0deg,rgba(0,0,0,.92),rgba(0,0,0,0));
+  }
+  #ptop{
+    position:absolute;top:0;left:0;right:0;height:14vh;padding:2.2vh 3vw;
+    background:linear-gradient(180deg,rgba(0,0,0,.85),rgba(0,0,0,0));
+    display:flex;align-items:flex-start;gap:1.2vw;
+  }
+  #pback{width:2.6vw;height:2.6vw;border-radius:50%;background:rgba(24,24,24,.72);display:grid;place-items:center;border:1.6px solid rgba(255,255,255,.4)}
+  #pback.f{background:#fff;border-color:#fff}
+  #pback.f svg{stroke:#000}
+  #pback svg{width:1.15vw;height:1.15vw;stroke:#fff;fill:none;stroke-width:2.2}
+  #ptitle{font-size:1.15vw;font-weight:700;margin-top:.5vh}
+  #psub{font-size:.78vw;color:#b9b9b9;margin-top:.35vh}
+  #pbot{position:absolute;left:0;right:0;bottom:0;padding:0 3vw 3vh}
+  .pbar{position:relative;height:3px;background:rgba(255,255,255,.3);border-radius:2px;margin-bottom:1.1vh}
+  .pbar .buf{position:absolute;inset:0 auto 0 0;background:rgba(255,255,255,.35);width:0}
+  .pbar .cur{position:absolute;inset:0 auto 0 0;background:var(--red);width:0}
+  .pbar .knob{
+    position:absolute;top:50%;width:.72vw;height:.72vw;border-radius:50%;background:var(--red);
+    transform:translate(-50%,-50%);left:0;box-shadow:0 0 0 3px rgba(229,9,20,.22);
+  }
+  .prow{display:flex;align-items:center;gap:1.1vw;font-size:.8vw;color:#d8d8d8}
+  .prow .t{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .prow .grow{flex:1}
+  #pstate{display:flex;align-items:center;gap:.4vw;color:#fff;font-weight:600}
+
+  /* ================= 提示 ================= */
+  #toast{
+    position:absolute;left:50%;bottom:9vh;transform:translate(-50%,14px);z-index:200;
+    background:rgba(20,20,20,.96);border:1px solid rgba(255,255,255,.14);border-radius:6px;
+    padding:1.15vh 1.5vw;font-size:.84vw;max-width:44vw;line-height:1.6;color:#eaeaea;
+    opacity:0;pointer-events:none;transition:.24s var(--ease);text-align:center;
+  }
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #toast b{color:#fff}
+
+  /* ================= 空态 ================= */
+  .empty{
+    padding:6vh 3.4vw;color:#8a8a8a;font-size:.92vw;line-height:1.9;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header id="topbar">
+    <div class="logo">NETFLIX</div>
+    <nav id="nav">
+      <a data-tab="home" class="on">首页</a>
+      <a data-tab="tv">剧集</a>
+      <a data-tab="movie">电影</a>
+      <a data-tab="mylist">我的列表</a>
+    </nav>
+    <div class="spacer"></div>
+    <div id="clock">--:--</div>
+  </header>
+
+  <main id="scroller">
+    <section id="hero">
+      <div id="heroBg"></div>
+      <div class="hero-shade"></div>
+      <div class="hero-info">
+        <div class="hero-badge"><b>N</b> 系列</div>
+        <h1 id="heroTitle">—</h1>
+        <div class="meta" id="heroMeta"></div>
+        <p id="heroDesc"></p>
+        <div class="hero-btns">
+          <button class="btn play" id="heroPlay">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>播放
+          </button>
+          <button class="btn info" id="heroInfo">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>更多信息
+          </button>
+        </div>
+      </div>
+      <div class="hero-dots" id="heroDots"></div>
+    </section>
+
+    <div id="rows"></div>
+    <footer id="foot">
+      示例目录 · 片源只接你自己的：视频丢进 <code>data/media/</code> 自动匹配；或在 <code>data/video-sources.json</code> 里按 id 填自己的 mp4 / m3u8 地址。
+    </footer>
+  </main>
+
+  <div id="detail">
+    <div class="sheet">
+      <div class="sheet-hero"><img id="dImg" alt=""><div class="t" id="dTitle"></div></div>
+      <div class="sheet-body">
+        <div class="meta" id="dMeta"></div>
+        <p id="dDesc"></p>
+        <div class="sheet-btns" id="dBtns"></div>
+        <div class="hint" id="dHint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="player">
+    <video id="pv" playsinline></video>
+    <div id="pctl">
+      <div id="ptop">
+        <button id="pback"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <div><div id="ptitle"></div><div id="psub"></div></div>
+      </div>
+      <div id="pbot">
+        <div class="pbar"><div class="buf" id="pbuf"></div><div class="cur" id="pcur"></div><div class="knob" id="pknob"></div></div>
+        <div class="prow">
+          <div id="pstate">⏸ 已暂停</div>
+          <div class="t" id="ptime">00:00 / 00:00</div>
+          <div class="grow"></div>
+          <div class="t" id="pkey">OK 播放/暂停 · ←→ 快退快进 · 返回 退出</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<script src="/tvkey.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- 本地存储 ---------------- */
+  const LS_PROG = "nf.progress", LS_LIST = "nf.mylist";
+  const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let progress = readLS(LS_PROG, {});
+  let mylist = readLS(LS_LIST, []);
+
+  /* ---------------- 数据 ---------------- */
+  let DATA = { hero: [], rows: [] };
+  let heroIdx = 0, heroTimer = 0;
+  let tab = "home";
+
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, html) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html != null) n.innerHTML = html;
+    return n;
+  };
+  const fmtTime = s => {
+    s = Math.max(0, Math.floor(s || 0));
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    const p = n => String(n).padStart(2, "0");
+    return (h ? h + ":" + p(m) : p(m)) + ":" + p(x);
+  };
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  /* ---------------- 焦点模型 ---------------- */
+  /* zone: nav | hero | row | detail | player */
+  const F = { zone: "nav", nav: 0, hero: 0, row: 0, col: 0, act: -1, det: 0, ply: 0 };
+  let rowEls = [];       // [{row, strip, cards:[], acts:[[..]]}]
+  let navEls = [], heroBtns = [], detBtns = [];
+
+  function clearFocus() {
+    document.querySelectorAll(".f").forEach(n => n.classList.remove("f"));
+  }
+
+  function paintFocus(soft) {
+    clearFocus();
+    if (F.zone === "nav") { navEls[F.nav] && navEls[F.nav].classList.add("f"); }
+    else if (F.zone === "hero") { heroBtns[F.hero] && heroBtns[F.hero].classList.add("f"); }
+    else if (F.zone === "row") {
+      const r = rowEls[F.row]; if (!r) return;
+      const c = r.cards[F.col]; if (!c) return;
+      c.classList.add("f");
+      if (F.act >= 0 && r.acts[F.col] && r.acts[F.col][F.act]) r.acts[F.col][F.act].classList.add("f");
+      if (!soft) ensureRowVisible(r, c);
+    }
+    else if (F.zone === "detail") { detBtns[F.det] && detBtns[F.det].classList.add("f"); }
+    else if (F.zone === "player") { $("#pback").classList.add("f"); }
+  }
+
+  let lastRowEl = null;
+  function ensureRowVisible(r, card) {
+    const strip = r.strip;
+    const pad = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+    const left = card.offsetLeft - pad;
+    const right = left + card.offsetWidth * 1.19;
+    const vw = strip.clientWidth;
+    const target = strip.scrollLeft;
+    if (left < target + 10) strip.scrollTo({ left: Math.max(0, left - vw * 0.06), behavior: "smooth" });
+    else if (right > target + vw - 10) strip.scrollTo({ left: right - vw + vw * 0.1, behavior: "smooth" });
+    // 纵向：同一行内左右移动不动页面，换行才动，避免画面来回抖
+    if (r.el === lastRowEl) return;
+    const sc = $("#scroller");
+    const rect = r.el.getBoundingClientRect();
+    const minTop = 52, maxBottom = innerHeight - 18;
+    if (rect.top < minTop) { lastRowEl = r.el; sc.scrollTo({ top: sc.scrollTop + rect.top - 64, behavior: "smooth" }); }
+    else if (rect.bottom > maxBottom) { lastRowEl = r.el; sc.scrollTo({ top: sc.scrollTop + rect.bottom - maxBottom, behavior: "smooth" }); }
+    else { lastRowEl = r.el; }
+  }
+
+  /* ---------------- 顶栏 ---------------- */
+  navEls = [...document.querySelectorAll("#nav a")];
+  navEls.forEach((a, i) => {
+    a.addEventListener("click", () => { F.zone = "nav"; F.nav = i; setTab(a.dataset.tab); paintFocus(); });
+  });
+
+  function setTab(t) {
+    tab = t;
+    navEls.forEach(a => a.classList.toggle("on", a.dataset.tab === t));
+    renderRows();
+    $("#scroller").scrollTo({ top: 0, behavior: "smooth" });
+    F.row = 0; F.col = 0; F.act = -1;
+  }
+
+  /* ---------------- Hero ---------------- */
+  const heroBg = $("#heroBg"), heroTitle = $("#heroTitle"),
+        heroMeta = $("#heroMeta"), heroDesc = $("#heroDesc"), heroDots = $("#heroDots");
+
+  function renderHero() {
+    const list = DATA.hero || [];
+    heroDots.innerHTML = "";
+    if (!list.length) return;
+    heroIdx = Math.min(heroIdx, list.length - 1);
+    const it = list[heroIdx];
+    heroBg.classList.add("fade");
+    const url = it.backdrop || it.poster;
+    heroBg.style.backgroundImage = 'url("' + url + '")';
+    requestAnimationFrame(() => requestAnimationFrame(() => heroBg.classList.remove("fade")));
+    heroTitle.textContent = it.title;
+
+    const bits = [];
+    bits.push(`<span class="score">${(it.rating || 0).toFixed(1)} 分</span>`);
+    bits.push("<i></i>");
+    bits.push(`<span>${it.year || ""}</span>`);
+    bits.push("<i></i>");
+    bits.push(`<span>${it.type || ""}${it.seasons ? " · " + it.seasons + " 季" : ""}${it.episodes ? " · " + it.episodes + " 集" : ""}${it.runtime ? " · " + it.runtime + " 分钟" : ""}</span>`);
+    bits.push("<i></i>");
+    bits.push(`<span class="tag">${esc(it.maturity || "")}</span>`);
+    bits.push(`<span style="color:#b9b9b9">${(it.genres || []).join(" · ")}</span>`);
+    if (it.source) bits.push(`<span style="color:#46d369">● 可播放</span>`);
+    heroMeta.innerHTML = bits.join(" ");
+    heroDesc.textContent = it.synopsis || "";
+
+    list.forEach((_, i) => {
+      const b = document.createElement("b");
+      if (i === heroIdx) b.className = "on";
+      heroDots.appendChild(b);
+    });
+  }
+
+  function heroPlay(id) {
+    const it = (DATA.hero || []).find(x => x.id === id);
+    if (it) playItem(it);
+  }
+
+  function rotateHero() {
+    const list = DATA.hero || [];
+    if (list.length < 2) return;
+    heroIdx = (heroIdx + 1) % list.length;
+    renderHero();
+  }
+  function startHeroTimer() {
+    clearInterval(heroTimer);
+    heroTimer = setInterval(() => {
+      if (F.zone === "nav" || F.zone === "hero") rotateHero();
+    }, 9000);
+  }
+
+  /* ---------------- 行渲染 ---------------- */
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>'
+  };
+
+  function rowsForTab() {
+    let rows = (DATA.rows || []).slice();
+    if (tab === "tv") rows = rows.filter(r => r.key === "tv");
+    else if (tab === "movie") rows = rows.filter(r => r.key === "movie");
+    else if (tab === "mylist") {
+      const items = [];
+      const all = {};
+      (DATA.rows || []).forEach(r => r.items.forEach(i => { all[i.id] = i; }));
+      mylist.forEach(id => all[id] && items.push(all[id]));
+      rows = items.length ? [{ key: "mylist", title: "我的列表", items }] : [];
+    }
+    // 继续观看插到第一行
+    if (tab === "home") {
+      const cont = [];
+      const all = {};
+      (DATA.rows || []).forEach(r => r.items.forEach(i => { all[i.id] = i; }));
+      Object.keys(progress).forEach(id => {
+        const p = progress[id];
+        if (p && p.t > 5 && (!p.d || p.t < p.d - 30) && all[id]) cont.push(all[id]);
+      });
+      if (cont.length) rows.unshift({ key: "cont", title: "继续观看", items: cont });
+    }
+    return rows;
+  }
+
+  function renderRows() {
+    const host = $("#rows");
+    // 记住旧状态：每行的横向位置 + 页面纵向位置。重渲染后原样还原，画面不跳。
+    const keepScroll = {};
+    (rowEls || []).forEach(r => { keepScroll[r.id] = r.strip.scrollLeft; });
+    const keepTop = $("#scroller").scrollTop;
+
+    host.innerHTML = "";
+    rowEls = [];
+    const rows = rowsForTab();
+
+    if (!rows.length) {
+      host.innerHTML = '<div class="empty">这一栏还是空的。<br>' +
+        (tab === "mylist" ? "在影片详情里按「加入列表」，这里就会有你收藏的片。" : "片源目录在 <code>data/video-catalog.json</code>。") + "</div>";
+      return;
+    }
+
+    rows.forEach((row, ri) => {
+      const wrap = el("div", "row");
+      wrap.appendChild(el("h3", null, esc(row.title)));
+      const strip = el("div", "strip");
+      const cards = [], acts = [];
+
+      row.items.forEach((it, ci) => {
+        const card = el("div", "card");
+        card.dataset.id = it.id;
+        card.dataset.ri = ri;
+        card.dataset.ci = ci;
+        const img = document.createElement("img");
+        img.src = it.poster || it.backdrop;
+        img.alt = it.title;
+        img.loading = "lazy";
+        card.appendChild(img);
+        card.appendChild(el("div", "label", esc(it.title)));
+
+        const p = progress[it.id];
+        if (p && p.d) {
+          card.appendChild(el("div", "bar", `<i style="width:${Math.min(100, p.t / p.d * 100)}%"></i>`));
+        }
+
+        const actBox = el("div", "acts");
+        const aPlay = el("div", "act", ICON.play);
+        const aInfo = el("div", "act", ICON.info);
+        actBox.appendChild(aPlay); actBox.appendChild(aInfo);
+        card.appendChild(actBox);
+
+        aPlay.addEventListener("click", e => { e.stopPropagation(); playItem(it); });
+        aInfo.addEventListener("click", e => { e.stopPropagation(); openDetail(it); });
+        card.addEventListener("click", () => { F.zone = "row"; F.row = ri; F.col = ci; F.act = -1; paintFocus(); });
+
+        strip.appendChild(card);
+        cards.push(card);
+        acts.push([aPlay, aInfo]);
+      });
+
+      wrap.appendChild(strip);
+      host.appendChild(wrap);
+      rowEls.push({ id: row.key || ("r" + ri), title: row.title, items: row.items, el: wrap, strip, cards, acts });
+    });
+
+    // 还原滚动位置（instant，不然会看到一段回滚动画）
+    const sc = $("#scroller");
+    const oldBehav = sc.style.scrollBehavior;
+    sc.style.scrollBehavior = "auto";
+    rowEls.forEach(r => {
+      const x = keepScroll[r.id];
+      if (typeof x === "number" && x > 0) r.strip.scrollLeft = x;
+    });
+    sc.scrollTop = keepTop;
+    requestAnimationFrame(() => { sc.style.scrollBehavior = oldBehav || ""; });
+  }
+
+  /* ---------------- 详情 ---------------- */
+  let detailItem = null, detailFrom = null;
+  function openDetail(it) {
+    detailItem = it;
+    // 记住从哪儿打开的，关掉时原地返回，不要在页面里乱跳
+    detailFrom = (F.zone === "detail" || F.zone === "player")
+      ? { zone: "row", nav: 0, hero: 0, row: F.row, col: F.col, act: -1 }
+      : { zone: F.zone, nav: F.nav, hero: F.hero, row: F.row, col: F.col, act: F.act };
+    $("#dImg").src = it.backdrop || it.poster;
+    $("#dTitle").textContent = it.title;
+    const bits = [];
+    bits.push(`<span class="score">${(it.rating || 0).toFixed(1)} 分</span><i></i>`);
+    bits.push(`<span>${it.year || ""}</span><i></i>`);
+    bits.push(`<span>${it.type || ""}${it.seasons ? " · " + it.seasons + " 季" : ""}${it.episodes ? " · " + it.episodes + " 集" : ""}${it.runtime ? " · " + it.runtime + " 分钟" : ""}</span><i></i>`);
+    bits.push(`<span class="tag">${esc(it.maturity || "")}</span>`);
+    $("#dMeta").innerHTML = bits.join("");
+    $("#dDesc").textContent = it.synopsis || "";
+
+    const inList = mylist.includes(it.id);
+    const btns = $("#dBtns");
+    btns.innerHTML = "";
+    const b1 = el("button", "btn play", ICON.play + (it.source ? (progress[it.id] && progress[it.id].t > 5 ? "继续播放 " + fmtTime(progress[it.id].t) : "播放") : "播放"));
+    const b2 = el("button", "round", inList ? ICON.check : ICON.plus);
+    const b3 = el("button", "btn info", "关闭");
+    btns.appendChild(b1); btns.appendChild(b2); btns.appendChild(b3);
+    detBtns = [b1, b2, b3];
+    detBtns.forEach(b => b.classList.remove("f"));
+
+    b1.addEventListener("click", () => playItem(it));
+    b2.addEventListener("click", () => {
+      if (mylist.includes(it.id)) mylist = mylist.filter(x => x !== it.id);
+      else mylist.push(it.id);
+      writeLS(LS_LIST, mylist);
+      b2.innerHTML = mylist.includes(it.id) ? ICON.check : ICON.plus;
+      toast(mylist.includes(it.id) ? "已加入「我的列表」" : "已从「我的列表」移除");
+      renderRows();
+    });
+    b3.addEventListener("click", closeDetail);
+
+    $("#dHint").innerHTML = it.source
+      ? "片源：" + (it.sourceKind === "local" ? "本地文件" : "自定义地址")
+      : "还没有片源。把 mp4 放进 <code>data/media/</code>（文件名包含片名即可自动匹配），或到 <code>data/video-sources.json</code> 里给 <code>" + esc(it.id) + "</code> 填地址。";
+
+    $("#detail").classList.add("on");
+    F.zone = "detail"; F.det = 0;
+    paintFocus();
+  }
+  function closeDetail() {
+    $("#detail").classList.remove("on");
+    detailItem = null;
+    if (detailFrom) {
+      F.zone = detailFrom.zone; F.nav = detailFrom.nav; F.hero = detailFrom.hero;
+      F.row = Math.min(detailFrom.row, Math.max(0, rowEls.length - 1));
+      const r = rowEls[F.row];
+      F.col = r ? Math.min(detailFrom.col, r.cards.length - 1) : 0;
+      F.act = -1;
+      detailFrom = null;
+    } else { F.zone = "row"; F.act = -1; }
+    F.det = 0;
+    paintFocus(true);      // 就地恢复，不再触发一次滚动
+  }
+
+  /* ---------------- 播放器 ---------------- */
+  const pv = $("#pv"), pctl = $("#pctl");
+  let curItem = null, hideTimer = 0, hls = null, lastSave = 0;
+
+  function showCtl() {
+    pctl.classList.add("show");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (curItem && !pv.paused) pctl.classList.remove("show");
+    }, 3600);
+  }
+
+  function ensureHls(cb) {
+    if (window.Hls) return cb();
+    const s = document.createElement("script");
+    s.src = "/vendor/hls.min.js";
+    s.onload = cb;
+    s.onerror = () => cb();
+    document.head.appendChild(s);
+  }
+
+  function playItem(it) {
+    if (!it) return;
+    if (!it.source) {
+      openDetail(it);
+      toast("《" + it.title + "》还没有片源。放进 data/media/ 后重开就能播。");
+      return;
+    }
+    curItem = it;
+    $("#ptitle").textContent = it.title;
+    $("#psub").textContent = [it.year, it.type, (it.genres || []).join(" / ")].filter(Boolean).join(" · ");
+    $("#player").classList.add("on");
+    F.zone = "player"; F.ply = 0;
+    paintFocus();
+    showCtl();
+
+    const p = progress[it.id];
+    const startAt = p && p.t > 5 ? p.t : 0;
+    const src = it.source;
+
+    if (/\.m3u8(\?|$)/i.test(src)) {
+      ensureHls(() => {
+        if (window.Hls && window.Hls.isSupported()) {
+          if (hls) { hls.destroy(); hls = null; }
+          hls = new Hls({ maxBufferLength: 24 });
+          hls.loadSource(src);
+          hls.attachMedia(pv);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => { pv.currentTime = startAt; pv.play().catch(() => {}); });
+        } else {
+          pv.src = src;
+          pv.currentTime = startAt;
+          pv.play().catch(() => {});
+        }
+      });
+    } else {
+      if (hls) { hls.destroy(); hls = null; }
+      pv.src = src;
+      pv.currentTime = 0;
+      pv.addEventListener("loadedmetadata", function once() {
+        pv.removeEventListener("loadedmetadata", once);
+        if (startAt && startAt < pv.duration - 5) pv.currentTime = startAt;
+      });
+      pv.play().catch(() => {});
+    }
+    updatePlayState();
+  }
+
+  function exitPlayer() {
+    saveProgress(true);
+    pv.pause();
+    if (hls) { hls.destroy(); hls = null; }
+    pv.removeAttribute("src");
+    pv.load();
+    $("#player").classList.remove("on");
+    pctl.classList.remove("show");
+    const it = curItem; curItem = null;
+    renderRows();                       // 进度变了，「继续观看」行可能要更新
+    F.zone = "row"; F.act = -1;
+    if (it) {
+      const ri = rowEls.findIndex(r => r.items.some(x => x.id === it.id));
+      if (ri >= 0) {
+        const ci = rowEls[ri].items.findIndex(x => x.id === it.id);
+        F.row = ri; F.col = Math.max(0, ci);
+      } else {
+        F.zone = "nav";
+      }
+    }
+    lastRowEl = null;
+    paintFocus();
+  }
+
+  function saveProgress(force) {
+    if (!curItem) return;
+    const now = Date.now();
+    if (!force && now - lastSave < 4000) return;
+    lastSave = now;
+    const d = isFinite(pv.duration) ? pv.duration : 0;
+    if (pv.currentTime < 5) return;
+    progress[curItem.id] = { t: pv.currentTime, d, at: now };
+    // 看完就清掉
+    if (d && pv.currentTime > d - 20) delete progress[curItem.id];
+    writeLS(LS_PROG, progress);
+  }
+
+  function updatePlayState() {
+    $("#pstate").innerHTML = pv.paused ? "⏸ 已暂停" : "▶ 播放中";
+  }
+
+  pv.addEventListener("timeupdate", () => {
+    const d = isFinite(pv.duration) ? pv.duration : 0;
+    const pct = d ? (pv.currentTime / d * 100) : 0;
+    $("#pcur").style.width = pct + "%";
+    $("#pknob").style.left = pct + "%";
+    $("#ptime").textContent = fmtTime(pv.currentTime) + " / " + fmtTime(d);
+    saveProgress(false);
+  });
+  pv.addEventListener("progress", () => {
+    try {
+      if (pv.buffered.length && pv.duration) {
+        $("#pbuf").style.width = (pv.buffered.end(pv.buffered.length - 1) / pv.duration * 100) + "%";
+      }
+    } catch (e) {}
+  });
+  pv.addEventListener("play", updatePlayState);
+  pv.addEventListener("pause", updatePlayState);
+  pv.addEventListener("ended", () => { saveProgress(true); toast("播放结束"); setTimeout(exitPlayer, 600); });
+  pv.addEventListener("error", () => {
+    if (!curItem) return;
+    toast("这个文件浏览器解不了。Edge 只吃 H.264/AAC 的 mp4，mkv 和部分编码不行，转一下再放。");
+  });
+  $("#pback").addEventListener("click", exitPlayer);
+  pv.addEventListener("click", () => { if (pv.paused) pv.play().catch(() => {}); else pv.pause(); showCtl(); });
+
+  /* ---------------- 提示 ---------------- */
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $("#toast");
+    t.innerHTML = msg;
+    t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("on"), 4200);
+  }
+
+  /* ---------------- 按键 ---------------- */
+  function goHome() {
+    if (window.parent !== window) parent.postMessage("am-home", "*");
+    else location.href = "/home.html";
+  }
+
+  function pressUp() {
+    if (F.zone === "hero") { F.zone = "nav"; paintFocus(); return; }
+    if (F.zone === "row") {
+      const r = rowEls[F.row];
+      if (F.act >= 0) { F.act = -1; paintFocus(); return; }
+      if (F.row > 0) { F.row--; F.act = -1; const rr = rowEls[F.row]; F.col = Math.min(F.col, rr.cards.length - 1); paintFocus(); }
+      else { F.zone = "hero"; F.hero = 0; paintFocus(); }
+    }
+  }
+  function pressDown() {
+    if (F.zone === "nav") {
+      if (rowEls.length) { F.zone = "row"; F.row = 0; F.col = Math.min(F.col, rowEls[0].cards.length - 1); F.act = -1; paintFocus(); }
+      else { F.zone = "hero"; F.hero = 0; paintFocus(); }
+      return;
+    }
+    if (F.zone === "hero") {
+      if (rowEls.length) { F.zone = "row"; F.row = 0; F.col = 0; F.act = -1; paintFocus(); }
+      return;
+    }
+    if (F.zone === "row") {
+      const r = rowEls[F.row];
+      if (F.act < 0) { F.act = 0; paintFocus(); return; }   // 卡片下探到操作按钮（Netflix 的展开面板）
+      if (F.row < rowEls.length - 1) { F.row++; F.act = -1; const rr = rowEls[F.row]; F.col = Math.min(F.col, rr.cards.length - 1); paintFocus(); }
+    }
+  }
+  function pressLeft() {
+    if (F.zone === "nav") { if (F.nav > 0) { F.nav--; paintFocus(); } return; }
+    if (F.zone === "hero") { if (F.hero > 0) { F.hero--; paintFocus(); } return; }
+    if (F.zone === "row") {
+      const r = rowEls[F.row]; if (!r) return;
+      if (F.act >= 0) { if (F.act > 0) { F.act--; paintFocus(); } return; }
+      if (F.col > 0) { F.col--; paintFocus(); }
+      return;
+    }
+    if (F.zone === "detail") { if (F.det > 0) { F.det--; paintFocus(); } return; }
+    if (F.zone === "player") { pv.currentTime = Math.max(0, pv.currentTime - 10); showCtl(); return; }
+  }
+  function pressRight() {
+    if (F.zone === "nav") { if (F.nav < navEls.length - 1) { F.nav++; paintFocus(); } return; }
+    if (F.zone === "hero") { if (F.hero < heroBtns.length - 1) { F.hero++; paintFocus(); } return; }
+    if (F.zone === "row") {
+      const r = rowEls[F.row]; if (!r) return;
+      if (F.act >= 0) { if (F.act < r.acts[F.col].length - 1) { F.act++; paintFocus(); } return; }
+      if (F.col < r.cards.length - 1) { F.col++; paintFocus(); }
+      return;
+    }
+    if (F.zone === "detail") { if (F.det < detBtns.length - 1) { F.det++; paintFocus(); } return; }
+    if (F.zone === "player") { pv.currentTime = Math.min(pv.duration || 1e9, pv.currentTime + 10); showCtl(); return; }
+  }
+  function pressOk() {
+    if (F.zone === "nav") {
+      const t = navEls[F.nav] && navEls[F.nav].dataset.tab;
+      if (t && t !== tab) setTab(t);
+      F.zone = "row"; if (rowEls.length) { F.row = 0; F.col = 0; F.act = -1; } paintFocus(); return;
+    }
+    if (F.zone === "hero") {
+      const it = DATA.hero[heroIdx];
+      if (F.hero === 0) { it && playItem(it); } else { it && openDetail(it); }
+      return;
+    }
+    if (F.zone === "row") {
+      const r = rowEls[F.row]; if (!r) return;
+      const it = r.items[F.col]; if (!it) return;
+      if (F.act === 0) playItem(it);
+      else if (F.act === 1) openDetail(it);
+      else playItem(it);      // OK 直接播，跟 Netflix 一致
+      return;
+    }
+    if (F.zone === "detail") { const b = detBtns[F.det]; b && b.click(); return; }
+    if (F.zone === "player") { if (pv.paused) pv.play().catch(() => {}); else pv.pause(); showCtl(); return; }
+  }
+  function pressBack() {
+    if (F.zone === "player") { exitPlayer(); return; }
+    if (F.zone === "detail") { closeDetail(); return; }
+    if (F.zone === "row") { F.zone = "nav"; F.act = -1; paintFocus(); return; }
+    if (F.zone === "hero") { F.zone = "nav"; paintFocus(); return; }
+    if (F.zone === "nav") { goHome(); return; }
+  }
+
+  /* 方向键节流：遥控器长按会连发，不节流会一路窜过去、画面猛跳 */
+  let lastDirAt = 0, lastDir = "", lastDirZone = "";
+  function guard(dir, fn) {
+    return function () {
+      const now = Date.now();
+      const busy = F.zone === "player" || F.zone === "detail";
+      if (!busy && dir === lastDir && lastDirZone === F.zone && now - lastDirAt < 60) { lastDirAt = now; return; }
+      lastDir = dir; lastDirZone = F.zone; lastDirAt = now;
+      fn();
+    };
+  }
+
+  if (window.TVKey) {
+    TVKey.on("up", guard("up", pressUp));
+    TVKey.on("down", guard("down", pressDown));
+    TVKey.on("left", guard("left", pressLeft));
+    TVKey.on("right", guard("right", pressRight));
+    TVKey.on("ok", pressOk);
+    TVKey.on("back", pressBack);
+    TVKey.on("home", goHome);
+    TVKey.on("playpause", () => { if (curItem) { pv.paused ? pv.play() : pv.pause(); showCtl(); } });
+  }
+  // 兜底：TVKey 没加载时也能用
+  document.addEventListener("keydown", e => {
+    if (window.TVKey) return;
+    const k = e.key;
+    const m = { ArrowUp: pressUp, ArrowDown: pressDown, ArrowLeft: pressLeft, ArrowRight: pressRight, Enter: pressOk, Escape: pressBack, Backspace: pressBack };
+    if (m[k]) { e.preventDefault(); m[k](); }
+  });
+
+  /* ---------------- 顶栏按钮事件 ---------------- */
+  heroBtns = [$("#heroPlay"), $("#heroInfo")];
+  heroBtns[0].addEventListener("click", () => { F.zone = "hero"; F.hero = 0; paintFocus(); const it = DATA.hero[heroIdx]; it && playItem(it); });
+  heroBtns[1].addEventListener("click", () => { F.zone = "hero"; F.hero = 1; paintFocus(); const it = DATA.hero[heroIdx]; it && openDetail(it); });
+
+  /* ---------------- 时钟 ---------------- */
+  function tick() {
+    const d = new Date();
+    $("#clock").textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  tick(); setInterval(tick, 20000);
+
+  /* ---------------- 启动 ---------------- */
+  function boot() {
+    paintFocus();
+    startHeroTimer();
+  }
+
+  fetch("/json/video/home").then(r => r.json()).then(d => {
+    DATA = { hero: d.hero || [], rows: d.rows || [] };
+    renderHero();
+    renderRows();
+    F.zone = "nav"; F.nav = 0;
+    paintFocus();
+    boot();
+    // 调试用：?demo=detail 直接打开详情，方便截图看样式
+    const _q = new URLSearchParams(location.search);
+    if (_q.get("demo") === "detail") setTimeout(() => { const it = (DATA.hero || [])[0]; it && openDetail(it); }, 500);
+    if (_q.get("demo") === "play") setTimeout(() => { const it = (DATA.rows || []).reduce((a, r) => a || r.items.find(x => x.source), null); it ? playItem(it) : toast("没有可播放片源"); }, 700);
+  }).catch(e => {
+    toast("目录没读到：" + (e && e.message || e));
+  });
+
+  window.addEventListener("message", e => {
+    if (e.data === "nf-home") pressBack();
+  });
+
+  window.NF = { F, rows: () => rowEls, data: () => DATA, progress: () => progress, playItem, openDetail, exitPlayer, renderRows, rowsForTab };
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
