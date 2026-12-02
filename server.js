@@ -176,7 +176,7 @@ function openSSE(res) {
    netsh 走 cmd + chcp 65001，中文系统也不会出现乱码。
    蓝牙：Windows 没有命令行配对，本轮只做「真实已配对设备 + 跳系统配对面板」。
 */
-const { execFile } = require("child_process");
+const { execFile, spawn } = require("child_process");
 
 function runCmd(file, args, timeout = 15000) {
   return new Promise(resolve => {
@@ -265,6 +265,81 @@ async function wlanStatus() {
 const WLAN_SCAN_PS = path.join(__dirname, "tools", "wlan-scan.ps1");
 /* 系统主音量：读/写都走这个脚本（Core Audio COM，见 tools/volume.ps1） */
 const VOLUME_PS = path.join(__dirname, "tools", "volume.ps1");
+/* 常驻版：一次启动，之后一行命令一个来回，拖动音量条不再卡 */
+const VOLUME_DAEMON = path.join(__dirname, "tools", "volume-daemon.ps1");
+let volPs = null, volSeq = 0, volBuf = "", volPending = new Map();
+function volDaemonStart() {
+  if (volPs) return;
+  try {
+    volPs = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", VOLUME_DAEMON], {
+      windowsHide: true, stdio: ["pipe", "pipe", "pipe"]
+    });
+  } catch (e) { console.error("[volume] 常驻进程启动失败:", e.message); volPs = null; return; }
+  volPs.stdout.setEncoding("utf8");
+  volPs.stdout.on("data", chunk => {
+    volBuf += chunk;
+    let i;
+    while ((i = volBuf.indexOf("\n")) >= 0) {
+      const line = volBuf.slice(0, i).trim();
+      volBuf = volBuf.slice(i + 1);
+      const p = line.indexOf("|");
+      if (p < 0) continue;
+      const id = line.slice(0, p);
+      const w = volPending.get(id);
+      if (!w) continue;
+      volPending.delete(id);
+      let d = null;
+      try { d = JSON.parse(line.slice(p + 1)); } catch (e) {}
+      w(d);
+    }
+  });
+  volPs.stderr.on("data", () => {});
+  const die = () => { volPs = null; volPending.forEach(w => w(null)); volPending.clear(); };
+  volPs.on("exit", die);
+  volPs.on("error", die);
+}
+function volCall(cmd, timeout = 2500) {
+  volDaemonStart();
+  if (!volPs) return Promise.resolve(null);
+  const id = String(++volSeq);
+  return new Promise(resolve => {
+    let settled = false;
+    const done = d => {
+      if (settled) return;
+      settled = true;
+      volPending.delete(id);
+      resolve(d);
+    };
+    volPending.set(id, done);
+    try { volPs.stdin.write(id + " " + cmd + "\n"); } catch (e) { done(null); }
+    setTimeout(() => done(null), timeout);
+  });
+}
+async function volumeGet() {
+  const d = await volCall("get");
+  if (d) return d;
+  /* 常驻进程没起来：退回一次性脚本 */
+  const r = await runCmd("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", VOLUME_PS], 8000);
+  const line = (r.out || "").split(/\r?\n/).filter(x => x.trim().startsWith("{")).pop();
+  if (!line) return { ok: false, error: "音量脚本无返回" };
+  try { return JSON.parse(line.trim()); } catch (e) { return { ok: false, error: "音量脚本输出异常" }; }
+}
+async function volumeSet(level) {
+  const d = await volCall("set " + level);
+  if (d) return d;
+  const r = await runCmd("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", VOLUME_PS, "-Action", "set", "-Level", String(level)], 8000);
+  const line = (r.out || "").split(/\r?\n/).filter(x => x.trim().startsWith("{")).pop();
+  if (!line) return { ok: false, error: "音量脚本无返回" };
+  try { return JSON.parse(line.trim()); } catch (e) { return { ok: false, error: "音量脚本输出异常" }; }
+}
+async function volumeMute(on) {
+  const d = await volCall("mute " + (on ? 1 : 0));
+  if (d) return d;
+  const r = await runCmd("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", VOLUME_PS, "-Action", "mute", "-Mute", on ? "1" : "0"], 8000);
+  const line = (r.out || "").split(/\r?\n/).filter(x => x.trim().startsWith("{")).pop();
+  if (!line) return { ok: false, error: "音量脚本无返回" };
+  try { return JSON.parse(line.trim()); } catch (e) { return { ok: false, error: "音量脚本输出异常" }; }
+}
 async function forceScan() {
   await runCmd("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", WLAN_SCAN_PS], 20000);
   await new Promise(r => setTimeout(r, 3200));
@@ -1256,19 +1331,15 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/json/volume") {
       const q = u.searchParams;
       const lv = q.get("level"), mu = q.get("mute");
-      const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", VOLUME_PS];
+      let d;
       if (lv !== null) {
         const n = Math.max(0, Math.min(100, parseInt(lv, 10) || 0));
-        args.push("-Action", "set", "-Level", String(n));
+        d = await volumeSet(n);
       } else if (mu !== null) {
-        args.push("-Action", "mute", "-Mute", mu === "0" ? "0" : "1");
+        d = await volumeMute(mu !== "0");
       } else {
-        args.push("-Action", "get");
+        d = await volumeGet();
       }
-      const r = await runCmd("powershell", args, 8000);
-      let d = { ok: false, error: "音量脚本无返回" };
-      const line = (r.out || "").split(/\r?\n/).filter(x => x.trim().startsWith("{")).pop();
-      if (line) { try { d = JSON.parse(line.trim()); } catch (e) {} }
       return json(res, d);
     }
 
@@ -1381,4 +1452,6 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`手机控制台        →  ${phoneUrl()}`);
   console.log(`手机扫码登录      →  http://${lanAddress()}:${PORT}/phone-auth`);
   console.log(`storefront=${SF}  source=${TOKEN ? "api.music.apple.com" : "apple-public"}`);
+  /* 预热常驻音量进程，第一次拖音量条也不用等 */
+  volDaemonStart();
 });

@@ -1241,6 +1241,22 @@ function ccVolumeGet(){
     ccVol = d.level; ccVolMute = !!d.mute; paintSliders();
   }).catch(()=>{});
 }
+/* 音量下发：服务端常驻进程已经很快，这里不再 debounce，
+   只做「上一次还在路上就记下最新值」的合并，保证拖动跟手且不堆积请求 */
+let ccVolBusy = false, ccVolDirty = false;
+function ccVolPush(){
+  if (ccVolBusy){ ccVolDirty = true; return; }
+  const target = ccVol;
+  ccVolBusy = true;
+  fetch('/json/volume?level=' + target).then(r=>r.json()).then(d=>{
+    if (d && d.ok){ ccVolMute = !!d.mute; }
+    else showHint('系统音量没改成功');
+    paintSliders();
+  }).catch(()=>{ showHint('系统音量没改成功'); }).then(()=>{
+    ccVolBusy = false;
+    if (ccVolDirty){ ccVolDirty = false; if (ccVol !== target) ccVolPush(); }
+  });
+}
 function ccVolumeSet(v, publish){
   const next = Math.max(0, Math.min(100, Math.round(v)));
   if (next === ccVol && publish) return;
@@ -1248,13 +1264,7 @@ function ccVolumeSet(v, publish){
   paintSliders();
   if (!publish) return;
   clearTimeout(ccVolTimer);
-  ccVolTimer = setTimeout(()=>{
-    fetch('/json/volume?level=' + ccVol).then(r=>r.json()).then(d=>{
-      if (d && d.ok){ ccVolMute = !!d.mute; }
-      else showHint('系统音量没改成功');
-      paintSliders();
-    }).catch(()=>{ showHint('系统音量没改成功'); });
-  }, 90);
+  ccVolTimer = setTimeout(ccVolPush, 16);
 }
 
 /* 控制中心以前只认键盘，用鼠标点「网络」完全没反应。补上指针：
