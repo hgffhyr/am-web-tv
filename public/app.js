@@ -403,9 +403,12 @@
   function scrollTrackList() {
     var box = $("#d-tracks"), el = $$("#d-tracks .tr")[state.tr];
     if (!box || !el) return;
-    var bt = box.getBoundingClientRect().top, et = el.getBoundingClientRect().top;
-    if (et - bt < 0) box.scrollTop += (et - bt - 8);
-    else if (et - bt + 64 > box.clientHeight) box.scrollTop += (et - bt + 64 - box.clientHeight + 8);
+    /* 全部用 getBoundingClientRect 同一坐标系比较：clientHeight 是布局像素，
+       页面整体缩放过会和 rect 对不上，之前就是把两种单位混着算，滚到后面焦点掉出可视区 */
+    var br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
+    var pad = 12, topGap = er.top - br.top, botGap = br.bottom - er.bottom;
+    if (topGap < pad) box.scrollTop += Math.floor(topGap - pad);
+    else if (botGap < pad) box.scrollTop += Math.ceil(pad - botGap);
   }
 
   function keepQueueVisible(el) {
