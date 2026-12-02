@@ -1472,7 +1472,8 @@ const server = http.createServer(async (req, res) => {
       if (err) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("404"); return; }
       const ext = path.extname(file);
       const head = { "content-type": MIME[ext] || "application/octet-stream" };
-      if (ext === ".html") head["cache-control"] = "no-cache";   // 页面改了立刻生效
+      /* 页面 / 样式 / 脚本都不让浏览器长时间缓存，改完刷新就生效（以前 CSS 改完看不到就是这个坑） */
+      if (ext === ".html" || ext === ".css" || ext === ".js") head["cache-control"] = "no-cache";
       res.writeHead(200, head);
       res.end(data);
     });
