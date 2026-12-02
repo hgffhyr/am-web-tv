@@ -552,6 +552,10 @@
       linear-gradient(90deg, rgba(10,14,20,.20), rgba(10,14,20,.10) 40%, rgba(10,14,20,.24));
   }
   #view .viewRoot{ position:absolute; inset:0; }
+  /* 模块还没加载完时的占位，只在第一次打开时闪一下 */
+  #view .vload{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:calc(14 * var(--u)); color:rgba(255,255,255,.75); }
+  #view .vload .vt{ font-size:calc(15 * var(--u)); font-weight:500; }
   @keyframes viewIn{
     from{ opacity:0; transform:scale(.985) translateY(calc(10 * var(--u))); }
     to{ opacity:1; transform:none; }
@@ -1752,6 +1756,15 @@ addEventListener('keydown', e => {
      先于这里执行；这里直接让路，避免同一次按键被桌面再消化一遍 */
   if (viewOpen()) return;
 
+  /* 视图正在加载（模块 js/css 还没到）：把方向键记下来，挂载后补发一次，
+     不然"点开设置就按↓"会完全没反应，看起来就是卡住 */
+  if (viewOpening){
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Escape','Backspace'].includes(k)) {
+      if (pendingViewKeys.length < 3) pendingViewKeys.push(k);
+    }
+    return;
+  }
+
   /* 应用在前台（音乐 / 影视）时桌面不抢键：
      正常情况焦点在 iframe 里，桌面收不到；这里是焦点丢了的兜底，
      把键还回应用，而不是让背后的磁贴跟着乱动 */
@@ -2078,35 +2091,50 @@ function openApp(name){
 let viewName = '';
 function viewOpen(){ return !!viewName; }
 
-/* 打开一个视图模块：先让 loader 把 js/css 按需拉齐，再 mount 进玻璃面板。
+/* 打开一个视图模块：先把玻璃面板挂上（带"载入中"），再让 loader 把 js/css 拉齐、mount。
    模块契约（见 README「视图模块」）：window.VIEWS[key] = { mount(root), unmount(), onRemoteBack?() } */
 let viewOpening = '';
+let pendingViewKeys = [];
 function openView(key, name){
   if (!key) return Promise.resolve(false);
   closeView();
   viewOpening = key;
+  pendingViewKeys = [];
+
+  const box = document.getElementById('view');
+  box.setAttribute('data-v', key);
+  box.innerHTML = '';
+  const panel = document.createElement('div');
+  panel.className = 'panel';
+  const glass = document.createElement('div'); glass.className = 'glass';
+  const coat = document.createElement('div'); coat.className = 'coat';
+  const root = document.createElement('div');
+  root.className = 'viewRoot';
+  root.innerHTML = '<div class="vload"><div class="spin"></div><div class="vt">载入中…</div></div>';
+  panel.appendChild(glass); panel.appendChild(coat); panel.appendChild(root);
+  box.appendChild(panel);
+  box.classList.add('on');       /* 面板立刻出现：按键至少能看到反应，不是一片死寂 */
+
   return ViewLoader.ensure(key).then(function(){
     if (viewOpening !== key) return false;      // 期间又切到别的视图了
     viewOpening = '';
     const mod = window.VIEWS[key];
-    const box = document.getElementById('view');
-    box.setAttribute('data-v', key);
-    box.innerHTML = '';
-    const panel = document.createElement('div');
-    panel.className = 'panel';
-    const glass = document.createElement('div'); glass.className = 'glass';
-    const coat = document.createElement('div'); coat.className = 'coat';
-    const root = document.createElement('div');
-    root.className = 'viewRoot';
-    panel.appendChild(glass); panel.appendChild(coat); panel.appendChild(root);
-    box.appendChild(panel);
-    box.classList.add('on');
-    viewName = key;
+    if (!mod) throw new Error('模块没注册');
+    root.innerHTML = '';
     mod.mount(root);
+    viewName = key;
     showHint((name || key) + ' · 返回键回桌面');
+    /* 加载期间按下的方向键补发：否则"点开就按↓"会像卡住 */
+    const q = pendingViewKeys.slice(0, 3);
+    pendingViewKeys = [];
+    q.forEach(function(k){
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    });
     return true;
   }).catch(function(e){
-    if (viewOpening === key) viewOpening = '';
+    viewOpening = '';
+    pendingViewKeys = [];
+    closeView();
     showHint('「' + (name || key) + '」打开失败：' + (e && e.message || e));
     return false;
   });

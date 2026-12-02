@@ -46,6 +46,20 @@
     transition:transform .18s cubic-bezier(.2,.8,.3,1), background .18s ease, box-shadow .18s ease; }
   .card.focused{ transform:scale(1.025); background:rgba(255,255,255,.16);
     box-shadow:0 0 0 calc(2.4 * var(--u)) rgba(255,255,255,.85), 0 calc(18 * var(--u)) calc(46 * var(--u)) rgba(0,0,0,.45); }
+
+  /* 置顶那一张（当前连接的 Wi-Fi / 已连接的蓝牙设备 / 添加新设备）：
+     钉在滚动区顶部，往下翻不会跟着跑掉 */
+  .card.pin{ position:sticky; top:calc(4 * var(--u)); z-index:4;
+    background:rgba(40,58,52,.55); border-color:rgba(120,220,160,.34);
+    backdrop-filter:none; }
+  .card.pin.focused{ background:rgba(48,72,62,.72);
+    box-shadow:0 0 0 calc(2.4 * var(--u)) rgba(255,255,255,.9), 0 calc(18 * var(--u)) calc(46 * var(--u)) rgba(0,0,0,.5); }
+  /* 「添加新设备」：普通卡片，配个加号 */
+  .card.add{ background:rgba(255,255,255,.08); }
+  .card.add .plus{ width:calc(22 * var(--u)); height:calc(22 * var(--u)); fill:rgba(255,255,255,.65); flex:none; }
+  /* 扫码中的那一行：不参与选中，压暗一点 */
+  .card.scan{ background:rgba(255,255,255,.06); border-style:dashed; opacity:.9; }
+  .card.scan .nm{ font-size:calc(18 * var(--u)); color:rgba(255,255,255,.8); }
   .card .main{ flex:1; min-width:0; }
   .card .nm{ font-size:calc(20 * var(--u)); font-weight:600; letter-spacing:-.01em;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

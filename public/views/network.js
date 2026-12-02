@@ -42,7 +42,7 @@
     </div>
 
     <div id="foot">
-      <span>↑↓ 选择 · Enter 确认 · ← → 切换分区 · Esc 返回</span>
+      <span>↑↓ 选择 · Enter 确认 · ← 回分区 · Esc 返回</span>
       <span class="st" id="footSt"></span>
     </div>
 
@@ -100,46 +100,82 @@
     });
   }
 
+  /* ================= 列表数据（索引 = items 下标，渲染和 Enter 共用同一份） =================
+     wifi：当前连着的那个置顶（.pin 钉在滚动区顶部，绿标签"已连接"），其余按信号排
+     bt  ：已连接的设备置顶，然后"添加新设备"，其余设备在后 */
+  function items() {
+    const out = [];
+    if (SEC === 'wifi'){
+      const cur = WIFI.status || {};
+      const conn = /connected/i.test(cur.state || '') && cur.ssid;
+      if (conn){
+        const hit = WIFI.nets.find(n => n.ssid === cur.ssid);
+        out.push({ t: 'pin', n: hit || { ssid: cur.ssid, signal: cur.signal, auth: cur.auth,
+          band: cur.band, channel: cur.channel, saved: true } });
+      }
+      WIFI.nets.forEach(n => { if (!conn || n.ssid !== cur.ssid) out.push({ t: 'net', n }); });
+    } else if (SEC === 'bt'){
+      const on = BT.devices.find(d => /connected/.test(d.status || ''));
+      if (on) out.push({ t: 'pinbt', d: on });
+      out.push({ t: 'add' });
+      BT.devices.forEach(d => { if (d !== on) out.push({ t: 'dev', d }); });
+    }
+    return out;
+  }
+
+  /* 一行"正在搜索"，不参与索引（没有 data-i，选中框不会停在它上面） */
+  function scanRow(text) {
+    return '<div class="card scan"><div class="spin"></div><div class="main">'
+      + '<div class="nm">' + esc(text) + '</div><div class="sub">Windows 扫描需要几秒，先看看已连接的</div></div></div>';
+  }
+
+  function wifiCard(n, i, pin) {
+    const sub = [];
+    if (pin) sub.push('<span class="pill">已连接</span>');
+    else if (n.saved) sub.push('<span class="pill gray">已保存</span>');
+    sub.push('<span>' + esc(authText(n.auth)) + '</span>');
+    if (n.band) sub.push('<span>· ' + esc(n.band) + (n.channel ? ' ch' + esc(n.channel) : '') + '</span>');
+    const lock = !isOpen(n.auth) ? '<svg class="lock" viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5v2H5v13h14V9h-2V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3z"/></svg>' : '';
+    const right = busy === n.ssid
+      ? '<div class="spin"></div>'
+      : '<div class="' + sigClass(n.signal) + '"><i></i><i></i><i></i><i></i></div>';
+    return '<div class="card' + (pin ? ' pin' : '') + '" data-i="' + i + '">'
+      + '<div class="main"><div class="nm">' + esc(n.ssid) + '</div><div class="sub">' + lock + sub.join('') + '</div></div>'
+      + right + '</div>';
+  }
+
+  function btCard(d, i, pin) {
+    const on = pin || /connected/.test(d.status || '');
+    return '<div class="card' + (pin ? ' pin' : '') + '" data-i="' + i + '">'
+      + '<div class="main"><div class="nm">' + esc(d.name) + '</div><div class="sub">'
+      + '<span class="pill ' + (on ? '' : 'gray') + '">' + (on ? '已连接' : '未连接') + '</span>'
+      + (d.mac ? '<span>' + esc(d.mac) + '</span>' : '')
+      + '</div></div>'
+      + '<svg class="lock" viewBox="0 0 24 24" style="width:22px;height:22px;fill:rgba(255,255,255,.55)"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg>'
+      + '</div>';
+  }
+
   function renderWifi() {
-    if (WIFI.loading && !WIFI.nets.length) {
-      return '<div class="card ph' + (zone === 'list' ? ' focused' : '') + '"><div class="spin"></div><div class="main"><div class="nm">正在扫描…</div><div class="sub">Windows 扫描需要几秒</div></div></div>';
+    const list = items();
+    const rows = list.map((it, i) => it.t === 'pin' ? wifiCard(it.n, i, true) : wifiCard(it.n, i, false)).join('');
+    if (!rows && !WIFI.loading) {
+      return '<div class="card"><div class="main"><div class="nm">没扫到网络</div>'
+        + '<div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
     }
-    if (!WIFI.nets.length) {
-      return '<div class="card ph' + (zone === 'list' ? ' focused' : '') + '"><div class="main"><div class="nm">没扫到网络</div><div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
-    }
-    const cur = WIFI.status || {};
-    return WIFI.nets.map((n, i) => {
-      const conn = cur.state && /connected/i.test(cur.state) && cur.ssid === n.ssid;
-      const sub = [];
-      if (conn) sub.push('<span class="pill">已连接</span>');
-      else if (n.saved) sub.push('<span class="pill gray">已保存</span>');
-      sub.push('<span>' + esc(authText(n.auth)) + '</span>');
-      if (n.band) sub.push('<span>· ' + esc(n.band) + (n.channel ? ' ch' + esc(n.channel) : '') + '</span>');
-      const lock = !isOpen(n.auth) ? '<svg class="lock" viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5v2H5v13h14V9h-2V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3z"/></svg>' : '';
-      const right = busy === n.ssid
-        ? '<div class="spin"></div>'
-        : '<div class="' + sigClass(n.signal) + '"><i></i><i></i><i></i><i></i></div>';
-      return '<div class="card" data-i="' + i + '">'
-        + '<div class="main"><div class="nm">' + esc(n.ssid) + '</div><div class="sub">' + lock + sub.join('') + '</div></div>'
-        + right + '</div>';
-    }).join('');
+    return rows + (WIFI.loading ? scanRow('正在搜索附近的网络…') : '');
   }
 
   function renderBt() {
-    const add = '<div class="card" data-i="0">'
-      + '<div class="main"><div class="nm">添加新设备</div><div class="sub"><span>打开 Windows 蓝牙配对面板，配对完回到这里刷新</span></div></div>'
-      + '<div class="sig s0"><svg class="lock" viewBox="0 0 24 24" style="width:20px;height:20px;fill:#fff"><path d="M11 5h2v6h-2zM11 13h2v6h-2z"/></svg></div></div>';
-    const items = BT.devices.map((d, i) => {
-      const on = /connected/.test(d.status);
-      return '<div class="card" data-i="' + (i + 1) + '">'
-        + '<div class="main"><div class="nm">' + esc(d.name) + '</div><div class="sub">'
-        + '<span class="pill ' + (on ? '' : 'gray') + '">' + (on ? '已连接' : '未连接') + '</span>'
-        + (d.mac ? '<span>' + esc(d.mac) + '</span>' : '')
-        + '</div></div>'
-        + '<svg class="lock" viewBox="0 0 24 24" style="width:22px;height:22px;fill:rgba(255,255,255,.55)"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg>'
-        + '</div>';
+    const list = items();
+    const rows = list.map((it, i) => {
+      if (it.t === 'pinbt') return btCard(it.d, i, true);
+      if (it.t === 'dev') return btCard(it.d, i, false);
+      /* 添加新设备：只有"已连接"那张钉顶，这张跟着滚，别两张都 sticky 叠一起 */
+      return '<div class="card add" data-i="' + i + '">'
+        + '<div class="main"><div class="nm">添加新设备</div><div class="sub"><span>打开 Windows 蓝牙配对面板，配对完回到这里刷新</span></div></div>'
+        + '<svg class="plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></div>';
     }).join('');
-    return add + items + (BT.devices.length ? '' : '<div class="card"><div class="main"><div class="nm">还没有已配对设备</div><div class="sub">用上面的「添加新设备」去配对</div></div></div>');
+    return rows + (BT.loading ? scanRow('正在搜索蓝牙设备…') : '');
   }
 
   function renderInfo() {
@@ -186,6 +222,13 @@
     const box = $('#list');
     if (!box) return;
     const cards = box.querySelectorAll('.card[data-i]');
+    if (!cards.length) {
+      /* 还没有可选项（扫描中）：把焦点画在"正在搜索"那行上，
+         否则一进设置就没有任何选中反馈，看着就像卡住了 */
+      const scan = box.querySelector('.card.scan');
+      if (scan) scan.classList.toggle('focused', zone === 'list' || zone === 'rail');
+      return;
+    }
     for (let i = 0; i < cards.length; i++) {
       const el = cards[i];
       el.classList.toggle('focused', zone === 'list' && +el.dataset.i === listIdx);
@@ -208,29 +251,47 @@
       lastHTML = html;
       if (keepTop) listBox.scrollTop = keepTop;
     }
+    /* 详情区没有可选项，焦点不能停在空列表上 */
+    if (SEC === 'info' && zone === 'list') { zone = 'rail'; railIdx = Math.max(0, secIndex()); }
     paintListFocus();
     keepFocusInView();
     onListScroll();
     const w = WIFI.status || {};
     const conn = /connected/i.test(w.state || '');
-    $('#headSub').textContent = w.present === false ? '本机没有无线网卡'
-      : conn ? '已连接到 ' + w.ssid : (w.state === 'disconnected' ? '未连接' : (w.state || '读取中…'));
+    /* 标题跟着分区走：进蓝牙还挂着"网络"会让人以为没切过去 */
+    const headT = $('#head .t');
+    if (headT) headT.textContent = SEC === 'bt' ? '蓝牙' : SEC === 'info' ? '详情' : '网络';
+    $('#headSub').textContent = SEC === 'bt'
+      ? (BT.loading ? '正在读取已配对设备…' : (BT.devices.length ? BT.devices.length + ' 台已配对' : '还没有已配对设备'))
+      : SEC === 'info' ? '本机无线网卡与当前连接'
+      : (w.present === false ? '本机没有无线网卡'
+        : conn ? '已连接到 ' + w.ssid : (w.state === 'disconnected' ? '未连接' : (w.state || '读取中…')));
     $('#railWifi').textContent = conn ? '已连' : '';
     $('#railBt').textContent = BT.devices.length ? BT.devices.length : '';
     $('#footSt').textContent = busy ? '正在连接 ' + busy + '…' : '';
   }
 
-  function listCount() {
-    if (SEC === 'wifi') return WIFI.nets.length;
-    if (SEC === 'bt') return BT.devices.length + 1;
-    return 0;
-  }
-  function clampList() { listIdx = Math.max(0, Math.min(listCount() - 1, listIdx)); }
+  function listCount() { return items().length; }
+  function clampList() { listIdx = Math.max(0, Math.min(Math.max(0, listCount() - 1), listIdx)); }
 
   /* ================= 数据 ================= */
+  /* 上次的连接状态留在本地：再进设置时先用它把"已连接"那张画出来，
+     不用等 netsh（冷启动要 0.6~2s，那段时间以前是没有选中框的） */
+  const CACHE = 'amNetStatus';
+  function readCache() {
+    try {
+      const o = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
+      if (o && o.wifi && Date.now() - o.t < 120000) return o.wifi;
+    } catch (e) {}
+    return null;
+  }
+  function writeCache(w) {
+    try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), wifi: w })); } catch (e) {}
+  }
+
   async function loadStatus() {
     const r = await api('/json/net/status');
-    if (r && r.ok) WIFI.status = r.wifi;
+    if (r && r.ok) { WIFI.status = r.wifi; writeCache(r.wifi); }
     render();
   }
   async function loadScan() {
@@ -367,21 +428,41 @@
   /* ================= 键盘导航 ================= */
   function secIndex() { return RAIL.findIndex(el => el.dataset.sec === SEC); }
 
+  /* 换分区：面板立刻跟着换，数据缺了才去取（避免每次上下都重扫） */
+  function switchSec(sec) {
+    const changed = sec !== SEC;
+    SEC = sec;
+    if (changed) { listIdx = 0; lastHTML = ''; }
+    render();
+    if (sec === 'wifi') {
+      if (!WIFI.status) loadStatus();
+      if (!WIFI.nets.length && !WIFI.loading) loadScan().catch(() => render());
+    } else if (sec === 'bt') {
+      if (!BT.devices.length && !BT.loading) loadBt();
+    } else {
+      loadStatus(); loadBt();
+    }
+  }
+
   async function activate() {
     if (zone === 'rail') {
-      const sec = RAIL[railIdx].dataset.sec;
-      SEC = sec; zone = 'list'; listIdx = 0;
+      SEC = RAIL[railIdx].dataset.sec; zone = 'list'; listIdx = 0;
+      lastHTML = '';
       render();
-      if (sec === 'wifi') { await loadStatus(); await loadScan(); }
-      if (sec === 'bt') await loadBt();
-      if (sec === 'info') { await loadStatus(); await loadBt(); }
+      if (SEC === 'wifi') { if (!WIFI.status) await loadStatus(); if (!WIFI.nets.length) await loadScan(); }
+      if (SEC === 'bt') { if (!BT.devices.length) await loadBt(); }
+      if (SEC === 'info') { await loadStatus(); await loadBt(); }
       return;
     }
+    const it = items()[listIdx];
     if (SEC === 'wifi') {
-      const n = WIFI.nets[listIdx];
-      if (n) connectTo(n);
+      if (!it) return;
+      if (it.t === 'pin') { toast('已连接「' + it.n.ssid + '」，换个网络直接选下面那些'); return; }
+      connectTo(it.n);
     } else if (SEC === 'bt') {
-      if (listIdx === 0) {
+      if (!it) return;
+      if (it.t === 'pinbt') { toast('「' + it.d.name + '」已连接'); return; }
+      if (it.t === 'add') {
         await api('/json/bt/panel', { method: 'POST' });
         toast('已打开系统蓝牙面板，配对完按 R 刷新', 3200);
       } else {
@@ -401,10 +482,14 @@
     }
 
     if (zone === 'rail') {
-      if (k === 'ArrowUp') { railIdx = Math.max(0, railIdx - 1); render(); }
-      else if (k === 'ArrowDown') { railIdx = Math.min(RAIL.length - 1, railIdx + 1); render(); }
+      /* 上下移动左栏 = 直接换分区（面板立刻跟着换，跟 Windows 设置一个手感）。
+         以前只挪高亮、要 Enter 才换，按上下看着像卡住。 */
+      if (k === 'ArrowUp' || k === 'ArrowDown') {
+        railIdx = k === 'ArrowUp' ? Math.max(0, railIdx - 1) : Math.min(RAIL.length - 1, railIdx + 1);
+        switchSec(RAIL[railIdx].dataset.sec);
+      }
       else if (k === 'ArrowRight') { zone = 'list'; listIdx = 0; render(); }
-      else if (k === 'Enter' || k === ' ') { activate(); }
+      else if (k === 'Enter' || k === ' ') { zone = 'list'; listIdx = 0; render(); }
     } else {
       const n = listCount();
       if (k === 'ArrowLeft') { zone = 'rail'; railIdx = Math.max(0, secIndex()); render(); }
@@ -431,7 +516,9 @@
     ROOT = root;
     ROOT.innerHTML = HTML;
     ACTIVE = true;
-    SEC = 'wifi'; zone = 'rail'; railIdx = 0; listIdx = 0; busy = '';
+    SEC = 'wifi'; zone = 'list'; railIdx = 0; listIdx = 0; busy = '';
+    /* 进来就把焦点放在右边列表（第一项就是"已连接"那张），不是停在左栏——
+       否则用户按上下键看着没反应，以为卡住了。< 回左栏。 */
     lastHTML = '';
     RAIL = $$('.railItem');
 
@@ -439,8 +526,9 @@
     ROOT.addEventListener('click', onClick);
     const lb = $('#list'); if (lb) lb.addEventListener('scroll', onListScroll, { passive: true });
 
-    // 先出骨架再取数据：netsh 要好几秒，全 await 完才画会白屏
-    WIFI = { status: null, nets: [], loading: true };
+    // 先出骨架再取数据：netsh 要好几秒，全 await 完才画会白屏。
+    // status 先用上次缓存的，"已连接"那张立刻有，选中框也就立刻在
+    WIFI = { status: readCache(), nets: [], loading: true };
     render();
     loadStatus();
     loadScan().catch(() => render());

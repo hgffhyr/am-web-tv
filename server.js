@@ -315,6 +315,8 @@ async function waitWifi(ssid, ms) {
 /* 连接任务：异步跑，前端轮询 /json/net/job 看进度。
    失败自动回滚到切之前的网络——这台机器连着公司网，不能让一次点错把它弄掉线。 */
 let netJob = { id: 0, state: "idle", ssid: "", msg: "", rollback: "", at: 0 };
+/* /json/net/status 的短缓存（见路由）：缓存的是 Promise，并发请求只跑一次 netsh */
+let netStatusCache = null;
 function jobUpdate(patch) { Object.assign(netJob, patch, { at: Date.now() }); }
 
 async function wifiConnect(ssidRaw, opts = {}) {
@@ -1068,9 +1070,15 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 系统网络：Wi-Fi ---- */
     if (u.pathname === "/json/net/status") {
-      const wifi = await wlanStatus();
-      const prof = parseWlanProfiles((await netsh("wlan", "show", "profiles")).out);
-      return json(res, { ok: true, wifi, saved: prof, job: netJob });
+      /* 两次 netsh 并行（串行要 1.7~2.7s，前端首屏就一直没焦点）；
+         再给 2 秒短缓存，客户端 8 秒轮询和连点刷新都走缓存 */
+      const now = Date.now();
+      if (!netStatusCache || now - netStatusCache.t > 2000 || u.searchParams.get("fresh") === "1") {
+        netStatusCache = Promise.all([wlanStatus(), netsh("wlan", "show", "profiles")])
+          .then(([wifi, prof]) => ({ t: now, wifi, saved: parseWlanProfiles(prof.out) }));
+      }
+      const c = await netStatusCache;
+      return json(res, { ok: true, wifi: c.wifi, saved: c.saved, job: netJob });
     }
     if (u.pathname === "/json/net/scan") {
       const nets = await wlanScan(u.searchParams.get("cached") !== "1");

@@ -149,6 +149,7 @@ async function R2(c) {
 
 /* =============================================================
    R3 网络页首屏立刻有画面（专治"进设置白屏几秒"）
+   焦点现在默认落在右侧列表（第一项是"已连接"那张），所以 rail 或 list 有框都算数
    ============================================================= */
 async function R3(c) {
   if (!(await goTile(c, "网络"))) return bad("R3 网络页首屏", "走不到磁贴");
@@ -156,7 +157,7 @@ async function R3(c) {
   await key(c, "Enter");
   const quick = await waitFor(c, `(function(){
     var v=document.getElementById('view');
-    return !!(v && v.classList.contains('on') && v.querySelector('.railItem.focused'));
+    return !!(v && v.classList.contains('on') && v.querySelector('.railItem.focused, #list .focused'));
   })()`, 2500, 80);
   const cost = Date.now() - t0;
   if (quick && cost < 1500) ok("R3 网络页首屏", cost + "ms 出画面和选中框");
@@ -499,6 +500,59 @@ async function R13(c) {
 }
 
 /* =============================================================
+   R14 网络列表不许"按上下键没反应"
+   —— 以前进设置焦点停在左栏、列表里没有选中框，按 ↓ 什么都不动；
+      现在要求：进视图 1.2s 内必有选中框，且连按 ↓ 索引必须推进
+   ============================================================= */
+async function R14(c) {
+  await goHome(c);
+  await sleep(300);
+  if (!(await openApp(c, "网络", 1200))) return bad("R14 列表不卡住", "进不去网络页");
+
+  const hasFocus = await waitFor(c, `(function(){
+    var v=document.getElementById('view');
+    return !!(v && v.querySelector('#list .focused'));
+  })()`, 1200, 100);
+  if (!hasFocus) return bad("R14 列表不卡住", "进视图 1.2s 后列表里还没有选中框");
+
+  const idx = async () => await evalJS(c, `(function(){
+    var f=document.querySelector('#view #list .card.focused[data-i]');
+    return f ? +f.dataset.i : -1;
+  })()`);
+
+  await waitFor(c, `(function(){ return document.querySelectorAll('#view #list .card[data-i]').length > 2; })()`, 12000, 250);
+  const a = await idx();
+
+  // 连按 5 次 ↓，索引必须单调前进
+  const seq = [];
+  for (let i = 0; i < 5; i++) { await key(c, "ArrowDown"); await sleep(140); seq.push(await idx()); }
+  const stuck = seq.findIndex((v, i) => v !== (i === 0 ? a + 1 : seq[i - 1] + 1));
+  if (stuck !== -1) bad("R14 列表不卡住", "↓ 序列不连续：" + [a].concat(seq).join("→"));
+  else ok("R14 列表不卡住", "进视图即选中，" + [a].concat(seq).join("→"));
+
+  // ↑ 往回走同样要动
+  const up = [];
+  for (let i = 0; i < 3; i++) { await key(c, "ArrowUp"); await sleep(140); up.push(await idx()); }
+  if (up[0] !== seq[4] - 1 || up[1] !== seq[4] - 2) bad("R14 ↑ 不卡住", "↑ 序列：" + up.join("→"));
+  else ok("R14 ↑ 不卡住", up.join("→"));
+
+  // 置顶那张必须是"已连接"（绿色标签），且真的钉在列表顶部
+  const pin = JSON.parse(await evalJS(c, `(function(){
+    var c=document.querySelector('#view #list .card.pin');
+    if(!c) return JSON.stringify({none:true});
+    return JSON.stringify({ txt:(c.textContent||'').slice(0,24), dataI:c.dataset.i,
+      pos:getComputedStyle(c).position });
+  })()`));
+  if (pin.none) bad("R14 已连接置顶", "列表里没有置顶卡");
+  else if (pin.pos !== "sticky") bad("R14 已连接置顶", "置顶卡 position=" + pin.pos);
+  else if (!/已连接/.test(pin.txt)) bad("R14 已连接置顶", "置顶卡不是已连接：" + pin.txt);
+  else ok("R14 已连接置顶", "「" + pin.txt.replace(/\s+/g, " ").trim().slice(0, 16) + "」sticky 在顶部");
+
+  await goHome(c);
+  await sleep(300);
+}
+
+/* =============================================================
    跑
    ============================================================= */
 (async () => {
@@ -522,7 +576,7 @@ async function R13(c) {
     const cases = [
       ["R1", R1], ["R2", R2], ["R3", R3], ["R4", R4], ["R5", R5], ["R6", R6],
       ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11], ["R12", R12],
-      ["R13", R13]
+      ["R13", R13], ["R14", R14]
     ];
     for (const [id, fn] of cases) {
       console.log(">> " + id);
