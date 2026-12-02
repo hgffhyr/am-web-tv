@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -92,14 +92,20 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
-  /* ===== 时钟区 ===== */
+  /* ===== 时钟区（照电视实拍那种左上角小胶囊：时间 + 天气 + 城市温度） ===== */
   #clock{
-    position:absolute; left:calc(56 * var(--u)); top:calc(28 * var(--u));
+    position:absolute; left:calc(52 * var(--u)); top:calc(38 * var(--u));
+    display:flex; align-items:center; gap:calc(14 * var(--u));
+    padding:calc(9 * var(--u)) calc(20 * var(--u)) calc(9 * var(--u)) calc(18 * var(--u));
+    border-radius:calc(13 * var(--u));
+    background:rgba(16,16,18,.42);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.16), 0 calc(6 * var(--u)) calc(20 * var(--u)) rgba(0,0,0,.22);
+    backdrop-filter:blur(calc(16 * var(--u))) saturate(1.25);
+    -webkit-backdrop-filter:blur(calc(16 * var(--u))) saturate(1.25);
     transition:opacity .4s ease, transform .4s ease;
   }
   /* 个性化：时钟大小与位置 */
-  #tv.clockBig #time{ font-size:calc(140 * var(--u)); }
-  #tv.clockBig #date{ font-size:calc(24 * var(--u)); }
+  #tv.clockBig #clock{ transform:scale(1.25); transform-origin:left top; }
   #tv.clockBottom #clock{ top:auto; bottom:calc(186 * var(--u)); }
   /* 个性化：不显示 App 名称 */
   #tv.noNames .tile .name{ display:none; }
@@ -108,21 +114,19 @@
     backdrop-filter:blur(calc(3 * var(--u))); box-shadow:none; }
   #tv.focusSoft .tile.focused{ transform:scale(1.09); }
   #tv.focusSoft .tile.focused::after{ border-color:rgba(255,255,255,.55); }
-  #date{
-    font-size:calc(19 * var(--u)); font-weight:600; letter-spacing:-.005em;
-    color:var(--label); text-shadow:0 calc(1 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.35);
-  }
+  #date{ display:none; }
   #time{
-    font-size:calc(104 * var(--u)); font-weight:700; line-height:.98;
-    letter-spacing:-.04em; margin-top:calc(4 * var(--u));
-    text-shadow:0 calc(4 * var(--u)) calc(24 * var(--u)) rgba(0,0,0,.32);
+    font-size:calc(31 * var(--u)); font-weight:600; line-height:1;
+    letter-spacing:-.02em; color:#fff;
     font-variant-numeric:tabular-nums;
+    text-shadow:0 calc(1 * var(--u)) calc(6 * var(--u)) rgba(0,0,0,.35);
   }
   #weather{
-    display:flex; align-items:center; gap:calc(7 * var(--u));
-    font-size:calc(16 * var(--u)); font-weight:600; margin-top:calc(10 * var(--u));
-    color:var(--label); text-shadow:0 calc(1 * var(--u)) calc(6 * var(--u)) rgba(0,0,0,.4);
+    display:flex; align-items:center; gap:calc(6 * var(--u));
+    font-size:calc(17 * var(--u)); font-weight:600; color:rgba(255,255,255,.94);
+    text-shadow:0 calc(1 * var(--u)) calc(6 * var(--u)) rgba(0,0,0,.4);
   }
+  #weather svg{ height:calc(17 * var(--u)); width:auto; fill:#fff; opacity:.92; }
 
   /* ===== 右上状态图标 ===== */
   #status{
@@ -136,7 +140,7 @@
     position:absolute; left:calc(30 * var(--u)); right:calc(30 * var(--u));
     bottom:calc(30 * var(--u));
     z-index:10;
-    padding:calc(20 * var(--u)) calc(26 * var(--u));
+    padding:calc(20 * var(--u)) calc(26 * var(--u)) calc(44 * var(--u));
     border-radius:calc(32 * var(--u));
     background:rgba(255,255,255,.10);
     border:calc(1.2 * var(--u)) solid rgba(255,255,255,.20);
@@ -147,7 +151,7 @@
       0 calc(18 * var(--u)) calc(48 * var(--u)) rgba(0,0,0,.28);
     transition:opacity .35s ease, transform .35s ease;
   }
-  #plateRow{ display:flex; flex-direction:column; gap:calc(22 * var(--u)); }
+  #plateRow{ display:flex; flex-direction:column; gap:calc(46 * var(--u)); }
   #plateRow .row{ display:flex; gap:calc(var(--gap,34) * var(--u)); }
 
   /* ===== 应用网格 ===== */
@@ -203,15 +207,15 @@
     grid-template-columns:repeat(3,1fr); grid-auto-rows:1fr; gap:calc(6 * var(--u)); }
   .tile.folder .mini i{ border-radius:calc(4 * var(--u)); background:rgba(255,255,255,.45); }
 
-  /* 名称（焦点时出现在磁贴下方） */
+  /* 名称：常显在磁贴下方（照电视实拍，图标下面一行小字） */
   .tile .name{
-    position:absolute; left:0; right:0; bottom:calc(-27 * var(--u));
-    text-align:center; font-size:calc(14 * var(--u)); font-weight:500;
-    color:#fff; opacity:0; transition:opacity .18s ease;
-    text-shadow:0 calc(1 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.6);
+    position:absolute; left:0; right:0; bottom:calc(-24 * var(--u));
+    text-align:center; font-size:calc(13 * var(--u)); font-weight:500;
+    color:rgba(255,255,255,.9); opacity:1; transition:opacity .18s ease;
+    text-shadow:0 calc(1 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.7);
     white-space:nowrap;
   }
-  .tile.focused .name{ opacity:1; }
+  .tile.focused .name{ opacity:1; color:#fff; }
 
   /* ===== 控制中心（右上角玻璃卡片，按 aerial 原版结构） ===== */
   #cc{
@@ -245,7 +249,7 @@
   #cc .ccStat{ margin-left:auto; display:flex; gap:calc(9 * var(--u)); opacity:.92; }
   #cc .ccStat svg{ width:calc(16 * var(--u)); height:calc(16 * var(--u)); fill:#fff; }
 
-  #cc .ccBtns{ display:flex; justify-content:space-between; margin:calc(2 * var(--u)) 0 calc(10 * var(--u)); }
+  #cc .ccBtns{ display:flex; justify-content:center; gap:calc(26 * var(--u)); margin:calc(6 * var(--u)) 0 calc(12 * var(--u)); }
   #cc .ccBtn{ width:calc(70 * var(--u)); display:flex; flex-direction:column; align-items:center; gap:calc(6 * var(--u));
     padding:calc(6 * var(--u)) 0 calc(7 * var(--u)); border-radius:calc(18 * var(--u));
     transition:background .16s ease, transform .16s ease; }
@@ -271,6 +275,7 @@
     box-shadow:0 calc(1 * var(--u)) calc(4 * var(--u)) rgba(0,0,0,.32); }
   #cc .ccSlider .val{ width:calc(26 * var(--u)); text-align:right; font-size:calc(14 * var(--u)); font-weight:600; font-variant-numeric:tabular-nums; }
   #cc .ccSlider.on{ background:rgba(255,255,255,.24); transform:scale(1.02); }
+  #cc .ccSlider.muted .track b{ background:rgba(255,255,255,.35); }
 
   #cc .ccWide{ display:flex; align-items:center; gap:calc(12 * var(--u));
     padding:calc(11 * var(--u)) calc(15 * var(--u)); border-radius:calc(17 * var(--u));
@@ -607,14 +612,14 @@
     <div id="time"></div>
     <div id="weather">
       <svg viewBox="0 0 24 24" height="18"><path d="M6.5 18a4.5 4.5 0 0 1-.3-8.99A6 6 0 0 1 17.7 10a4 4 0 0 1-.7 8H6.5z"/></svg>
-      <span id="weatherText">17° 武汉 · 多云 · 最高 19° 最低 15°</span>
+      <span id="weatherText">武汉 17℃</span>
     </div>
   </div>
 
   <!-- 状态图标 -->
   <div id="status">
     <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
-    <svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 3.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M10.2 1.7h3.6v2.6h-3.6z"/><path d="M8.1 4.2h7.8c1.6 0 2.9 1.3 2.9 2.9v12.1c0 1.6-1.3 2.9-2.9 2.9H8.1c-1.6 0-2.9-1.3-2.9-2.9V7.1c0-1.6 1.3-2.9 2.9-2.9z"/></svg>
   </div>
 
   <!-- 第一排玻璃底板 -->
@@ -632,21 +637,17 @@
       </div>
       <div class="ccStat">
         <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
-        <svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 3.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M10.2 1.7h3.6v2.6h-3.6z"/><path d="M8.1 4.2h7.8c1.6 0 2.9 1.3 2.9 2.9v12.1c0 1.6-1.3 2.9-2.9 2.9H8.1c-1.6 0-2.9-1.3-2.9-2.9V7.1c0-1.6 1.3-2.9 2.9-2.9z"/></svg>
       </div>
     </div>
 
     <div class="ccBtns">
-      <div class="ccBtn" data-act="input">
-        <div class="disc"><svg viewBox="0 0 24 24"><path d="M3 7h18l-2.2 8H5.2L3 7zm6.4 1.6 1.3 3.6h3.2l1.4-3.6h-1.8l-.7 2.2h-1.2l-.7-2.2H9.4zM6 17.5h12V19H6z"/></svg></div>
-        <span>信号源</span>
-      </div>
       <div class="ccBtn" data-act="net">
         <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg></div>
         <span>网络</span>
       </div>
       <div class="ccBtn" data-act="settings">
-        <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.1-.8-.5-1.3.9-2-1.7-1.7-2 .9-1.3-.5L13.5 4h-3l-.8 2.1-1.3.5-2-.9L4.7 7.4l.9 2-.5 1.3L3 12v3l2.1.8.5 1.3-.9 2 1.7 1.7 2-.9 1.3.5.8 2.1h3l.8-2.1 1.3-.5 2 .9 1.7-1.7-.9-2 .5-1.3L21 15v-3z"/></svg></div>
+        <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm0 2.1a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zM10.7 2.4h2.6l.35 2.02c.55.16 1.07.37 1.55.63l1.62-1.25 1.84 1.84-1.25 1.62c.26.48.47 1 .63 1.55l2.02.35v2.6l-2.02.35c-.16.55-.37 1.07-.63 1.55l1.25 1.62-1.84 1.84-1.62-1.25c-.48.26-1 .47-1.55.63l-.35 2.02h-2.6l-.35-2.02a7.6 7.6 0 0 1-1.55-.63l-1.62 1.25-1.84-1.84 1.25-1.62a7.6 7.6 0 0 1-.63-1.55l-2.02-.35v-2.6l2.02-.35c.16-.55.37-1.07.63-1.55L4.36 6.24 6.2 4.4l1.62 1.25c.48-.26 1-.47 1.55-.63l.35-2.02z"/></svg></div>
         <span>设置</span>
       </div>
     </div>
@@ -655,11 +656,6 @@
       <svg viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4V9zm11.5-1.2 1.4-1.4a6.5 6.5 0 0 1 0 9.2l-1.4-1.4a4.5 4.5 0 0 0 0-6.4z"/></svg>
       <span class="track"><b id="volBar" style="width:14%"></b><i id="volKnob" style="left:14%"></i></span>
       <span class="val" id="volVal">14</span>
-    </div>
-    <div class="ccSlider" data-act="bright">
-      <svg viewBox="0 0 24 24"><path d="M12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm0 2.2a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6zM11.2 1h1.6v3h-1.6V1zm0 19h1.6v3h-1.6v-3zM1 11.2h3v1.6H1v-1.6zm19 0h3v1.6h-3v-1.6zM4.2 2.8l1.1-1.1 2.1 2.1-1.1 1.1-2.1-2.1zm14.4 17.2 1.1-1.1-2.1-2.1-1.1 1.1 2.1 2.1zM19.8 2.8l2.1 2.1-1.1 1.1-2.1-2.1 1.1-1.1zM5.3 20l-2.1 2.1-1.1-1.1 2.1-2.1L5.3 20z"/></svg>
-      <span class="track"><b id="briBar" style="width:25%"></b><i id="briKnob" style="left:25%"></i></span>
-      <span class="val" id="briVal">25</span>
     </div>
 
     <div class="ccWide" data-act="pers">
@@ -998,7 +994,8 @@ function tileEl(app, isPlate){
       '</div>';
     if (app.dark) el.querySelector('.ico svg').style.fill = '#e50914';
   }
-  if (!isPlate) el.innerHTML += '<div class="name">' + dispName(app) + '</div>';
+  /* 名称一律常显在图标下面（dock 也照电视实拍那样带名字） */
+  el.innerHTML += '<div class="name">' + dispName(app) + '</div>';
   return el;
 }
 
@@ -1193,14 +1190,36 @@ fetch('/json/net/status').then(r => r.json()).then(d => {
   if (d && d.wifi && /connected/i.test(d.wifi.state || '')) netSsid = d.wifi.ssid;
 }).catch(() => {});
 let ccOpen = false, ccIdx = 0, ccClosing = false;
-let ccVol = 14, ccBri = 25;
+let ccVol = 14, ccVolMute = false, ccVolTimer = null;
 const CC_ROWS = [
-  { type:'btnRow' },                      // 三个圆钮：信号源 / 网络 / 设置
-  { type:'slider', key:'vol' },
-  { type:'slider', key:'bri' },
+  { type:'btnRow' },                      // 两个圆钮：网络 / 设置
+  { type:'slider', key:'vol' },           // 系统音量（真改电脑音量）
   { type:'wide' }
 ];
 let ccBtnIdx = 0;
+
+/* ---- 真实系统音量（server /json/volume → tools/volume.ps1 → Core Audio） ---- */
+function ccVolumeGet(){
+  fetch('/json/volume').then(r=>r.json()).then(d=>{
+    if (!d || !d.ok) return;
+    ccVol = d.level; ccVolMute = !!d.mute; paintSliders();
+  }).catch(()=>{});
+}
+function ccVolumeSet(v, publish){
+  const next = Math.max(0, Math.min(100, Math.round(v)));
+  if (next === ccVol && publish) return;
+  ccVol = next;
+  paintSliders();
+  if (!publish) return;
+  clearTimeout(ccVolTimer);
+  ccVolTimer = setTimeout(()=>{
+    fetch('/json/volume?level=' + ccVol).then(r=>r.json()).then(d=>{
+      if (d && d.ok){ ccVolMute = !!d.mute; }
+      else showHint('系统音量没改成功');
+      paintSliders();
+    }).catch(()=>{ showHint('系统音量没改成功'); });
+  }, 90);
+}
 
 /* 控制中心以前只认键盘，用鼠标点「网络」完全没反应。补上指针：
    点圆钮 = 选中并确认；点「个性化」= 直接开面板；点面板外面 = 收起 */
@@ -1224,7 +1243,7 @@ addEventListener('click', e => {
 function ccPaint(){
   const row = CC_ROWS[ccIdx];
   [...cc.querySelectorAll('.ccBtn')].forEach((b,i)=>b.classList.toggle('on', row.type==='btnRow' && i===ccBtnIdx));
-  [...cc.querySelectorAll('.ccSlider')].forEach(s=>s.classList.toggle('on', row.type==='slider' && s.dataset.act === (row.key==='vol'?'volume':'bright')));
+  [...cc.querySelectorAll('.ccSlider')].forEach(s=>s.classList.toggle('on', row.type==='slider' && s.dataset.act === 'volume'));
   cc.querySelector('.ccWide').classList.toggle('on', row.type==='wide');
   const s = document.getElementById('ccTime'), d = document.getElementById('ccDate');
   if (s) s.textContent = document.getElementById('time').textContent;
@@ -1235,15 +1254,15 @@ function paintSliders(){
   document.getElementById('volBar').style.width = ccVol + '%';
   document.getElementById('volKnob').style.left = ccVol + '%';
   document.getElementById('volVal').textContent = ccVol;
-  document.getElementById('briBar').style.width = ccBri + '%';
-  document.getElementById('briKnob').style.left = ccBri + '%';
-  document.getElementById('briVal').textContent = ccBri;
+  const box = cc.querySelector('.ccSlider[data-act="volume"]');
+  if (box) box.classList.toggle('muted', ccVolMute || ccVol === 0);
 }
 function openCC(){
   if (ccOpen) return;
   ccOpen = true; ccIdx = 0; ccBtnIdx = 0;
   cc.classList.remove('out'); cc.classList.add('open');
   ccPaint();
+  ccVolumeGet();
   sndSelect();
 }
 function closeCC(){
@@ -1256,11 +1275,8 @@ function closeCC(){
 function ccAct(){
   const row = CC_ROWS[ccIdx];
   if (row.type === 'btnRow'){
-    if (ccBtnIdx === 1){ sndSelect(); closeCC(); openView('network', '网络'); return; }   // 网络
-    if (ccBtnIdx === 2){ sndSelect(); closeCC(); openView('remote', '遥控器'); return; }   // 设置 → 遥控器/按键
-    const label = ['信号源 HDMI 1', netSsid ? '已连接 ' + netSsid : '打开网络设置', '打开设置'][ccBtnIdx];
-    showHint(label);
-    sndSelect();
+    if (ccBtnIdx === 0){ sndSelect(); closeCC(); openView('network', '网络'); return; }   // 网络
+    if (ccBtnIdx === 1){ sndSelect(); closeCC(); openView('remote', '遥控器'); return; }   // 设置 → 遥控器/按键
   } else if (row.type === 'wide'){
     sndSelect(); openPers();
   }
@@ -1275,16 +1291,41 @@ function ccKey(k){
   else if (k === 'ArrowLeft' || k === 'ArrowRight'){
     const d = k === 'ArrowRight' ? 1 : -1;
     if (row.type === 'btnRow'){
-      ccBtnIdx = (ccBtnIdx + d + 3) % 3; sndMove(); ccPaint();
+      ccBtnIdx = (ccBtnIdx + d + 2) % 2; sndMove(); ccPaint();
     } else if (row.type === 'slider'){
-      if (row.key === 'vol') ccVol = Math.max(0, Math.min(100, ccVol + d * 4));
-      else ccBri = Math.max(0, Math.min(100, ccBri + d * 4));
-      sndMove(); ccPaint();
+      ccVolumeSet(ccVol + d * 5, true);
+      sndMove();
     }
   }
   else if (k === 'Enter' || k === ' '){ ccAct(); }
   else if (k === 'Escape' || k === 'Backspace'){ closeCC(); }
 }
+
+/* 遥控器音量键：不管控制中心开没开都直接改系统音量 */
+const VOL_KEYS = { VolumeUp: 5, AudioVolumeUp: 5, VolumeDown: -5, AudioVolumeDown: -5 };
+addEventListener('keydown', e => {
+  const step = VOL_KEYS[e.key];
+  if (step == null) return;
+  e.preventDefault();
+  ccVolumeSet(ccVol + step, true);
+  if (!ccOpen) showHint('音量 ' + ccVol);
+}, true);
+
+/* 鼠标拖 / 点音量条 */
+(function(){
+  const box = cc.querySelector('.ccSlider[data-act="volume"]');
+  if (!box) return;
+  const track = box.querySelector('.track');
+  let dragging = false;
+  const apply = e => {
+    const r = track.getBoundingClientRect();
+    if (!r.width) return;
+    ccVolumeSet((e.clientX - r.left) / r.width * 100, true);
+  };
+  track.addEventListener('mousedown', e => { dragging = true; apply(e); e.preventDefault(); });
+  addEventListener('mousemove', e => { if (dragging) apply(e); });
+  addEventListener('mouseup', () => { dragging = false; });
+})();
 
 /* ================= 个性化面板 ================= */
 const pers = document.getElementById('pers');

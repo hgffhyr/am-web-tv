@@ -263,6 +263,8 @@ async function wlanStatus() {
 /** netsh 只读系统扫描缓存，缓存可能要等几十秒才更新；
     这里先调 wlanapi.dll 的 WlanScan 强制扫一次，再等驱动写回缓存 */
 const WLAN_SCAN_PS = path.join(__dirname, "tools", "wlan-scan.ps1");
+/* 系统主音量：读/写都走这个脚本（Core Audio COM，见 tools/volume.ps1） */
+const VOLUME_PS = path.join(__dirname, "tools", "volume.ps1");
 async function forceScan() {
   await runCmd("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", WLAN_SCAN_PS], 20000);
   await new Promise(r => setTimeout(r, 3200));
@@ -1248,6 +1250,26 @@ const server = http.createServer(async (req, res) => {
       // Windows 没有命令行配对接口，交给系统的蓝牙面板
       await runCmd("cmd", ["/d", "/s", "/c", "start ms-settings:bluetooth"], 8000);
       return json(res, { ok: true });
+    }
+
+    /* ---- 系统音量：真的改 Windows 主音量（tools/volume.ps1 走 Core Audio） ---- */
+    if (u.pathname === "/json/volume") {
+      const q = u.searchParams;
+      const lv = q.get("level"), mu = q.get("mute");
+      const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", VOLUME_PS];
+      if (lv !== null) {
+        const n = Math.max(0, Math.min(100, parseInt(lv, 10) || 0));
+        args.push("-Action", "set", "-Level", String(n));
+      } else if (mu !== null) {
+        args.push("-Action", "mute", "-Mute", mu === "0" ? "0" : "1");
+      } else {
+        args.push("-Action", "get");
+      }
+      const r = await runCmd("powershell", args, 8000);
+      let d = { ok: false, error: "音量脚本无返回" };
+      const line = (r.out || "").split(/\r?\n/).filter(x => x.trim().startsWith("{")).pop();
+      if (line) { try { d = JSON.parse(line.trim()); } catch (e) {} }
+      return json(res, d);
     }
 
     /* ---- 电视端改设置（个性化面板 / 遥控） ---- */
