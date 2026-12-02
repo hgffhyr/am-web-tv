@@ -342,8 +342,13 @@ function onKey(e){
   if (zone === 'rail'){
     if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); render(); }
     else if (k === 'ArrowDown'){ railIdx = Math.min(SECS.length - 1, railIdx + 1); render(); }
-    else if (k === 'ArrowRight'){ zone = 'list'; listIdx = SEC === 'bind' ? Math.min(listIdx, ORDER.length - 1) : 0; render(); }
-    else if (k === 'Enter' || k === ' '){ SEC = SECS[railIdx]; zone = 'list'; listIdx = 0; render(); if (SEC === 'voice') startVoice(); }
+    // 只有「按键绑定」那一栏有可聚焦的行；探针/语音/设备都是纯信息面板，
+    // 以前按右会切到 list 区，但那边没有选中元素，看着就像焦点丢了
+    else if (k === 'ArrowRight'){ if (SEC === 'bind'){ zone = 'list'; listIdx = Math.min(listIdx, ORDER.length - 1); render(); } }
+    else if (k === 'Enter' || k === ' '){
+      SEC = SECS[railIdx]; listIdx = 0; zone = 'rail'; render();
+      if (SEC === 'voice') startVoice();
+    }
   } else {
     if (k === 'ArrowLeft'){ zone = 'rail'; render(); }
     else if (k === 'ArrowUp'){ if (listIdx === 0){ zone = 'rail'; } else listIdx--; render(); }

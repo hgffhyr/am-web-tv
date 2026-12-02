@@ -133,8 +133,8 @@
     border-radius:calc(32 * var(--u));
     background:rgba(255,255,255,.10);
     border:calc(1.2 * var(--u)) solid rgba(255,255,255,.20);
-    backdrop-filter:blur(30px) saturate(150%);
-    -webkit-backdrop-filter:blur(30px) saturate(150%);
+    backdrop-filter:blur(22px) saturate(145%);
+    -webkit-backdrop-filter:blur(22px) saturate(145%);
     box-shadow:
       inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.28),
       0 calc(18 * var(--u)) calc(48 * var(--u)) rgba(0,0,0,.28);
@@ -212,10 +212,10 @@
     width:calc(306 * var(--u));
     padding:calc(22 * var(--u)) calc(22 * var(--u)) calc(15 * var(--u));
     border-radius:calc(30 * var(--u));
-    background:rgba(110,112,116,.34);
+    background:rgba(110,112,116,.46);
     border:calc(1 * var(--u)) solid rgba(255,255,255,.15);
-    backdrop-filter:blur(50px) saturate(165%);
-    -webkit-backdrop-filter:blur(50px) saturate(165%);
+    backdrop-filter:blur(24px) saturate(150%);
+    -webkit-backdrop-filter:blur(24px) saturate(150%);
     box-shadow:0 calc(26 * var(--u)) calc(70 * var(--u)) rgba(0,0,0,.45);
     display:none; flex-direction:column; color:#fff;
     z-index:22;
@@ -280,7 +280,7 @@
   #pers .panel{ width:calc(600 * var(--u)); max-height:calc(536 * var(--u)); overflow:hidden;
     border-radius:calc(26 * var(--u)); padding:calc(20 * var(--u)) calc(24 * var(--u)) calc(12 * var(--u));
     background:rgba(58,58,62,.78); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
-    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    backdrop-filter:blur(24px) saturate(150%); color:#fff;
     box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
     animation:persIn .36s cubic-bezier(.22,.61,.36,1); }
   @keyframes persIn{ from{ opacity:0; transform:translateY(calc(18 * var(--u))) scale(.97); } }
@@ -302,7 +302,7 @@
   #folder .fpanel{ width:calc(752 * var(--u)); padding:calc(26 * var(--u)) calc(30 * var(--u)) calc(46 * var(--u));
     border-radius:calc(30 * var(--u)); background:rgba(44,44,48,.62);
     border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
-    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    backdrop-filter:blur(24px) saturate(150%); color:#fff;
     box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
     animation:persIn .36s cubic-bezier(.22,.61,.36,1); }
   #folder .fTitle{ font-size:calc(28 * var(--u)); font-weight:600; margin-bottom:calc(18 * var(--u)); letter-spacing:-.01em; }
@@ -318,7 +318,7 @@
   #icons .ipanel{ width:calc(720 * var(--u)); padding:calc(24 * var(--u)) calc(26 * var(--u)) calc(18 * var(--u));
     border-radius:calc(28 * var(--u)); background:rgba(52,52,56,.8);
     border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
-    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    backdrop-filter:blur(24px) saturate(150%); color:#fff;
     box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
     animation:persIn .34s cubic-bezier(.22,.61,.36,1); }
   #icons h3{ margin:0 0 calc(16 * var(--u)); font-size:calc(22 * var(--u)); font-weight:600; }
@@ -339,7 +339,7 @@
   #phone .qpanel{ display:flex; gap:calc(26 * var(--u)); align-items:center;
     width:calc(660 * var(--u)); padding:calc(26 * var(--u)); border-radius:calc(28 * var(--u));
     background:rgba(52,52,56,.84); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
-    backdrop-filter:blur(44px) saturate(160%); color:#fff;
+    backdrop-filter:blur(24px) saturate(150%); color:#fff;
     box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
     animation:persIn .34s cubic-bezier(.22,.61,.36,1); }
   #phone .qrbox{ width:calc(190 * var(--u)); height:calc(190 * var(--u)); border-radius:calc(14 * var(--u));
@@ -361,7 +361,7 @@
   #menu{ position:absolute; z-index:28; display:none; width:calc(230 * var(--u));
     padding:calc(9 * var(--u)); border-radius:calc(20 * var(--u));
     background:rgba(58,58,62,.82); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
-    backdrop-filter:blur(40px) saturate(160%); color:#fff;
+    backdrop-filter:blur(24px) saturate(150%); color:#fff;
     box-shadow:0 calc(22 * var(--u)) calc(60 * var(--u)) rgba(0,0,0,.5); }
   #menu.open{ display:block; animation:persIn .3s cubic-bezier(.22,.61,.36,1); }
   #menu .mItem{ padding:calc(10 * var(--u)) calc(14 * var(--u)); border-radius:calc(12 * var(--u));
@@ -841,6 +841,9 @@ const plateRow = document.getElementById('plateRow');
 const grid = document.getElementById('grid');
 let focusables = [];   // 扁平焦点列表：{el,row,col,plate}
 let focusIdx = 0;
+// 首次 build() 跑在 PLATE_BOTTOM / applyScroll 这些 const 初始化之前，
+// 那时候调 setFocus → layout() 会抛 TDZ 错误把整段脚本崩掉。所以初始化阶段先不碰焦点。
+let focusReady = false;
 
 function metrics(){
   const cols = SETTINGS.cols;
@@ -890,6 +893,11 @@ function tileEl(app, isPlate){
 }
 
 function build(){
+  // 重建前记住当前选中的是哪个 App，重建后原样放回去。
+  // 之前这里不恢复，导致 /json/state 或 SSE 推一次设置就把焦点环抹掉——
+  // 表现为"刚进桌面没有选中框，第一下方向键画面跳一下"。
+  const keepName = (focusables[focusIdx] && focusables[focusIdx].el && focusables[focusIdx].el.dataset)
+    ? focusables[focusIdx].el.dataset.name : '';
   applyMetrics();
   applySettings();
   const m = metrics();
@@ -933,9 +941,20 @@ function build(){
     });
     grid.appendChild(rowEl);
   });
+
+  // 焦点落回去：优先保持原来那个 App，没有了就回到第一个
+  if (focusReady && focusables.length){
+    const hit = keepName ? focusables.findIndex(f => f.el.dataset.name === keepName) : -1;
+    setFocus(hit >= 0 ? hit : Math.max(0, Math.min(focusIdx, focusables.length - 1)), true);
+  }
 }
 build();
 syncWithServer();
+// 脚本全部执行完（const 都就绪）后开启焦点，并保证首屏一定有选中框
+setTimeout(() => {
+  focusReady = true;
+  if (focusables.length && !document.querySelector('.tile.focused')) setFocus(0, true);
+}, 0);
 
 /* ================= 布局：网格裁剪区 + 行滚动 ================= */
 const PLATE_BOTTOM = 30;
@@ -1014,7 +1033,9 @@ function setFocus(i, quiet){
   focusIdx = i;
   const cur = focusables[focusIdx];
   cur.el.classList.add('focused');
-  applyScroll();
+  // 用 layout() 而不是 applyScroll：后者是 `const applyScroll = layout`，
+  // 启动时首次 build() 跑在它初始化之前，会抛 TDZ 错误并让后面整段脚本不执行
+  layout();
   if (!quiet && !hintShown){ hintShown = true; }
 }
 function focusByName(name){

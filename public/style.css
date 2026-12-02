@@ -45,14 +45,14 @@ body{
 /* ---------- 内容区 ---------- */
 #content{flex:1;position:relative;overflow:hidden;margin-top:12px}
 #scroller{position:absolute;inset:0;overflow:hidden}
-#inner{padding:0 0 200px 96px;will-change:transform;transition:transform .3s cubic-bezier(.22,.61,.36,1)}
+#inner{padding:0 0 200px 96px;will-change:transform;transition:transform .19s cubic-bezier(.22,.61,.36,1)}
 h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .shelf{margin-top:44px}
 .shelf:first-of-type{margin-top:34px}
 .shelf-head{display:flex;align-items:baseline;gap:14px;margin-bottom:20px}
 .shelf-head h2{font-size:30px;font-weight:600;margin:0;color:rgba(255,255,255,.88);letter-spacing:-.2px}
 .shelf-head span{font-size:15px;color:var(--dim)}
-.row{display:flex;gap:36px;padding:14px 96px 14px 4px;transition:transform .26s cubic-bezier(.22,.61,.36,1)}
+.row{display:flex;gap:36px;padding:14px 96px 14px 4px;transition:transform .17s cubic-bezier(.22,.61,.36,1)}
 
 /* 海报卡片 */
 .card{

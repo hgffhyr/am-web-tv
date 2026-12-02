@@ -244,11 +244,11 @@ function renderRail(){
 function renderWifi(){
   const list = $('#list');
   if (WIFI.loading && !WIFI.nets.length){
-    list.innerHTML = '<div class="card"><div class="spin"></div><div class="main"><div class="nm">正在扫描…</div><div class="sub">Windows 扫描需要几秒</div></div></div>';
+    list.innerHTML = '<div class="card' + (zone === 'list' ? ' focused' : '') + '"><div class="spin"></div><div class="main"><div class="nm">正在扫描…</div><div class="sub">Windows 扫描需要几秒</div></div></div>';
     return;
   }
   if (!WIFI.nets.length){
-    list.innerHTML = '<div class="card"><div class="main"><div class="nm">没扫到网络</div><div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
+    list.innerHTML = '<div class="card' + (zone === 'list' ? ' focused' : '') + '"><div class="main"><div class="nm">没扫到网络</div><div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
     return;
   }
   const cur = WIFI.status || {};
@@ -305,6 +305,20 @@ function renderInfo(){
     + '</div>';
 }
 
+/* 选中卡片跟着滚动：列表比一屏长时，用方向键往下走，选中框必须留在可视区里，
+   否则会跑到屏幕外面（之前就是这个问题，13 个网络往下按就看不见选中框了） */
+function keepFocusInView(){
+  if (zone !== 'list') return;
+  const box = $('#list');
+  if (!box) return;
+  const el = box.querySelector('.focused');
+  if (!el) return;
+  const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
+  const pad = 10 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1);
+  if (er.top < br.top + pad) box.scrollTop -= (br.top + pad - er.top);
+  else if (er.bottom > br.bottom - pad) box.scrollTop += (er.bottom - (br.bottom - pad));
+}
+
 function render(){
   document.getElementById('pane').classList.add('on');   // 右侧内容区默认展开
   renderRail();
@@ -312,6 +326,7 @@ function render(){
   if (SEC === 'wifi') renderWifi();
   else if (SEC === 'bt') renderBt();
   else renderInfo();
+  keepFocusInView();
   const w = WIFI.status || {};
   const conn = /connected/i.test(w.state || '');
   $('#headSub').textContent = w.present === false ? '本机没有无线网卡'
@@ -547,10 +562,14 @@ function syncWall(){
 
 (async function boot(){
   syncWall();
-  await loadStatus();
-  await loadScan();
-  await loadBt();
+  // 先把画面和选中框画出来： netsh 读状态/扫描要好几秒，
+  // 以前是全 await 完才 render，进页面会白屏 2~3 秒，看着像没反应
+  WIFI.loading = true;
   render();
+  await loadStatus();
+  render();
+  loadScan().then(() => render()).catch(() => { render(); });
+  loadBt().then(() => { if (SEC === 'bt') render(); }).catch(() => {});
   setInterval(() => { if (!busy && SEC === 'wifi' && !$('#pw').classList.contains('on')) loadStatus(); }, 8000);
 })();
 </script>

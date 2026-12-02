@@ -51,7 +51,7 @@
   #clock{font-size:.82vw;color:#b3b3b3;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 
   /* ================= 滚动区 ================= */
-  #scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth}
+  #scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden}
   #scroller::-webkit-scrollbar{width:0}
 
   /* ================= Hero ================= */
@@ -108,8 +108,8 @@
     font-size:1.12vw;font-weight:700;color:#e5e5e5;margin:0 0 1vh 3.4vw;letter-spacing:.01em;
   }
   .strip{
-    display:flex;gap:var(--gap);padding:1.35vw 3.4vw;overflow-x:auto;overflow-y:hidden;
-    scrollbar-width:none;scroll-behavior:smooth;
+    display:flex;gap:var(--gap);padding:1.8vw 3.4vw;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;
   }
   .strip::-webkit-scrollbar{height:0}
   .card{
@@ -138,12 +138,18 @@
     transform:scale(1.19);z-index:30;
     box-shadow:0 10px 34px rgba(0,0,0,.8),0 0 0 2.4px rgba(255,255,255,.94);
   }
-  .card.f::after,.card.f .label{opacity:1}
+  /* 焦点在卡片下面的圆形按钮上时：卡片只放大、不加白圈，白圈留给按钮，
+     不然屏幕上会同时出现两个选中框 */
+  .card.cur{
+    transform:scale(1.19);z-index:30;
+    box-shadow:0 10px 34px rgba(0,0,0,.8),0 0 0 1.6px rgba(255,255,255,.42);
+  }
+  .card.f::after,.card.f .label,.card.cur::after,.card.cur .label{opacity:1}
   .card .acts{
     position:absolute;left:0;right:0;bottom:.55vw;display:flex;gap:.3vw;justify-content:center;
     opacity:0;transform:translateY(4px);transition:.2s;z-index:5;pointer-events:none;
   }
-  .card.f .acts{opacity:1;transform:none}
+  .card.f .acts,.card.cur .acts{opacity:1;transform:none}
   .card .act{
     width:1.62vw;height:1.62vw;border-radius:50%;display:grid;place-items:center;
     background:rgba(30,30,30,.88);border:1.4px solid rgba(255,255,255,.6);
@@ -356,7 +362,7 @@
   let navEls = [], heroBtns = [], detBtns = [];
 
   function clearFocus() {
-    document.querySelectorAll(".f").forEach(n => n.classList.remove("f"));
+    document.querySelectorAll(".f,.cur").forEach(n => n.classList.remove("f", "cur"));
   }
 
   function paintFocus(soft) {
@@ -366,8 +372,10 @@
     else if (F.zone === "row") {
       const r = rowEls[F.row]; if (!r) return;
       const c = r.cards[F.col]; if (!c) return;
-      c.classList.add("f");
-      if (F.act >= 0 && r.acts[F.col] && r.acts[F.col][F.act]) r.acts[F.col][F.act].classList.add("f");
+      const actEl = F.act >= 0 && r.acts[F.col] ? r.acts[F.col][F.act] : null;
+      // 只在"停在卡片本身"时给卡片白圈；进了操作按钮就换成卡片放大 + 按钮白圈
+      c.classList.add(actEl ? "cur" : "f");
+      if (actEl) actEl.classList.add("f");
       if (!soft) ensureRowVisible(r, c);
     }
     else if (F.zone === "detail") { detBtns[F.det] && detBtns[F.det].classList.add("f"); }
@@ -382,16 +390,17 @@
     const right = left + card.offsetWidth * 1.19;
     const vw = strip.clientWidth;
     const target = strip.scrollLeft;
-    if (left < target + 10) strip.scrollTo({ left: Math.max(0, left - vw * 0.06), behavior: "smooth" });
-    else if (right > target + vw - 10) strip.scrollTo({ left: right - vw + vw * 0.1, behavior: "smooth" });
+    // 电视上必须一步到位：平滑滚动会晚 300~400ms 才追上来，看着像卡顿
+    if (left < target + 10) strip.scrollLeft = Math.max(0, left - vw * 0.06);
+    else if (right > target + vw - 10) strip.scrollLeft = right - vw + vw * 0.1;
     // 纵向：同一行内左右移动不动页面，换行才动，避免画面来回抖
     if (r.el === lastRowEl) return;
+    lastRowEl = r.el;
     const sc = $("#scroller");
-    const rect = r.el.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
     const minTop = 52, maxBottom = innerHeight - 18;
-    if (rect.top < minTop) { lastRowEl = r.el; sc.scrollTo({ top: sc.scrollTop + rect.top - 64, behavior: "smooth" }); }
-    else if (rect.bottom > maxBottom) { lastRowEl = r.el; sc.scrollTo({ top: sc.scrollTop + rect.bottom - maxBottom, behavior: "smooth" }); }
-    else { lastRowEl = r.el; }
+    if (cr.top < minTop) sc.scrollTop += cr.top - minTop - 12;
+    else if (cr.bottom > maxBottom) sc.scrollTop += cr.bottom - maxBottom + 12;
   }
 
   /* ---------------- 顶栏 ---------------- */
