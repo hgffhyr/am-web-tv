@@ -104,16 +104,8 @@
     -webkit-backdrop-filter:blur(calc(16 * var(--u))) saturate(1.25);
     transition:opacity .4s ease, transform .4s ease;
   }
-  /* 个性化：时钟大小与位置 */
-  #tv.clockBig #clock{ transform:scale(1.25); transform-origin:left top; }
-  #tv.clockBottom #clock{ top:auto; bottom:calc(186 * var(--u)); }
-  /* 个性化：不显示 App 名称 */
-  #tv.noNames .tile .name{ display:none; }
-  /* 个性化：焦点样式 */
-  #tv.focusGlass .tile.focused::after{ border-color:transparent; background:rgba(255,255,255,.22);
-    backdrop-filter:blur(calc(3 * var(--u))); box-shadow:none; }
-  #tv.focusSoft .tile.focused{ transform:scale(1.09); }
-  #tv.focusSoft .tile.focused::after{ border-color:rgba(255,255,255,.55); }
+  /* 个性化：焦点样式已定稿 —— 像 Apple TV 那样靠"磁贴放大 + 上浮 + 投影"表示选中，
+     不再画白描边框 */
   #date{ display:none; }
   #time{
     font-size:calc(31 * var(--u)); font-weight:600; line-height:1;
@@ -140,7 +132,7 @@
     position:absolute; left:calc(30 * var(--u)); right:calc(30 * var(--u));
     bottom:calc(30 * var(--u));
     z-index:10;
-    padding:calc(20 * var(--u)) calc(26 * var(--u)) calc(44 * var(--u));
+    padding:calc(28 * var(--u)) calc(26 * var(--u)) calc(46 * var(--u));
     border-radius:calc(32 * var(--u));
     background:rgba(255,255,255,.10);
     border:calc(1.2 * var(--u)) solid rgba(255,255,255,.20);
@@ -187,18 +179,15 @@
   .tile .ico svg{ height:calc(40 * var(--u)); width:auto; fill:#fff; }
   .tile.labeled .ico{ flex-direction:column; gap:calc(7 * var(--u)); font-size:calc(15 * var(--u)); }
   .tile.labeled .ico svg{ height:calc(34 * var(--u)); }
-  /* 焦点：1.15 倍 + 5dp 外白环 + 投影 */
+  /* 焦点：Apple TV 式——放大上浮 + 深投影，不画白环 */
   .tile.focused{
-    transform:scale(1.15);
-    box-shadow:0 calc(12 * var(--u)) calc(28 * var(--u)) rgba(0,0,0,.45);
+    transform:scale(1.16) translateY(calc(-1 * var(--u)));
+    box-shadow:0 calc(18 * var(--u)) calc(36 * var(--u)) rgba(0,0,0,.55);
+    filter:brightness(1.06);
     z-index:5;
   }
-  .tile.focused::after{
-    content:""; position:absolute; inset:calc(-5 * var(--u));
-    border:calc(3 * var(--u)) solid rgba(255,255,255,.95);
-    border-radius:calc(16 * var(--u));
-    pointer-events:none;
-  }
+  .tile.focused::after{ display:none; }
+  .tile.focused .name{ opacity:1; color:#fff; font-weight:600; }
   .tile.pressing{ transform:scale(1.05); }
 
   /* 文件夹磁贴 */
@@ -877,12 +866,14 @@ function saveSettings(){
   } catch(e){}
 }
 function applySettings(){
-  const tv = document.getElementById('tv');
-  tv.classList.toggle('clockBig', !!SETTINGS.clockBig);
-  tv.classList.toggle('clockBottom', !!SETTINGS.clockBottom);
-  tv.classList.toggle('noNames', !SETTINGS.names);
-  tv.classList.toggle('focusGlass', SETTINGS.focusStyle === 'glass');
-  tv.classList.toggle('focusSoft', SETTINGS.focusStyle === 'soft');
+  /* 这几项个性化开关已经撤掉：列数、排数、时钟大小/位置、App 名称、焦点样式
+     一律钉死成定稿的样子，老版本留在 localStorage / 服务端的值不再生效 */
+  SETTINGS.cols = 5;
+  SETTINGS.rows = 1;
+  SETTINGS.clockBig = false;
+  SETTINGS.clockBottom = false;
+  SETTINGS.names = true;
+  SETTINGS.focusStyle = 'zoom';
   applyWall();
 }
 /* 预生成一张"缩小 + 模糊"的壁纸，给控制中心和设置面板当玻璃底。
@@ -1378,20 +1369,11 @@ const persList = document.getElementById('persList');
 let persOpen = false, persIdx = 0;
 const PERS_ROWS = [
   { key:'wall', label:'壁纸', opts:['当前照片','每日一图','动态航拍'] },
-  { key:'cols', label:'每排 App', opts:['4','5','6'] },
-  { key:'rows', label:'排数', opts:['单排','双排'] },
-  { key:'clockBig', label:'时钟大小', opts:['标准','大'] },
-  { key:'clockBottom', label:'时钟位置', opts:['左上','左下'] },
-  { key:'names', label:'App 名称', opts:['显示','隐藏'] },
-  { key:'focusStyle', label:'焦点样式', opts:['白描边','玻璃','柔和'] },
-  { key:'sound', label:'按键声音', opts:['开','关'] },
   { key:'saverSec', label:'屏幕保护', opts:['关闭','30 秒','1 分钟','3 分钟'] },
   { key:'saverSource', label:'屏保内容', opts:['航拍视频','照片轮换','时钟'] },
   { key:'phone', label:'用手机整理', opts:['打开二维码'] }
 ];
 const PERS_VALS = {
-  cols:[4,5,6], rows:[1,2], clockBig:[false,true], clockBottom:[false,true],
-  names:[true,false], focusStyle:['ring','glass','soft'], sound:[true,false],
   saverSec:[0,30,60,180], saverSource:['aerial','photos','clock']
 };
 let persWall = 0;
