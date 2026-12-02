@@ -422,6 +422,83 @@ async function R12(c) {
 }
 
 /* =============================================================
+   R13 控制中心进设置不许顺手开应用
+   —— keydown 里 ccAct 关掉控制中心并把视图打开，紧接着的 keyup Enter
+      以前没有 viewOpen 判断，会 openApp(焦点磁贴) 把音乐开在背后。
+   ============================================================= */
+const APPSTATE = `(function(){
+  var h=document.getElementById('appHost');
+  var af=document.getElementById('appFrame'), tf=document.getElementById('toolFrame');
+  var v=document.getElementById('view');
+  return JSON.stringify({
+    host: !!(h && h.classList.contains('on')),
+    music: !!(af && af.src), tool: !!(tf && tf.src),
+    view: v.classList.contains('on') ? (v.getAttribute('data-v')||'') : ''
+  });
+})()`;
+
+async function R13(c) {
+  await goHome(c);
+  await sleep(400);
+
+  await key(c, "ArrowUp");            // 第 0 排按上 → 控制中心
+  await sleep(450);
+  const open = await evalJS(c, "document.getElementById('cc').classList.contains('open')");
+  if (!open) return bad("R13 控制中心开视图", "按↑没能打开控制中心");
+
+  await key(c, "ArrowRight");          // 0 信号源 → 1 网络
+  await sleep(200);
+  await key(c, "Enter");
+  await sleep(1400);
+
+  const kb = JSON.parse(await evalJS(c, APPSTATE));
+  const p1 = [];
+  if (kb.view !== "network") p1.push("视图没打开（view=" + kb.view + "）");
+  if (kb.host) p1.push("appHost 被打开（应用跑到视图背后了）");
+  if (kb.music) p1.push("音乐 iframe 被加载");
+  if (kb.tool) p1.push("toolFrame 被加载");
+  if (p1.length) bad("R13 键盘进设置不连带开应用", p1.join("；"));
+  else ok("R13 键盘进设置不连带开应用", "只有视图，appHost 保持关闭");
+
+  // 视图开着时按 Enter（选中左栏 Wi-Fi，只读状态不连网）也不许开应用
+  await goHome(c);
+  await sleep(400);
+  await key(c, "ArrowUp"); await sleep(400);
+  await key(c, "ArrowRight"); await sleep(150);
+  await key(c, "Enter"); await sleep(1300);
+  await key(c, "Enter");                        // 在视图里确认「Wi-Fi」分区
+  await sleep(900);
+  const inView = JSON.parse(await evalJS(c, APPSTATE));
+  const p2 = [];
+  if (inView.view !== "network") p2.push("视图被关掉了");
+  if (inView.host || inView.music || inView.tool) p2.push("视图里按 Enter 把应用开起来了");
+  if (p2.length) bad("R13 视图内 Enter 不外泄", p2.join("；"));
+  else ok("R13 视图内 Enter 不外泄", "视图仍是前台，appHost 关闭");
+
+  await goHome(c);
+  await sleep(400);
+
+  // 鼠标点控制中心圆钮：以前完全没反应
+  await key(c, "ArrowUp"); await sleep(450);
+  await evalJS(c, `(function(){
+    var b=document.querySelectorAll('#cc .ccBtn')[1];
+    var r=b.getBoundingClientRect();
+    var ev=new MouseEvent('click',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2});
+    b.dispatchEvent(ev);
+  })()`);
+  await sleep(1300);
+  const mouse = JSON.parse(await evalJS(c, APPSTATE));
+  const p3 = [];
+  if (mouse.view !== "network") p3.push("点圆钮没能打开网络视图（view=" + mouse.view + "）");
+  if (mouse.host) p3.push("点圆钮顺带打开了应用");
+  if (p3.length) bad("R13 鼠标点控制中心", p3.join("；"));
+  else ok("R13 鼠标点控制中心", "圆钮可直接点开视图，不开应用");
+
+  await goHome(c);
+  await sleep(300);
+}
+
+/* =============================================================
    跑
    ============================================================= */
 (async () => {
@@ -444,7 +521,8 @@ async function R12(c) {
 
     const cases = [
       ["R1", R1], ["R2", R2], ["R3", R3], ["R4", R4], ["R5", R5], ["R6", R6],
-      ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11], ["R12", R12]
+      ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11], ["R12", R12],
+      ["R13", R13]
     ];
     for (const [id, fn] of cases) {
       console.log(">> " + id);

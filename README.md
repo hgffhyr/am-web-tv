@@ -308,7 +308,7 @@ node test\regression.js
 可选环境变量：`BASE`（默认 `http://127.0.0.1:8787`）、`CDP_PORT`（默认 9333）、`SHOT_DIR`（给了就把每步截图存到该目录）。
 
 - `test/cdp.js` —— 无依赖 CDP 驱动，导出 `launch/connect/key/shot/evalJS/sleep/waitFor`
-- `test/regression.js` —— 12 组用例，都是"踩过并修过"的坑，改坏了会立刻红
+- `test/regression.js` —— 13 组用例，都是"踩过并修过"的坑，改坏了会立刻红
 - `test/png.js` —— 手写的最小 PNG 解码 + 12×12 平均色网格，用来算两张截图的差异/亮度（诊断壁纸闪烁时写的）
 - `test/diag-view.js` —— 视图挂载/返回/壁纸序列/控制台报错的诊断脚本，截图写到 `out/view/`
 - `test/diag-backflash*.js` —— 当初追"返回桌面闪一下别的壁纸"用的录帧脚本，留作工具
@@ -327,6 +327,7 @@ node test\regression.js
 | R10 | 从设置视图返回桌面，壁纸 URL 不变、不被重新请求 |
 | R11 | 返回桌面无长任务、退出 < 800ms、焦点已恢复 |
 | R12 | 网络/遥控器是**主页内的视图**：rail=3、没有 iframe、进入时不请求 `/wall.png` 和 `/u/*.jpeg`、退出后 DOM 清空、进出壁纸同一张 |
+| R13 | 控制中心（键盘和鼠标两条路）开设置时**不连带打开应用**：视图开在 `appHost` 之上，`appHost` 必须保持关闭；视图里按 Enter 也不许把应用撬开 |
 
 注意：
 

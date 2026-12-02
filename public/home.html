@@ -1181,6 +1181,25 @@ const CC_ROWS = [
 ];
 let ccBtnIdx = 0;
 
+/* 控制中心以前只认键盘，用鼠标点「网络」完全没反应。补上指针：
+   点圆钮 = 选中并确认；点「个性化」= 直接开面板；点面板外面 = 收起 */
+cc.addEventListener('click', e => {
+  if (!ccOpen) return;
+  const wide = e.target.closest('.ccWide');
+  if (wide){ ccIdx = CC_ROWS.length - 1; ccPaint(); ccAct(); return; }
+  const btn = e.target.closest('.ccBtn');
+  if (btn){
+    const i = [...cc.querySelectorAll('.ccBtn')].indexOf(btn);
+    if (i >= 0){ ccIdx = 0; ccBtnIdx = i; ccPaint(); ccAct(); }
+  }
+});
+addEventListener('click', e => {
+  if (!ccOpen) return;
+  if (e.target.closest && e.target.closest('#cc')) return;
+  if (e.target.closest && e.target.closest('.tile')) return;   /* 桌面磁贴自己会开应用，别抢 */
+  closeCC();
+}, true);
+
 function ccPaint(){
   const row = CC_ROWS[ccIdx];
   [...cc.querySelectorAll('.ccBtn')].forEach((b,i)=>b.classList.toggle('on', row.type==='btnRow' && i===ccBtnIdx));
@@ -1778,6 +1797,12 @@ addEventListener('keyup', e => {
   clearTimeout(holdTimer);
   if (holdFired) return;
   if (ccOpen || menuOpen || persOpen || MUSIC.open || moveMode || saverOpen || folderOpen || iconsOpen || phoneOpen) return;
+  /* 视图（网络/遥控器）开着自己处理 Enter —— 但 keydown 阶段 ccAct 可能刚把控制中心关掉，
+     到这里 ccOpen 已经是 false，如果不挡就会顺手把焦点磁贴的应用（音乐）也开起来。
+     应用 iframe 在前台同理。 */
+  if (viewOpen()) return;
+  const _h = document.getElementById('appHost');
+  if (_h && _h.classList.contains('on')) return;
   const f = focusables[focusIdx];
   if (!f) return;
   f.el.classList.add('pressing');
