@@ -319,7 +319,9 @@
   var jumpT = 0;
   function markJump() {
     var now = Date.now();
-    if (now - jumpT < 320) inner.classList.add("jump");
+    /* 只有真正的连发（间隔 < 90ms，长按就是这样）才关过渡；
+       正常一下一下按（100～200ms 一次）保留缓动，否则整屏会硬跳一下 */
+    if (now - jumpT < 90) inner.classList.add("jump");
     jumpT = now;
     clearTimeout(markJump._t);
     markJump._t = setTimeout(function () { inner.classList.remove("jump"); }, 160);
@@ -402,14 +404,18 @@
       var dy = 0;
       if (r.bottom > botLimit) dy = (botLimit - r.bottom) / scale;
       if (r.top + dy * scale < topLimit) dy = (topLimit - r.top) / scale;
-      if (Math.abs(dy) < 4) return;
+      /* 小偏差不管：几十像素的补偿会让画面先滚到位、再抖一下，看着像"奇怪的跳动" */
+      if (Math.abs(dy) < 110) return;
       var ny = y + dy;
       if (ny > 0) ny = 0;
       var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
       if (-ny > maxUp) ny = -maxUp;
       if (Math.abs(ny - y) > 0.5) {
+        inner.classList.add("jump");          // 补偿一次性到位，别再滑一段
         inner.style.transform = "translateY(" + ny + "px)";
         inner.dataset.ty = ny;
+        clearTimeout(guardFocusLater._jt);
+        guardFocusLater._jt = setTimeout(function () { inner.classList.remove("jump"); }, 80);
       }
     }, 230);
   }
