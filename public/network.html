@@ -178,6 +178,7 @@
   <div id="toast"></div>
 </div>
 
+<script src="/tvkey.js"></script>
 <script>
 /* ================= 舞台尺寸：按 960dp 基准算 --u ================= */
 /* ================= 尺寸交给 CSS（见 :root 的 --u），这里只留一个空函数给老引用 ================= */
@@ -515,6 +516,12 @@ document.addEventListener('click', e => {
   const r = e.target.closest('.railItem');
   if (r){ zone = 'rail'; railIdx = RAIL.indexOf(r); render(); activate(); }
 });
+
+/* 遥控器的「返回」键有时是 BrowserBack、「主页」是 Home，统一交给按键层 */
+if (window.TVKey){
+  TVKey.on('back', () => { location.href = '/home.html'; });
+  TVKey.on('home', () => { location.href = '/home.html'; });
+}
 
 /* ================= 启动 ================= */
 /* 背景跟随主界面的个性化设置，别进设置页就换一张脸 */

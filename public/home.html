@@ -476,7 +476,23 @@
       linear-gradient(104deg, rgba(0,0,0,.46) 0%, rgba(0,0,0,.22) 26%, rgba(0,0,0,0) 52%),
       linear-gradient(180deg, rgba(0,0,0,.30) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 68%, rgba(0,0,0,.42) 100%); }
   #clock{ text-shadow:0 calc(2 * var(--u)) calc(22 * var(--u)) rgba(0,0,0,.5); }
-  #gridWrap{ text-shadow:0 calc(1 * var(--u)) calc(10 * var(--u)) rgba(0,0,0,.55); }</style>
+  #gridWrap{ text-shadow:0 calc(1 * var(--u)) calc(10 * var(--u)) rgba(0,0,0,.55); }
+
+  /* ===== 语音浮层（遥控器语音键触发） ===== */
+  #voice{ position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(2,5,10,.66); backdrop-filter:blur(calc(9 * var(--u))); z-index:70; }
+  #voice.on{ display:flex; }
+  #voiceBox{ width:calc(620 * var(--u)); padding:calc(38 * var(--u)); border-radius:calc(26 * var(--u)); text-align:center;
+    background:rgba(28,36,50,.86); border:calc(1.2 * var(--u)) solid rgba(255,255,255,.18);
+    box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.6); }
+  #voiceBox .mic{ width:calc(84 * var(--u)); height:calc(84 * var(--u)); margin:0 auto calc(18 * var(--u)); border-radius:50%;
+    display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.1);
+    border:calc(1.4 * var(--u)) solid rgba(255,255,255,.22); }
+  #voiceBox .mic svg{ width:calc(36 * var(--u)); height:calc(36 * var(--u)); fill:#fff; }
+  #voiceBox .mic.live{ background:rgba(90,150,255,.3); border-color:#7fb4ff; animation:vpulse 1.2s ease-in-out infinite; }
+  @keyframes vpulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(127,180,255,.55);} 50%{ box-shadow:0 0 0 calc(20 * var(--u)) rgba(127,180,255,0);} }
+  #vSaid{ font-size:calc(24 * var(--u)); font-weight:600; min-height:calc(34 * var(--u)); }
+  #vHint{ margin-top:calc(10 * var(--u)); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.55); }</style>
 </head>
 <body>
 <div id="appHost"><iframe id="appFrame" title="Apple Music"></iframe></div>
@@ -651,6 +667,16 @@
   <div id="hint"></div>
 </div>
 
+<!-- 语音浮层 -->
+<div id="voice">
+  <div id="voiceBox">
+    <div class="mic"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2z"/></svg></div>
+    <div id="vSaid">在听…</div>
+    <div id="vHint">试试「打开网易云」「下一个」「回主页」 · Esc 关闭</div>
+  </div>
+</div>
+
+<script src="/tvkey.js"></script>
 <script>
 /* ================= 数据 ================= */
 const apps = [
@@ -1086,6 +1112,7 @@ function ccAct(){
   const row = CC_ROWS[ccIdx];
   if (row.type === 'btnRow'){
     if (ccBtnIdx === 1){ sndSelect(); location.href = '/network.html'; return; }   // 网络 → 全屏网络页
+    if (ccBtnIdx === 2){ sndSelect(); location.href = '/remote-control.html'; return; }   // 设置 → 遥控器/按键
     const label = ['信号源 HDMI 1', netSsid ? '已连接 ' + netSsid : '打开网络设置', '打开设置'][ccBtnIdx];
     showHint(label);
     sndSelect();
@@ -1646,6 +1673,101 @@ document.addEventListener('contextmenu', e => {
   if (i >= 0){ setFocus(i, true); openMenu(tile); }
 });
 scheduleIdle();
+
+/* ================= 蓝牙遥控器：按键层 + 语音 =================
+   遥控器配对后就是个 HID 键盘，按键经 tvkey.js 归一成动作。
+   语音键只能当触发器：公模遥控器的麦克风走私有 BLE，Windows 拿不到那路音频，
+   收音一律用电脑麦克风 + 浏览器自带识别。 */
+const VR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let vRec = null, vOn = false;
+
+function vShow(txt, hint){
+  document.getElementById('vSaid').textContent = txt;
+  if (hint != null) document.getElementById('vHint').textContent = hint;
+}
+function vOpen(){ document.getElementById('voice').classList.add('on'); }
+function vClose(){
+  const el = document.getElementById('voice');
+  el.classList.remove('on');
+  const mic = el.querySelector('.mic'); if (mic) mic.classList.remove('live');
+  if (vRec){ try { vRec.stop(); } catch (e) {} }
+  vOn = false;
+}
+
+function vRun(cmd){
+  if (!cmd) return;
+  if (cmd.type === 'open'){
+    const want = String(cmd.name || '').toLowerCase();
+    const hit = focusables.find(f => (f.el.dataset.name || '').toLowerCase().includes(want));
+    if (hit){
+      vShow('打开 ' + hit.el.dataset.name, '识别：' + (cmd.name || ''));
+      setTimeout(() => {
+        vClose();
+        setFocus(focusables.indexOf(hit), true);
+        dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      }, 520);
+      return;
+    }
+    vShow('没找到「' + (cmd.name || '') + '」', '可以说应用名，也可以说「回主页」');
+    return;
+  }
+  if (cmd.type === 'home'){ vClose(); return; }
+  if (cmd.type === 'search'){ vShow('搜索：' + (cmd.text || ''), '搜索功能还在接，先记下了'); return; }
+  if (cmd.type === 'next' || cmd.type === 'prev' || cmd.type === 'playpause'){
+    vShow('媒体控制：' + cmd.type, '这组命令要播放器页面接住');
+    return;
+  }
+  vShow('没听懂', '试试「打开网易云」「回主页」');
+}
+
+function vStart(){
+  if (!VR){ vOpen(); vShow('浏览器不支持语音识别', 'Edge 需要联网并允许麦克风'); return; }
+  vOpen();
+  vShow('在听…', '试试「打开网易云」「下一个」「回主页」');
+  const mic = document.querySelector('#voice .mic');
+  if (mic) mic.classList.add('live');
+  vRec = new VR();
+  vRec.lang = 'zh-CN';
+  vRec.interimResults = true;
+  vRec.continuous = false;
+  vOn = true;
+  vRec.onresult = ev => {
+    let txt = '', final = false;
+    for (let i = ev.resultIndex; i < ev.results.length; i++){
+      txt += ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) final = true;
+    }
+    if (txt) vShow(txt, '');
+    if (final){
+      const t = txt.replace(/\s+/g, '');
+      let cmd = { type: 'unknown' };
+      if (/^(打开|启动|进入)(.+)$/.test(t)) cmd = { type: 'open', name: t.replace(/^(打开|启动|进入)/, '') };
+      else if (/^(搜索|搜|找)(.+)$/.test(t)) cmd = { type: 'search', text: t.replace(/^(搜索|搜|找)/, '') };
+      else if (/^(下一个|下一首)/.test(t)) cmd = { type: 'next' };
+      else if (/^(上一个|上一首)/.test(t)) cmd = { type: 'prev' };
+      else if (/(暂停|播放)/.test(t)) cmd = { type: 'playpause' };
+      else if (/(主页|桌面|回首页)/.test(t)) cmd = { type: 'home' };
+      vRun(cmd);
+    }
+  };
+  vRec.onerror = ev => {
+    vShow('没听清', '错误：' + (ev.error || '未知') + '（检查麦克风权限）');
+    if (mic) mic.classList.remove('live');
+  };
+  vRec.onend = () => { vOn = false; if (mic) mic.classList.remove('live'); };
+  try { vRec.start(); } catch (e) { vShow('启动失败', String(e.message || e)); }
+}
+
+if (window.TVKey){
+  TVKey.on('voice', () => vStart());
+  TVKey.on('menu', () => { if (!ccOpen) openCC(); });
+}
+document.addEventListener('keydown', e => {
+  if (document.getElementById('voice').classList.contains('on') && (e.key === 'Escape' || e.key === 'Backspace')){
+    vClose(); e.preventDefault();
+  }
+}, true);
+document.getElementById('voice').addEventListener('click', () => { if (!vOn) vStart(); });
 
 /* ================= Apple Music（遥控器焦点层） ================= */
 const MUSIC_TABS = ['立即收听', '浏览', '广播', '搜索', '资料库'];

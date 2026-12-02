@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>遥控器 · Aerial</title>
+<style>
+  :root{ --u: min(0.1042vw, 0.1852vh); }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; background:#05070c; overflow:hidden; }
+  body{ font-family:"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; color:#fff; -webkit-font-smoothing:antialiased; user-select:none; }
+  #tv{ position:absolute; inset:0; overflow:hidden; background:#0a1420; }
+
+  .wall{ position:absolute; inset:0; background-color:#0a1420; background-image:url('/wall.png');
+    background-position:center; background-size:cover; transform:scale(1.04); filter:blur(calc(6 * var(--u))) saturate(115%) brightness(.5); }
+  .wall .dim{ position:absolute; inset:0; background:#000; opacity:var(--dim,.42); }
+  .wall .vig{ position:absolute; inset:0;
+    background:radial-gradient(140% 100% at 50% 30%, transparent 30%, rgba(0,0,0,.6) 100%),
+               linear-gradient(180deg, rgba(0,0,0,.5) 0%, transparent 40%, rgba(0,0,0,.6) 100%); }
+
+  #head{ position:absolute; left:calc(56 * var(--u)); top:calc(38 * var(--u)); }
+  #head .t{ font-size:calc(28 * var(--u)); font-weight:700; letter-spacing:-.02em; }
+  #head .s{ margin-top:calc(5 * var(--u)); font-size:calc(14 * var(--u)); font-weight:500; color:rgba(255,255,255,.6); }
+
+  #rail{ position:absolute; left:calc(56 * var(--u)); top:calc(124 * var(--u)); width:calc(190 * var(--u)); display:flex; flex-direction:column; gap:calc(6 * var(--u)); }
+  .railItem{ padding:calc(13 * var(--u)) calc(17 * var(--u)); border-radius:calc(13 * var(--u)); font-size:calc(17 * var(--u)); font-weight:600;
+    color:rgba(255,255,255,.7); transition:transform .18s ease, background .18s ease, color .18s ease; }
+  .railItem.focused{ color:#fff; background:rgba(255,255,255,.14); transform:scale(1.04);
+    box-shadow:inset 0 0 0 calc(1.6 * var(--u)) rgba(255,255,255,.5); }
+
+  #pane{ position:absolute; left:calc(288 * var(--u)); right:calc(56 * var(--u)); top:calc(124 * var(--u)); bottom:calc(76 * var(--u)); display:flex; flex-direction:column; }
+
+  .list{ flex:1; overflow-y:auto; padding-right:calc(8 * var(--u)); display:flex; flex-direction:column; gap:calc(10 * var(--u)); scrollbar-width:none; }
+  .list::-webkit-scrollbar{ display:none; }
+
+  .card{ display:flex; align-items:center; gap:calc(18 * var(--u)); padding:calc(15 * var(--u)) calc(22 * var(--u)); border-radius:calc(16 * var(--u));
+    background:rgba(255,255,255,.08); border:calc(1.2 * var(--u)) solid rgba(255,255,255,.13);
+    backdrop-filter:blur(24px) saturate(150%); transition:transform .18s cubic-bezier(.2,.8,.3,1), background .18s; }
+  .card.focused{ transform:scale(1.02); background:rgba(255,255,255,.17);
+    box-shadow:0 0 0 calc(2.2 * var(--u)) rgba(255,255,255,.85), 0 calc(16 * var(--u)) calc(40 * var(--u)) rgba(0,0,0,.45); }
+  .card .main{ flex:1; min-width:0; }
+  .card .nm{ font-size:calc(18 * var(--u)); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .sub{ margin-top:calc(4 * var(--u)); font-size:calc(12.5 * var(--u)); font-weight:500; color:rgba(255,255,255,.58);
+    display:flex; gap:calc(8 * var(--u)); align-items:center; white-space:nowrap; overflow:hidden; }
+  .code{ font-family:ui-monospace,Consolas,monospace; font-size:calc(12 * var(--u)); padding:calc(2 * var(--u)) calc(8 * var(--u));
+    border-radius:calc(6 * var(--u)); background:rgba(255,255,255,.12); color:#cfe6ff; }
+  .key{ font-family:ui-monospace,Consolas,monospace; font-size:calc(13 * var(--u)); padding:calc(3 * var(--u)) calc(11 * var(--u));
+    border-radius:calc(8 * var(--u)); background:rgba(255,255,255,.16); font-weight:600; }
+  .key.unset{ background:rgba(255,140,140,.18); color:#ffb3b3; }
+  .pill{ padding:calc(2 * var(--u)) calc(9 * var(--u)); border-radius:calc(20 * var(--u)); font-size:calc(11.5 * var(--u)); font-weight:600;
+    background:rgba(90,200,140,.22); color:#8fe3b0; }
+  .pill.gray{ background:rgba(255,255,255,.12); color:rgba(255,255,255,.7); }
+
+  /* 探针大标题 */
+  .probeHead{ display:flex; align-items:center; gap:calc(16 * var(--u)); margin-bottom:calc(12 * var(--u)); }
+  .probeHead .big{ font-size:calc(15 * var(--u)); font-weight:600; color:rgba(255,255,255,.6); }
+  .dot{ width:calc(10 * var(--u)); height:calc(10 * var(--u)); border-radius:50%; background:#5ad48c; box-shadow:0 0 0 calc(4 * var(--u)) rgba(90,212,140,.18); }
+
+  #foot{ position:absolute; left:calc(288 * var(--u)); right:calc(56 * var(--u)); bottom:calc(34 * var(--u));
+    display:flex; gap:calc(14 * var(--u)); font-size:calc(12.5 * var(--u)); color:rgba(255,255,255,.48); font-weight:500; }
+  #foot .st{ margin-left:auto; color:rgba(255,255,255,.8); font-weight:600; }
+
+  /* 绑定弹层 */
+  #cap{ position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(2,5,10,.7); backdrop-filter:blur(calc(8 * var(--u))); z-index:40; }
+  #cap.on{ display:flex; }
+  #capBox{ width:calc(560 * var(--u)); padding:calc(34 * var(--u)); border-radius:calc(22 * var(--u)); text-align:center;
+    background:rgba(28,36,50,.9); border:calc(1.2 * var(--u)) solid rgba(255,255,255,.18); box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.6); }
+  #capBox h3{ font-size:calc(19 * var(--u)); font-weight:600; }
+  #capBox .hint{ margin-top:calc(8 * var(--u)); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.6); }
+  #capKey{ margin-top:calc(20 * var(--u)); font-family:ui-monospace,Consolas,monospace; font-size:calc(26 * var(--u)); font-weight:700; min-height:calc(38 * var(--u)); color:#9fd0ff; }
+
+  /* 语音 */
+  .mic{ width:calc(76 * var(--u)); height:calc(76 * var(--u)); border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.1); border:calc(1.4 * var(--u)) solid rgba(255,255,255,.22); margin-bottom:calc(16 * var(--u)); }
+  .mic svg{ width:calc(34 * var(--u)); height:calc(34 * var(--u)); fill:#fff; }
+  .mic.live{ background:rgba(90,150,255,.28); border-color:#7fb4ff; animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(127,180,255,.5);} 50%{ box-shadow:0 0 0 calc(18 * var(--u)) rgba(127,180,255,0);} }
+  #said{ font-size:calc(22 * var(--u)); font-weight:600; min-height:calc(32 * var(--u)); letter-spacing:-.01em; }
+  #saidHint{ margin-top:calc(8 * var(--u)); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.55); }
+  .cmds{ margin-top:calc(18 * var(--u)); display:flex; flex-wrap:wrap; gap:calc(8 * var(--u)); }
+  .cmds span{ font-size:calc(12.5 * var(--u)); padding:calc(5 * var(--u)) calc(11 * var(--u)); border-radius:calc(20 * var(--u));
+    background:rgba(255,255,255,.1); color:rgba(255,255,255,.75); }
+  #toast{ position:absolute; left:50%; bottom:calc(100 * var(--u)); transform:translateX(-50%);
+    padding:calc(11 * var(--u)) calc(22 * var(--u)); border-radius:calc(13 * var(--u)); background:rgba(20,26,36,.92);
+    border:calc(1 * var(--u)) solid rgba(255,255,255,.18); font-size:calc(13.5 * var(--u)); font-weight:600; opacity:0; transition:opacity .2s; }
+  #toast.on{ opacity:1; }
+</style>
+</head>
+<body>
+<div id="tv">
+  <div class="wall"><div class="dim"></div><div class="vig"></div></div>
+
+  <div id="head">
+    <div class="t">遥控器</div>
+    <div class="s" id="headSub">蓝牙遥控器按键与语音</div>
+  </div>
+
+  <div id="rail">
+    <div class="railItem" data-sec="probe">按键探针</div>
+    <div class="railItem" data-sec="bind">按键绑定</div>
+    <div class="railItem" data-sec="voice">语音</div>
+    <div class="railItem" data-sec="dev">设备</div>
+  </div>
+
+  <div id="pane"><div class="list" id="list"></div></div>
+
+  <div id="foot">
+    <span>↑↓ 选择 · Enter 确认 · ← 返回分区 · Esc 退出</span>
+    <span class="st" id="footSt"></span>
+  </div>
+
+  <div id="cap"><div id="capBox">
+    <h3 id="capTitle">请按遥控器上的键</h3>
+    <div class="hint">按下要绑定的那个键，Esc 取消</div>
+    <div id="capKey">等待中…</div>
+  </div></div>
+
+  <div id="toast"></div>
+</div>
+
+<script src="/tvkey.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let toastT = 0;
+function toast(m, ms = 2400){ const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+
+const SECS = ['probe', 'bind', 'voice', 'dev'];
+const LABEL = { probe: '按键探针', bind: '按键绑定', voice: '语音', dev: '设备' };
+const ACTION_NAME = {
+  up: '上', down: '下', left: '左', right: '右', ok: '确定', back: '返回', home: '主页',
+  menu: '菜单', volup: '音量+', voldown: '音量-', mute: '静音', playpause: '播放/暂停',
+  next: '下一个', prev: '上一个', search: '搜索', voice: '语音键', power: '电源'
+};
+const ORDER = ['up','down','left','right','ok','back','home','menu','search','playpause','next','prev','volup','voldown','mute','voice'];
+
+let SEC = 'probe', zone = 'rail', railIdx = 0, listIdx = 0;
+let KEYS = [];          // 探针日志
+let MAP = {};           // 服务端映射（只存改动，默认值在前端）
+let VOICEKEY = '';
+let DEV = { hid: [], mic: false };
+
+/* ---------- 探针 ---------- */
+addEventListener('tvkey-raw', e => {
+  const d = e.detail;
+  KEYS.unshift(d);
+  if (KEYS.length > 40) KEYS.pop();
+  if (SEC === 'probe') render();
+});
+
+/* ---------- 渲染 ---------- */
+function renderRail(){
+  document.querySelectorAll('.railItem').forEach((el, i) => {
+    el.classList.toggle('focused', zone === 'rail' && i === railIdx);
+  });
+}
+function bindOf(action){
+  if (action === 'voice') return VOICEKEY || '';
+  const hit = Object.keys(MAP).find(k => MAP[k] === action);
+  if (hit) return hit;
+  const d = Object.keys(TVKey.DEFAULTS).find(k => TVKey.DEFAULTS[k] === action);
+  return d || '';
+}
+function renderProbe(){
+  const rows = KEYS.length ? KEYS.slice(0, 12).map(k => {
+    const act = k.action ? (ACTION_NAME[k.action] || k.action) : '';
+    return '<div class="card"><div class="main"><div class="nm">' + esc(k.id || '(空)') + '</div>'
+      + '<div class="sub"><span class="code">key=' + esc(k.key) + '</span>'
+      + '<span class="code">code=' + esc(k.code) + '</span>'
+      + '<span class="code">keyCode=' + k.keyCode + '</span>'
+      + (act ? '<span class="pill">' + esc(act) + '</span>' : '<span class="pill gray">未映射</span>')
+      + (k.repeat ? '<span class="pill gray">长按重复</span>' : '')
+      + '</div></div></div>';
+  }).join('') : '<div class="card"><div class="main"><div class="nm">等待按键…</div>'
+    + '<div class="sub">配对好遥控器后随便按几个键，这里会实时显示它发出来的原始码</div></div></div>';
+  $('#list').innerHTML = '<div class="probeHead"><span class="dot"></span><span class="big">正在监听全部按键</span></div>' + rows;
+}
+function renderBind(){
+  $('#list').innerHTML = ORDER.map((a, i) => {
+    const k = bindOf(a);
+    const cls = k ? 'key' : 'key unset';
+    return '<div class="card' + (zone === 'list' && listIdx === i ? ' focused' : '') + '" data-i="' + i + '">'
+      + '<div class="main"><div class="nm">' + ACTION_NAME[a] + '</div>'
+      + '<div class="sub">' + (a === 'voice' ? '按下后开始收音（用电脑麦克风，不是遥控器的）' : '对应动作 ' + a) + '</div></div>'
+      + '<span class="' + cls + '">' + esc(k || '未绑定') + '</span></div>';
+  }).join('');
+}
+function renderVoice(){
+  $('#list').innerHTML =
+    '<div class="card" style="flex-direction:column;align-items:flex-start;gap:0">'
+    + '<div class="mic" id="mic"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2z"/></svg></div>'
+    + '<div id="said">点这里或者按「语音键」开始说话</div>'
+    + '<div id="saidHint">' + (DEV.mic ? '使用电脑麦克风（Intel 阵列麦）· Edge 本地识别，中文' : '没有检测到麦克风，语音功能不可用') + '</div>'
+    + '<div class="cmds"><span>打开 网易云</span><span>搜索 周杰伦</span><span>下一个</span><span>暂停</span><span>回主页</span></div>'
+    + '</div>'
+    + '<div class="card"><div class="main"><div class="nm">关于遥控器自己的麦克风</div>'
+    + '<div class="sub" style="white-space:normal">公模语音遥控器的拾音走私有 BLE 通道，配对后 Windows 只认它是键盘，' +
+      '麦克风那一路不会变成录音设备，浏览器更拿不到。所以这里的语音是「按键当触发器 + 电脑麦克风收音」。</div></div></div>'
+    + (SPEECH_OK ? '' : '<div class="card"><div class="main"><div class="nm">当前浏览器不支持语音识别</div><div class="sub">Edge 需要联网且允许麦克风权限</div></div></div>');
+  bindMicTap();
+}
+function renderDev(){
+  const hid = DEV.hid.length ? DEV.hid.map(d =>
+    '<div class="card"><div class="main"><div class="nm">' + esc(d.name) + '</div>'
+    + '<div class="sub"><span class="pill">已连接</span>' + (d.mac ? '<span>' + esc(d.mac) + '</span>' : '') + '</div></div></div>'
+  ).join('') : '<div class="card"><div class="main"><div class="nm">没有蓝牙 HID 设备</div>'
+    + '<div class="sub">先去「网络 → 蓝牙 → 添加新设备」配对，长按遥控器两个键进配对模式</div></div></div>';
+  $('#list').innerHTML = hid
+    + '<div class="card"><div class="main"><div class="nm">麦克风</div><div class="sub">'
+    + '<span class="pill ' + (DEV.mic ? '' : 'gray') + '">' + (DEV.mic ? '可用' : '未检测到') + '</span>'
+    + '<span>语音键靠它收音</span></div></div></div>'
+    + '<div class="card"><div class="main"><div class="nm">配对提示</div><div class="sub" style="white-space:normal">'
+    + '小米/公模遥控器一般长按「主页 + 返回」或「主页 + 菜单」3 秒进入配对，指示灯快闪后在 Windows 蓝牙面板里出现。'
+    + '配对完回到这里按几个键，看探针有没有收到。</div></div></div>';
+}
+
+function render(){
+  renderRail();
+  $('#headSub').textContent = DEV.hid.length ? ('已连接 ' + DEV.hid.length + ' 个蓝牙 HID 设备') : '蓝牙遥控器按键与语音';
+  if (SEC === 'probe') renderProbe();
+  else if (SEC === 'bind') renderBind();
+  else if (SEC === 'voice') renderVoice();
+  else renderDev();
+}
+
+/* ---------- 绑定 ---------- */
+let capAction = null;
+function openCap(action){
+  capAction = action;
+  $('#capTitle').textContent = '给「' + (ACTION_NAME[action] || action) + '」绑一个键';
+  $('#capKey').textContent = '等待中…';
+  $('#cap').classList.add('on');
+}
+function closeCap(){ $('#cap').classList.remove('on'); capAction = null; }
+addEventListener('tvkey-raw', e => {
+  if (!capAction) return;
+  const id = e.detail.id;
+  if (id === 'Escape' && capAction !== 'back'){ closeCap(); return; }
+  $('#capKey').textContent = id;
+  const map = Object.assign({}, MAP);
+  // 先清掉这个键原来的绑定，避免一键两用
+  for (const k of Object.keys(map)) if (map[k] === capAction) delete map[k];
+  const vk = capAction === 'voice' ? id : VOICEKEY;
+  if (capAction !== 'voice') map[id] = capAction;
+  setTimeout(() => {
+    TVKey.save(map, vk).then(() => {
+      MAP = Object.assign({}, TVKey.map);
+      VOICEKEY = TVKey.voiceKey;
+      closeCap(); render();
+      toast('已绑定：' + id);
+    });
+  }, 220);
+}, true);
+
+/* ---------- 语音 ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const SPEECH_OK = !!SR;
+let rec = null, listening = false;
+function parseCmd(text){
+  const t = String(text || '').replace(/\s+/g, '');
+  if (/^(打开|启动|进入)(.+)$/.test(t)) return { type: 'open', name: t.replace(/^(打开|启动|进入)/, '') };
+  if (/^(搜索|搜|找)(.+)$/.test(t)) return { type: 'search', text: t.replace(/^(搜索|搜|找)/, '') };
+  if (/^(下一个|下一首)/.test(t)) return { type: 'next' };
+  if (/^(上一个|上一首)/.test(t)) return { type: 'prev' };
+  if (/(暂停|播放)/.test(t)) return { type: 'playpause' };
+  if (/(主页|桌面|回首页)/.test(t)) return { type: 'home' };
+  return { type: 'unknown', text: t };
+}
+function startVoice(){
+  if (!SR){ toast('这个浏览器不支持语音识别'); return; }
+  if (listening) return;
+  rec = new SR();
+  rec.lang = 'zh-CN';
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+  listening = true;
+  const mic = $('#mic'); if (mic) mic.classList.add('live');
+  $('#said').textContent = '在听…';
+  rec.onresult = ev => {
+    let txt = '', final = false;
+    for (let i = ev.resultIndex; i < ev.results.length; i++){
+      txt += ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) final = true;
+    }
+    $('#said').textContent = txt || '在听…';
+    if (final){
+      const cmd = parseCmd(txt);
+      $('#saidHint').textContent = '解析结果：' + JSON.stringify(cmd);
+      try { dispatchEvent(new CustomEvent('tvvoice', { detail: cmd })); } catch (e) {}
+    }
+  };
+  rec.onerror = ev => {
+    listening = false;
+    if (mic) mic.classList.remove('live');
+    $('#said').textContent = '没听清';
+    $('#saidHint').textContent = '错误：' + (ev.error || '未知') + '（需要允许麦克风权限）';
+  };
+  rec.onend = () => {
+    listening = false;
+    if (mic) mic.classList.remove('live');
+  };
+  try { rec.start(); } catch (e) { listening = false; toast('启动失败：' + e.message); }
+}
+function bindMicTap(){
+  const mic = $('#mic');
+  if (mic) mic.onclick = startVoice;
+  const said = $('#said');
+  if (said) said.onclick = startVoice;
+}
+
+/* ---------- 数据 ---------- */
+async function loadMap(){
+  const cfg = await fetch('/json/remote/keys').then(r => r.json()).catch(() => ({}));
+  MAP = (cfg && cfg.map) || {};
+  VOICEKEY = (cfg && cfg.voiceKey) || '';
+}
+async function loadDev(){
+  const r = await fetch('/json/remote/devices').then(r => r.json()).catch(() => ({}));
+  DEV = { hid: (r && r.hid) || [], mic: !!(r && r.mic) };
+}
+function syncWall(){
+  fetch('/json/state').then(r => r.json()).then(s => {
+    const st = (s && s.settings) || {};
+    const wall = document.querySelector('.wall');
+    if (st.wallMode === 'color' && st.wallColor){ wall.style.backgroundImage = 'none'; wall.style.backgroundColor = st.wallColor; }
+    else if (st.wallSrc) wall.style.backgroundImage = 'url("' + st.wallSrc + '")';
+    document.documentElement.style.setProperty('--dim', Math.min(.85, (st.wallDim || 0) + .24));
+  }).catch(() => {});
+}
+
+/* ---------- 键盘 ---------- */
+function onKey(e){
+  const k = e.key;
+  if (capAction) return;                       // 绑定时全部交给捕获逻辑
+  if (k === 'Escape' || k === 'Backspace'){ location.href = '/home.html'; e.preventDefault(); return; }
+  if (zone === 'rail'){
+    if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); render(); }
+    else if (k === 'ArrowDown'){ railIdx = Math.min(SECS.length - 1, railIdx + 1); render(); }
+    else if (k === 'ArrowRight'){ zone = 'list'; listIdx = SEC === 'bind' ? Math.min(listIdx, ORDER.length - 1) : 0; render(); }
+    else if (k === 'Enter' || k === ' '){ SEC = SECS[railIdx]; zone = 'list'; listIdx = 0; render(); if (SEC === 'voice') startVoice(); }
+  } else {
+    if (k === 'ArrowLeft'){ zone = 'rail'; render(); }
+    else if (k === 'ArrowUp'){ if (listIdx === 0){ zone = 'rail'; } else listIdx--; render(); }
+    else if (k === 'ArrowDown'){ listIdx = Math.min(ORDER.length - 1, listIdx + 1); render(); }
+    else if (k === 'Enter' || k === ' '){
+      if (SEC === 'bind') openCap(ORDER[listIdx]);
+      else if (SEC === 'voice') startVoice();
+    }
+  }
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter'].includes(k)) e.preventDefault();
+}
+addEventListener('keydown', onKey);
+document.addEventListener('click', e => {
+  const r = e.target.closest('.railItem');
+  if (r){ railIdx = [...document.querySelectorAll('.railItem')].indexOf(r); SEC = SECS[railIdx]; zone = 'rail'; render(); }
+  const c = e.target.closest('.card[data-i]');
+  if (c && SEC === 'bind'){ listIdx = +c.dataset.i; zone = 'list'; render(); openCap(ORDER[listIdx]); }
+});
+
+/* 语音键（映射表里的 voice）在任意位置都能触发 */
+TVKey.on('voice', () => { SEC = 'voice'; railIdx = SECS.indexOf('voice'); zone = 'rail'; render(); startVoice(); });
+
+(async function boot(){
+  syncWall();
+  render();                     // 先出骨架，别等蓝牙查询（PowerShell 要两三秒）
+  await loadMap();
+  await loadDev();
+  render();
+  setInterval(() => { if (SEC === 'dev') { loadDev().then(render); } }, 6000);
+})();
+</script>
+</body>
+</html>
