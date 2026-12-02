@@ -1,4 +1,4 @@
-﻿:root{
+:root{
   --bg:#161618;
   --bg2:#0f0f11;
   --text:#fff;
@@ -221,9 +221,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   font-size:17px;font-weight:600;background:rgba(255,255,255,.12);transition:transform .16s,box-shadow .16s,background .16s}
 #detail .btn.primary{background:#fa2d48}
 #detail .btn.focus{transform:scale(1.05);box-shadow:0 0 0 3px #fff}
-#detail .tracks{flex:1;overflow:auto;margin-top:18px;padding-right:12px}
+#detail .tracks{flex:1;overflow:auto;margin-top:18px;padding-right:12px;scroll-behavior:smooth}
 #detail .tr{display:flex;align-items:center;gap:18px;height:64px;padding:0 18px;border-radius:14px;
-  font-size:18px;color:rgba(255,255,255,.86);transition:background .16s,box-shadow .16s}
+  font-size:18px;color:rgba(255,255,255,.86);transition:none}
 #detail .tr i{font-style:normal;width:32px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
 #detail .tr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #detail .tr.focus{background:#fff;color:#17171a;box-shadow:0 0 0 3px #fff}
