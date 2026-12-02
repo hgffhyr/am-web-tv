@@ -110,9 +110,11 @@ function wallCatalog() {
   } catch (e) {}
   push("/wall.png", "默认航拍", false);
   try {
+    let n = 0;
     for (const f of fs.readdirSync(UPLOAD_DIR).sort()) {
       if (!/\.(jpe?g|png|webp|mp4)$/i.test(f)) continue;
-      push("/u/" + encodeURIComponent(f), "我的壁纸", true);
+      n++;
+      push("/u/" + encodeURIComponent(f), "我的壁纸 " + n, true);
     }
   } catch (e) {}
   return out;
@@ -1391,6 +1393,25 @@ const server = http.createServer(async (req, res) => {
       } catch (e) {
         return json(res, { ok: false, error: String(e.message || e) }, 413);
       }
+    }
+
+    /* ---- 手机删掉自己传上来的壁纸（内置的 /walls 与 /wall.png 不给删） ---- */
+    if (u.pathname === PHONE_PREFIX + "/api/wall/delete" && req.method === "POST") {
+      const body = await readBody(req);
+      const src = String((body && body.src) || u.searchParams.get("src") || "");
+      const file = src.replace(/^\/u\//, "");
+      if (!src.startsWith("/u/") || !/^[a-f0-9]{12}\.(jpe?g|png|webp|mp4)$/i.test(file)) {
+        return json(res, { ok: false, error: "只能删自己上传的壁纸" }, 400);
+      }
+      try { fs.unlinkSync(path.join(UPLOAD_DIR, file)); }
+      catch (e) { if (e.code !== "ENOENT") return json(res, { ok: false, error: String(e.message || e) }, 500); }
+      /* 删的正是当前在用那张：退回默认航拍，别留一个 404 的黑底 */
+      if (SETTINGS.wallSrc === src) {
+        Object.assign(SETTINGS, { wallMode: "builtin", wallSrc: "/wall.png" });
+        saveSettings();
+      }
+      broadcast();
+      return json(res, { ok: true, settings: SETTINGS, walls: wallCatalog() });
     }
 
     /* ---- 上传的壁纸原文件 ---- */

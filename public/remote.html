@@ -28,13 +28,14 @@
   .group > .hd{ padding:9px 16px 4px; font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
   .row{ display:flex; align-items:center; gap:12px; padding:13px 16px; border-top:1px solid var(--line); }
   .group > .row:first-child, .group > .hd + .row{ border-top:0; }
-  .row .lab{ flex:1; min-width:0; }
+  .row .lab{ flex:1 1 0; min-width:0; }
   .row .lab small{ display:block; color:var(--dim); font-size:11.5px; margin-top:2px; }
   .seg{ display:flex; background:var(--card2); border-radius:8px; padding:2px; }
   .seg button{ border:0; background:transparent; color:var(--dim); font:inherit; font-size:13px;
     padding:6px 12px; border-radius:6px; min-width:38px; }
   .seg button.on{ background:#fff; color:#111; font-weight:600; }
-  input[type=range]{ -webkit-appearance:none; width:100%; height:26px; background:transparent; }
+  input[type=range]{ -webkit-appearance:none; width:100%; flex:1 1 0; min-width:80px;
+    height:26px; background:transparent; }
   input[type=range]::-webkit-slider-runnable-track{ height:3px; background:rgba(255,255,255,.18); border-radius:2px; }
   input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; width:22px; height:22px; margin-top:-9.5px;
     border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
@@ -55,6 +56,10 @@
   .w.on .pick{ display:block; }
   .w b{ position:absolute; left:0; right:0; bottom:0; padding:12px 6px 4px; font-size:10.5px; font-weight:400;
     color:#fff; background:linear-gradient(transparent,rgba(0,0,0,.75)); }
+  .w .del{ position:absolute; top:5px; right:5px; width:24px; height:24px; padding:0; border:0;
+    border-radius:50%; background:rgba(0,0,0,.58); color:#fff; font-size:12px; line-height:24px;
+    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+  .w .del:active{ transform:scale(.88); background:rgba(255,59,48,.9); }
   .btn{ display:block; width:100%; border:0; border-radius:12px; padding:14px; font:inherit; font-weight:600;
     background:#fff; color:#111; margin:0 0 12px; }
   .btn.ghost{ background:var(--card2); color:var(--txt); }
@@ -272,6 +277,26 @@
       d.addEventListener("click", function () {
         setWall(w.src, w.video ? "video" : "jpg");
       });
+      /* 自己上传的才给删；内置航拍图不给动 */
+      if (w.own) {
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "del";
+        del.textContent = "✕";
+        del.setAttribute("aria-label", "删除壁纸");
+        del.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          if (!confirm("删除这张壁纸？正在用的话电视会退回默认航拍")) return;
+          api("api/wall/delete", { src: w.src }).then(function (r) {
+            if (!r || !r.ok) { toast((r && r.error) || "删除失败"); return; }
+            if (r.settings) state.settings = r.settings;
+            if (r.walls) state.walls = r.walls;
+            paint();
+            toast("壁纸已删除");
+          }).catch(function () { toast("没连上，检查是否同一 Wi-Fi"); });
+        });
+        d.appendChild(del);
+      }
       box.appendChild(d);
     });
   }
