@@ -312,6 +312,17 @@
      横向 —— 右侧留 120px 预览，左侧贴 0；每行各自记住自己的横向偏移 */
   var PAD_TOP = 24, PAD_BOTTOM = 96, TAIL = 120;
 
+  /* 连按（含长按连发）时把过渡关掉直接对齐：
+     过渡 .19s 还没走完又来下一个目标，画面永远追不上焦点，焦点就飘出屏幕了 */
+  var jumpT = 0;
+  function markJump() {
+    var now = Date.now();
+    if (now - jumpT < 320) inner.classList.add("jump");
+    jumpT = now;
+    clearTimeout(markJump._t);
+    markJump._t = setTimeout(function () { inner.classList.remove("jump"); }, 160);
+  }
+
   /* 元素在 inner 里的布局坐标（不含 transform 缩放，单位与 offsetWidth/clientHeight 一致） */
   function offsetIn(el, root) {
     var x = 0, y = 0, n = el;
@@ -346,6 +357,7 @@
     if (-y > maxUp) y = -maxUp;
 
     if (!inner.dataset.ty || Math.abs(y - parseFloat(inner.dataset.ty)) > 0.5) {
+      markJump();
       inner.style.transform = "translateY(" + y + "px)";
       inner.dataset.ty = y;
     }
@@ -403,14 +415,15 @@
   function scrollTrackList() {
     var box = $("#d-tracks"), el = $$("#d-tracks .tr")[state.tr];
     if (!box || !el) return;
-    /* 全部用 getBoundingClientRect 同一坐标系比较：clientHeight 是布局像素，
-       页面整体缩放过会和 rect 对不上，之前就是把两种单位混着算，滚到后面焦点掉出可视区 */
-    var br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
-    /* 焦点行停在倒数第三行的位置：再往下按焦点不动，列表内容继续往上滚 */
-    var padTop = 12, padBottom = Math.round((el.offsetHeight || 64) * 3);
-    var topGap = er.top - br.top, botGap = br.bottom - er.bottom;
-    if (topGap < padTop) box.scrollTop += Math.floor(topGap - padTop);
-    else if (botGap < padBottom) box.scrollTop += Math.ceil(padBottom - botGap);
+    /* 用「第几行 × 行高」算目标位置，不再读 rect：
+       长按连发时 rect 还在滚动中间态，越算越偏，焦点就飘出可视区了。
+       行高和 clientHeight 都是布局像素，同一套单位。 */
+    var rowH = el.offsetHeight || 64;
+    var visRows = Math.max(4, Math.floor(box.clientHeight / rowH));
+    var max = Math.max(0, box.scrollHeight - box.clientHeight);
+    var want = state.tr * rowH - (visRows - 4) * rowH;   // 焦点行停在倒数第三行
+    want = Math.max(0, Math.min(want, max));
+    if (Math.abs(box.scrollTop - want) > 1) box.scrollTop = want;
   }
 
   function keepQueueVisible(el) {

@@ -90,6 +90,7 @@ body{
 #content{flex:1;position:relative;overflow:hidden;margin-top:12px}
 #scroller{position:absolute;inset:0;overflow:hidden}
 #inner{padding:0 0 360px 96px;will-change:transform;transition:transform .19s cubic-bezier(.22,.61,.36,1)}
+#inner.jump,#inner.jump .row{transition:none!important}
 h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .shelf{margin-top:44px}
 .shelf:first-of-type{margin-top:34px}
@@ -221,7 +222,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   font-size:17px;font-weight:600;background:rgba(255,255,255,.12);transition:transform .16s,box-shadow .16s,background .16s}
 #detail .btn.primary{background:#fa2d48}
 #detail .btn.focus{transform:scale(1.05);box-shadow:0 0 0 3px #fff}
-#detail .tracks{flex:1;overflow:auto;margin-top:18px;padding-right:12px;scroll-behavior:smooth}
+#detail .tracks{flex:1;overflow:auto;margin-top:18px;padding-right:12px}
 #detail .tr{display:flex;align-items:center;gap:18px;height:64px;padding:0 18px;border-radius:14px;
   font-size:18px;color:rgba(255,255,255,.86);transition:none}
 #detail .tr i{font-style:normal;width:32px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
