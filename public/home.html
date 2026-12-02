@@ -383,11 +383,7 @@
   #saver.open{ display:block; animation:persFade .6s ease; }
   #saver .sBg{ position:absolute; inset:-4%; background:#0a1420 url('/wall.png') center/cover no-repeat;
     animation:sDrift 70s ease-in-out infinite alternate; }
-  #saver .sVig{ position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.2) 45%, rgba(0,0,0,.6)); }
-  #saver .sClock{ position:absolute; left:8%; top:50%; transform:translateY(-50%); color:#fff; }
-  #saver .sTime{ font-size:calc(230 * var(--u)); font-weight:700; line-height:.92; letter-spacing:-.045em;
-    font-variant-numeric:tabular-nums; text-shadow:0 calc(6 * var(--u)) calc(40 * var(--u)) rgba(0,0,0,.5); }
-  #saver .sDate{ font-size:calc(30 * var(--u)); font-weight:600; opacity:.9; margin-top:calc(10 * var(--u)); }
+  /* 锁屏只有壁纸：不压暗角、不显示时间日期 */
   @keyframes sDrift{ from{ transform:scale(1.02) translate3d(0,0,0); } to{ transform:scale(1.14) translate3d(-2%,-1.5%,0); } }
 
   /* ===== Apple Music 视图 ===== */
@@ -708,14 +704,9 @@
     </div>
   </div>
 
-  <!-- 屏保 -->
+  <!-- 屏保：整屏只放壁纸 -->
   <div id="saver">
     <div class="sBg"><img id="sPhoto" alt=""><video id="sVideo" muted playsinline></video></div>
-    <div class="sVig"></div>
-    <div class="sClock">
-      <div class="sTime" id="sTime">12:52</div>
-      <div class="sDate" id="sDate">11月4日 星期三</div>
-    </div>
   </div>
 
   <!-- ===== Apple Music（磁贴进入） ===== -->
@@ -835,7 +826,7 @@ const DEFAULTS = {
   focusStyle: 'ring', // ring / glass / soft
   sound: true,        // 按键声音
   saverSec: 60,       // 屏保：0 关闭 / 30 / 60 / 180
-  saverSource: 'photos', // aerial / photos / clock
+  saverSource: 'photos', // aerial / photos
   wallMode: 'builtin',   // builtin / jpg / url / video / color
   wallSrc: '/wall.png',
   wallColor: '#0a1420',
@@ -1371,11 +1362,11 @@ let persOpen = false, persIdx = 0;
 const PERS_ROWS = [
   { key:'wall', label:'壁纸', opts:['当前照片','每日一图','动态航拍'] },
   { key:'saverSec', label:'屏幕保护', opts:['关闭','30 秒','1 分钟','3 分钟'] },
-  { key:'saverSource', label:'屏保内容', opts:['航拍视频','照片轮换','时钟'] },
+  { key:'saverSource', label:'屏保内容', opts:['航拍视频','照片轮换'] },
   { key:'phone', label:'用手机整理', opts:['打开二维码'] }
 ];
 const PERS_VALS = {
-  saverSec:[0,30,60,180], saverSource:['aerial','photos','clock']
+  saverSec:[0,30,60,180], saverSource:['aerial','photos']
 };
 let persWall = 0;
 function persValue(row){
@@ -1723,12 +1714,9 @@ function openSaver(){
   if (saverOpen) return;
   if (anyAppOn()) return;   // 应用/视图在前台时别抢画面
   saverOpen = true;
-  document.getElementById('sTime').textContent = document.getElementById('time').textContent;
-  document.getElementById('sDate').textContent = document.getElementById('date').textContent;
   saver.classList.add('open');
-  const src = SETTINGS.saverSource || 'photos';
+  const src = SETTINGS.saverSource === 'aerial' ? 'aerial' : 'photos';   // 锁屏只显示壁纸
   if (src === 'aerial') startAerial();
-  else if (src === 'clock') startClockOnly();
   else startPhotos();
 }
 function closeSaver(){
@@ -1772,12 +1760,6 @@ function startPhotos(){
       img.classList.add('show');
     }, 900);
   }, 9000);
-}
-function startClockOnly(){
-  const { img, vid } = saverMediaEls();
-  try { vid.pause(); } catch(e){}
-  img.classList.remove('show'); vid.classList.remove('show');
-  saver.classList.remove('ken');
 }
 function startAerial(){
   const { img, vid } = saverMediaEls();
