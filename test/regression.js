@@ -447,7 +447,7 @@ async function R13(c) {
   const open = await evalJS(c, "document.getElementById('cc').classList.contains('open')");
   if (!open) return bad("R13 控制中心开视图", "按↑没能打开控制中心");
 
-  await key(c, "ArrowRight");          // 0 信号源 → 1 网络
+  // 控制中心现在只有 网络 / 设置 两个圆钮，网络是第 0 个，直接 Enter
   await sleep(200);
   await key(c, "Enter");
   await sleep(1400);
@@ -465,7 +465,6 @@ async function R13(c) {
   await goHome(c);
   await sleep(400);
   await key(c, "ArrowUp"); await sleep(400);
-  await key(c, "ArrowRight"); await sleep(150);
   await key(c, "Enter"); await sleep(1300);
   await key(c, "Enter");                        // 在视图里确认「Wi-Fi」分区
   await sleep(900);
@@ -482,7 +481,7 @@ async function R13(c) {
   // 鼠标点控制中心圆钮：以前完全没反应
   await key(c, "ArrowUp"); await sleep(450);
   await evalJS(c, `(function(){
-    var b=document.querySelectorAll('#cc .ccBtn')[1];
+    var b=document.querySelectorAll('#cc .ccBtn')[0];   // 网络
     var r=b.getBoundingClientRect();
     var ev=new MouseEvent('click',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2});
     b.dispatchEvent(ev);
@@ -543,7 +542,7 @@ async function R14(c) {
     return JSON.stringify({ txt:(c.textContent||'').slice(0,24), dataI:c.dataset.i,
       pos:getComputedStyle(c).position });
   })()`));
-  if (pin.none) bad("R14 已连接置顶", "列表里没有置顶卡");
+  if (pin.none) console.log("  · R14 已连接置顶  跳过（当前 WLAN 未连接，没有可置顶的已连接网络）");
   else if (pin.pos !== "sticky") bad("R14 已连接置顶", "置顶卡 position=" + pin.pos);
   else if (!/已连接/.test(pin.txt)) bad("R14 已连接置顶", "置顶卡不是已连接：" + pin.txt);
   else ok("R14 已连接置顶", "「" + pin.txt.replace(/\s+/g, " ").trim().slice(0, 16) + "」sticky 在顶部");

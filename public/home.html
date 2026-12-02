@@ -238,10 +238,18 @@
     background-attachment:fixed; background-size:cover; background-position:center;
     filter:blur(calc(16 * var(--u))) saturate(1.4) brightness(.72);
   }
+  /* 有预生成的模糊壁纸就用它，运行时不再做 blur：
+     filter:blur 在元素刚显示的那一帧常常还没栅格化完，会先露出清晰壁纸闪一下 */
+  html.wallBlur #cc::before{
+    background-image:var(--wallBlur, var(--wall,none));
+    background-attachment:scroll;
+    filter:saturate(1.4) brightness(.72);
+  }
   #cc.open{ display:flex; animation:ccIn .34s cubic-bezier(.22,.61,.36,1); }
   #cc.out{ display:flex; animation:ccOut .24s cubic-bezier(.4,0,.6,1) forwards; }
-  @keyframes ccIn{ from{ opacity:0; transform:translate3d(calc(30 * var(--u)),calc(-16 * var(--u)),0) scale(.95); } }
-  @keyframes ccOut{ to{ opacity:0; transform:translate3d(calc(30 * var(--u)),calc(-16 * var(--u)),0) scale(.95); } }
+  /* 动画只做位移和缩放，不动 opacity：透明度变化会重建合成层，滤镜那一帧就失效 */
+  @keyframes ccIn{ from{ transform:translate3d(calc(30 * var(--u)),calc(-16 * var(--u)),0) scale(.95); } }
+  @keyframes ccOut{ to{ transform:translate3d(calc(34 * var(--u)),calc(-26 * var(--u)),0) scale(.9); } }
 
   #cc .ccTop{ display:flex; align-items:flex-start; margin-bottom:calc(8 * var(--u)); }
   #cc .ccTime{ font-size:calc(46 * var(--u)); font-weight:600; letter-spacing:-.025em; line-height:1; font-variant-numeric:tabular-nums; }
@@ -548,6 +556,10 @@
     filter:blur(calc(15 * var(--u))) saturate(1.45) brightness(.72);
     transform:translateZ(0);
   }
+  html.wallBlur #view .panel .glass{
+    background-image:var(--wallBlur, var(--wall,none));
+    filter:saturate(1.45) brightness(.72);
+  }
   /* 玻璃上的一层薄涂层：顶部高光 + 底部压暗，做出"液体"的厚度感 */
   #view .panel .coat{
     position:absolute; inset:0; pointer-events:none;
@@ -562,8 +574,7 @@
     justify-content:center; gap:calc(14 * var(--u)); color:rgba(255,255,255,.75); }
   #view .vload .vt{ font-size:calc(15 * var(--u)); font-weight:500; }
   @keyframes viewIn{
-    from{ opacity:0; transform:scale(.985) translateY(calc(10 * var(--u))); }
-    to{ opacity:1; transform:none; }
+    from{ transform:scale(.985) translateY(calc(10 * var(--u))); }
   }
 </style>
 <!-- 壁纸首帧：直接从上次的缓存同步上色，避免先画内置航拍图再换 -->
@@ -874,6 +885,35 @@ function applySettings(){
   tv.classList.toggle('focusSoft', SETTINGS.focusStyle === 'soft');
   applyWall();
 }
+/* 预生成一张"缩小 + 模糊"的壁纸，给控制中心和设置面板当玻璃底。
+   运行时不再对实时壁纸做 filter:blur——那个滤镜在元素刚显示的一帧经常还没栅格化，
+   会先露出清晰壁纸闪一下（打开/关闭设置时看到桌面背景闪就是这么来的）。 */
+let wallBlurSrc = '';
+function makeWallBlur(src){
+  if (!src || src === wallBlurSrc) return;
+  wallBlurSrc = src;
+  const im = new Image();
+  im.decoding = 'sync';
+  im.onload = function(){
+    try {
+      const w = 240, h = Math.max(90, Math.round(w * (im.height || 9) / (im.width || 16)));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d');
+      ctx.filter = 'blur(5px)';
+      ctx.drawImage(im, -10, -10, w + 20, h + 20);   // 略放大，边缘不出白边
+      document.documentElement.style.setProperty('--wallBlur', 'url("' + cv.toDataURL('image/jpeg', 0.82) + '")');
+      document.documentElement.classList.add('wallBlur');
+    } catch (e) {
+      document.documentElement.classList.remove('wallBlur');   // 跨域污染之类，退回纯 CSS 模糊
+    }
+  };
+  im.onerror = function(){
+    wallBlurSrc = '';
+    document.documentElement.classList.remove('wallBlur');
+  };
+  im.src = src;
+}
 /* 壁纸：图片走 CSS 变量，视频走 <video>，纯色走背景色 */
 let wallPre = '';
 /* SETTINGS 里的默认值（wallSrc='/wall.png'）只是兜底，不代表用户选的壁纸。
@@ -893,6 +933,11 @@ function applyWall(){
     wallPre = src;
     const im = new Image();
     im.src = src;
+    makeWallBlur(src);
+  }
+  if (!useImg){
+    document.documentElement.classList.remove('wallBlur');
+    wallBlurSrc = '';
   }
   // 记到本地：下次冷启动由 <head> 里的内联脚本同步上色，
   // 就不会出现"先画内置航拍图、再换成你的壁纸"那一下
