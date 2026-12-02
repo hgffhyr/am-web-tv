@@ -309,7 +309,14 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 }
 #library .lcat.on{color:#fff;background:rgba(255,255,255,.07);font-weight:600}
 #library .lcat.focus{background:#fff;color:#17171a;transform:scale(1.02);box-shadow:0 0 0 3px rgba(255,255,255,.5)}
-#library .lcontent{flex:1;min-width:0;overflow:hidden;position:relative}
+/* 内容区留一圈内边距：卡片放大 + 白色描边要在这个空里展开，
+   否则会被 overflow:hidden 在边缘削掉（左上角最明显） */
+#library .lcontent{flex:1;min-width:0;overflow:hidden;position:relative;padding:16px 18px 22px}
+/* 长列表滚到底时的底部渐隐，避免整行被硬切 */
+#library .lcontent.list::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:84px;pointer-events:none;z-index:2;
+  background:linear-gradient(180deg,rgba(12,12,14,0),rgba(12,12,14,.8) 58%,#0c0c0e);
+}
 #library .lgrid{
   display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));gap:32px 28px;
   transition:transform .26s cubic-bezier(.22,.61,.36,1);
@@ -324,6 +331,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #library .lcard.focus{transform:scale(1.05);transition:transform .18s}
 
 #library .llist{display:flex;flex-direction:column;gap:6px;
+  padding-bottom:88px;   /* 给底部渐隐留位置，最后一行也要能滚上来露脸 */
   transition:transform .26s cubic-bezier(.22,.61,.36,1)}
 #library .lrow{display:flex;align-items:center;gap:18px;height:74px;padding:0 18px;border-radius:14px;
   transition:background .16s,box-shadow .16s}

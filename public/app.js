@@ -925,7 +925,6 @@
     cats: [
       { k: "playlists", t: "播放列表" },
       { k: "albums", t: "专辑" },
-      { k: "artists", t: "艺人" },
       { k: "songs", t: "歌曲" },
       { k: "recent", t: "最近喜欢" }
     ],
@@ -1045,6 +1044,8 @@
     var cat = LIB.cats[LIB.cat].k;
     var box = $("#l-content");
     var items = LIB.items = libItems(cat);
+    box.classList.toggle("list", libIsList(cat));
+    box.classList.toggle("grid", !libIsList(cat));
     $("#l-title").textContent = cat === "recent" ? "最近喜欢的音乐" : "资料库";
 
     if (LIB.err) {
@@ -1135,15 +1136,29 @@
     }
   }
 
+  /* 用布局坐标算，不用 getBoundingClientRect：动画进行中 rect 是滞后的，
+     连续按键时会越算越偏，最后一行直接滚出可视区 */
   function libKeepVisible(el) {
     var box = $("#l-content");
     var wrap = el.parentElement;
+    var isList = wrap.classList.contains("llist");
+    var padTop = parseFloat(getComputedStyle(box).paddingTop) || 0;
     var vh = box.clientHeight;
-    var top = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
-    var h = el.getBoundingClientRect().height;
+    var rel = el.offsetTop - wrap.offsetTop;      // 元素在列表/网格里的位置
+    var h = el.offsetHeight;
     var y = parseFloat(wrap.dataset.ty || "0");
-    if (top < 0) y += -top + 8;
-    else if (top + h > vh - 8) y -= (top + h - (vh - 8));
+    /* 底部让出渐隐区（84px），否则焦点行会被黑色渐变压暗 */
+    var bottomInset = isList ? 84 : 10;
+
+    var topNow = padTop + rel + y;
+    if (topNow < padTop) y += padTop - topNow;
+    else if (topNow + h > vh - bottomInset) y -= (topNow + h - (vh - bottomInset));
+
+    /* 不许把内容拖过自己的末尾 */
+    var minY = Math.min(0, vh - (padTop + wrap.scrollHeight));
+    if (y < minY) y = minY;
+    if (y > 0) y = 0;
+
     wrap.style.transform = "translate(0," + y + "px)";
     wrap.dataset.ty = y;
   }
