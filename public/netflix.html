@@ -50,6 +50,51 @@
   #topbar .spacer{flex:1}
   #clock{font-size:.82vw;color:#b3b3b3;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 
+  /* ================= 启动屏 =================
+     和 Apple Music 那片一个路子：全屏黑底 + 一个图标 + 名字，数据到位后淡出。
+     区别是这里带一条红色进度线，流媒体有点"正在缓冲"的手感。 */
+  #splash{
+    position:fixed;inset:0;z-index:9999;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.4vh;
+    background:radial-gradient(circle at 50% 42%,#17171a 0%,#0a0a0b 55%,#000 100%);
+    opacity:1;transition:opacity .46s ease;
+  }
+  #splash.out{opacity:0;pointer-events:none}
+  #splash .sp-icon{
+    width:17.5vh;height:17.5vh;border-radius:3.8vh;
+    background:linear-gradient(155deg,#ff1b26 0%,#e50914 46%,#8c0309 100%);
+    display:grid;place-items:center;
+    box-shadow:0 2.8vh 8.6vh rgba(229,9,20,.36), inset 0 1px 0 rgba(255,255,255,.22);
+    animation:spIn .62s cubic-bezier(.22,.61,.36,1) both;
+  }
+  #splash .sp-icon svg{width:10.2vh;height:10.2vh;fill:#fff;display:block}
+  #splash .sp-name{
+    color:#e50914;font-weight:900;font-size:2.55vw;letter-spacing:.24em;
+    transform:scaleY(1.08);text-shadow:0 .2vh 1.6vh rgba(229,9,20,.35);
+    animation:spFade .7s .1s both;
+  }
+  #splash .sp-bar{
+    width:17vw;height:3px;border-radius:3px;overflow:hidden;
+    background:rgba(255,255,255,.14);animation:spFade .7s .2s both;
+  }
+  #splash .sp-bar i{
+    display:block;height:100%;width:0;border-radius:3px;
+    background:linear-gradient(90deg,#8c0309,#e50914 60%,#ff4a52);
+    animation:spFill 1.45s cubic-bezier(.3,.7,.2,1) .15s forwards;
+  }
+  #splash .sp-hint{
+    font-size:.86vw;color:rgba(255,255,255,.42);letter-spacing:.06em;
+    animation:spFade .7s .3s both;
+  }
+  #splash .sp-hint.err{color:#ff8a8f}
+  @keyframes spIn{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+  @keyframes spFade{from{opacity:0;transform:translateY(.6vh)}to{opacity:1;transform:none}}
+  @keyframes spFill{from{width:0}to{width:100%}}
+  @media (prefers-reduced-motion:reduce){
+    #splash .sp-icon,#splash .sp-name,#splash .sp-bar,#splash .sp-hint{animation:none}
+    #splash .sp-bar i{animation:none;width:100%}
+  }
+
   /* ================= 滚动区 ================= */
   #scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden}
   #scroller::-webkit-scrollbar{width:0}
@@ -249,6 +294,16 @@
 </style>
 </head>
 <body>
+
+<!-- 启动屏：进影视先给一屏品牌页，数据到了再淡出（不让人对着空 hero 干等） -->
+<div id="splash">
+  <div class="sp-icon">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h3.6l4.8 11.4V3H18v18h-3.4L9.6 9.2V21H6V3z"/></svg>
+  </div>
+  <div class="sp-name">NETFLIX</div>
+  <div class="sp-bar"><i></i></div>
+  <div class="sp-hint">正在载入片库…</div>
+</div>
 <div id="stage">
   <header id="topbar">
     <div class="logo">NETFLIX</div>
@@ -353,6 +408,33 @@
     const p = n => String(n).padStart(2, "0");
     return (h ? h + ":" + p(m) : p(m)) + ":" + p(x);
   };
+
+  /* ---------------- 启动屏 ----------------
+     最短露 1.5s（本地片库很快，不放个下限就是闪一下白），数据到位再淡出。
+     ?demo= 调试入口直接跳过，免得截图全是启动屏。 */
+  const SPLASH = (function () {
+    const sp = document.getElementById("splash");
+    const q = new URLSearchParams(location.search);
+    if (!sp || q.get("demo")) { if (sp) sp.remove(); return { close: function () {}, fail: function () {} }; }
+    const t0 = performance.now();
+    let closed = false;
+    const minMs = 1500;
+    function close() {
+      if (closed) return;
+      closed = true;
+      const wait = Math.max(0, minMs - (performance.now() - t0));
+      setTimeout(function () {
+        sp.classList.add("out");
+        setTimeout(function () { if (sp.parentNode) sp.remove(); }, 500);
+      }, wait);
+    }
+    function fail(msg) {
+      const h = sp.querySelector(".sp-hint");
+      if (h) { h.textContent = msg; h.classList.add("err"); }
+      setTimeout(close, 2200);
+    }
+    return { close: close, fail: fail };
+  })();
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   /* ---------------- 焦点模型 ---------------- */
@@ -921,12 +1003,14 @@
     F.zone = "nav"; F.nav = 0;
     paintFocus();
     boot();
+    SPLASH.close();
     // 调试用：?demo=detail 直接打开详情，方便截图看样式
     const _q = new URLSearchParams(location.search);
     if (_q.get("demo") === "detail") setTimeout(() => { const it = (DATA.hero || [])[0]; it && openDetail(it); }, 500);
     if (_q.get("demo") === "play") setTimeout(() => { const it = (DATA.rows || []).reduce((a, r) => a || r.items.find(x => x.source), null); it ? playItem(it) : toast("没有可播放片源"); }, 700);
   }).catch(e => {
     toast("目录没读到：" + (e && e.message || e));
+    SPLASH.fail("片库没读到，先看看日志");
   });
 
   window.addEventListener("message", e => {

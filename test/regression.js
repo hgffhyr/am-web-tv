@@ -598,6 +598,52 @@ async function R15(c) {
   await sleep(300);
 }
 
+/* R16 影视（Netflix）进站要有启动屏：先一屏品牌页，片库到了再淡出 */
+async function R16(c) {
+  await goHome(c);
+  await sleep(300);
+
+  const frame = async () => JSON.parse(await evalJS(c, `(function(){
+    var f=document.getElementById('toolFrame'), h=document.getElementById('appHost');
+    if(!h || !h.classList.contains('on') || !f) return JSON.stringify({open:false});
+    var d=f.contentDocument;
+    if(!d) return JSON.stringify({open:true, doc:false});
+    var sp=d.getElementById('splash');
+    return JSON.stringify({ open:true, doc:true, splash: sp ? (sp.className||'on') : 'gone',
+      rows: d.querySelectorAll('#rows .row').length });
+  })()`));
+
+  /* 直接走 openApp：前面几组已经把焦点挪到别的磁贴上，靠方向键找「影视」不稳 */
+  await evalJS(c, `(function(){ openApp('影视'); return 1; })()`);
+  await sleep(650);
+  const a = await frame();
+  if (!a.open) return bad("R16 影视启动屏", "影视没打开（appHost 没开）");
+  if (!a.doc) return bad("R16 影视启动屏", "拿不到 iframe 文档");
+  if (a.splash !== "on") return bad("R16 影视启动屏", "进站 0.65s 就没有启动屏了：" + a.splash);
+
+  // 启动屏遮罩必须真的盖住整屏，不能只是个点点
+  const cover = await evalJS(c, `(function(){
+    var d=document.getElementById('toolFrame').contentDocument, sp=d.getElementById('splash');
+    if(!sp) return 0;
+    var r=sp.getBoundingClientRect(), cs=getComputedStyle(sp);
+    return Math.round(r.width) + 'x' + Math.round(r.height) + ':' + cs.position + ':' + cs.zIndex;
+  })()`);
+  if (!/^1\d{3}x\d{3}$/.test(String(cover).replace(/:.*$/, ''))) return bad("R16 启动屏铺满", "启动屏尺寸异常：" + cover);
+  else ok("R16 影视启动屏", "0.65s 时启动屏在，" + cover);
+
+  const gone = await waitFor(c, `(function(){
+    var d=document.getElementById('toolFrame').contentDocument;
+    return !!(d && !d.getElementById('splash'));
+  })()`, 6000, 150);
+  const b = await frame();
+  if (!gone) return bad("R16 启动屏收起", "等了 6s 启动屏还在：" + b.splash);
+  if (b.rows < 1) return bad("R16 启动屏收起", "启动屏撤了但片库没渲染出来");
+  else ok("R16 启动屏收起", "启动屏已移除，" + b.rows + " 行片库已就位");
+
+  await goHome(c);
+  await sleep(300);
+}
+
 /* =============================================================
    跑
    ============================================================= */
@@ -622,7 +668,7 @@ async function R15(c) {
     const cases = [
       ["R1", R1], ["R2", R2], ["R3", R3], ["R4", R4], ["R5", R5], ["R6", R6],
       ["R7", R7], ["R8", R8], ["R9", R9], ["R10", R10], ["R11", R11], ["R12", R12],
-      ["R13", R13], ["R14", R14], ["R15", R15]
+      ["R13", R13], ["R14", R14], ["R15", R15], ["R16", R16]
     ];
     for (const [id, fn] of cases) {
       console.log(">> " + id);
