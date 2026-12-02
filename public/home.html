@@ -1825,9 +1825,16 @@ function noteActivity(){
 
 /* ================= 键盘 ================= */
 let holdTimer = null, holdFired = false;
+/* 屏保被按键唤醒的时刻。keydown 里已经把屏保关掉了，等 keyup 到达时 saverOpen 已是 false，
+   同一次 Enter 就会被当成"点磁贴"开应用（以前的 bug）。这条时间窗用来吞掉唤醒的那一下。 */
+let saverDismissAt = 0;
+const SAVER_WAKE_GUARD = 500;
 addEventListener('keydown', e => {
   const k = e.key;
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' ','Escape','Backspace'].includes(k)) e.preventDefault();
+
+  /* 刚被屏保吞掉的那次按键还在余波里：连发的重复键（遥控按住不放）也一起忽略 */
+  if (saverDismissAt && performance.now() - saverDismissAt < SAVER_WAKE_GUARD) return;
 
   /* 主页内视图（网络/遥控器）自己处理按键：它挂在 document 捕获阶段，
      先于这里执行；这里直接让路，避免同一次按键被桌面再消化一遍 */
@@ -1854,7 +1861,7 @@ addEventListener('keydown', e => {
     return;
   }
 
-  if (saverOpen){ closeSaver(); noteActivity(); return; }
+  if (saverOpen){ closeSaver(); noteActivity(); saverDismissAt = performance.now(); return; }
 
   // Apple Music 视图拥有自己的焦点逻辑
   if (MUSIC.open){ musicKey(k); return; }
@@ -1903,6 +1910,8 @@ addEventListener('keyup', e => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   clearTimeout(holdTimer);
   if (holdFired) return;
+  /* 屏保唤醒的那一下：keydown 里屏保已经关了，这里再判 saverOpen 已经来不及 */
+  if (saverDismissAt && performance.now() - saverDismissAt < SAVER_WAKE_GUARD) return;
   if (ccOpen || menuOpen || persOpen || MUSIC.open || moveMode || saverOpen || folderOpen || iconsOpen || phoneOpen) return;
   /* 视图（网络/遥控器）开着自己处理 Enter —— 但 keydown 阶段 ccAct 可能刚把控制中心关掉，
      到这里 ccOpen 已经是 false，如果不挡就会顺手把焦点磁贴的应用（音乐）也开起来。
