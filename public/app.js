@@ -201,9 +201,17 @@
   /* ---------------- 焦点 ---------------- */
   function clearFocus() { $$(".focus").forEach(function (e) { e.classList.remove("focus"); }); }
 
+  /* 顶部「播放中」左边的声波：只在真的出声时跳 */
+  function syncWave() {
+    var w = document.getElementById("wv");
+    if (!w) return;
+    w.classList.toggle("on", !audio.paused && !!audio.src);
+  }
+
   function paint() {
     clearFocus();
     paintFocus();
+    syncWave();
     // 播放页：开背景动画，同时把首页停掉省 GPU
     var playing = $("#player").classList.contains("on");
     $("#stage").classList.toggle("playing", playing);
@@ -623,7 +631,7 @@
     setPlayerUI(queue[qi].attributes);
     loadLyrics(queue[qi].attributes, queue[qi].id);   // 先把歌词铺上，点开播放页就不是空的
     if (restorePos) $("#p-t0").textContent = fmt(restorePos);
-    var lab = document.getElementById("tab-playing");
+    var lab = document.getElementById("tab-playing-lab");
     if (lab) lab.textContent = "继续播放";
   }
 
@@ -896,10 +904,11 @@
   });
   audio.addEventListener("play", function () {
     syncPlayIcon();
-    var lab = document.getElementById("tab-playing");
+    syncWave();
+    var lab = document.getElementById("tab-playing-lab");
     if (lab) lab.textContent = "播放中";
   });
-  audio.addEventListener("pause", function () { syncPlayIcon(); });
+  audio.addEventListener("pause", function () { syncPlayIcon(); syncWave(); });
 
   /* ---------------- 长按：操作菜单 ---------------- */
   var MENU = [

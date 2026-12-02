@@ -42,6 +42,28 @@ body{
 .pill .tab .mag{font-size:24px;line-height:1}
 .pill.right .tab{padding:0 30px}
 
+/* 「播放中」左边的声波动效：播放时才出现，暂停就收起 */
+.pill .tab .wv{ display:none; align-items:center; gap:3px; height:22px; margin-right:10px; }
+.pill .tab .wv.on{ display:inline-flex; }
+.pill .tab .wv i{
+  width:4px; height:var(--h,70%); border-radius:2px;
+  background:linear-gradient(180deg,#00e676,#00e5ff);
+  transform:scaleY(.24); transform-origin:center;
+  animation:wvJump .95s ease-in-out infinite;
+}
+/* 中间高、两端低：静止时就是一道纺锤形波峰 */
+.pill .tab .wv i:nth-child(1){ --h:42%; }
+.pill .tab .wv i:nth-child(2){ --h:74%; animation-duration:1.15s; animation-delay:.14s; }
+.pill .tab .wv i:nth-child(3){ --h:100%; animation-duration:.88s; animation-delay:.28s; }
+.pill .tab .wv i:nth-child(4){ --h:78%; animation-duration:1.22s; animation-delay:.18s; }
+.pill .tab .wv i:nth-child(5){ --h:48%; animation-duration:1.02s; animation-delay:.06s; }
+@keyframes wvJump{
+  0%,100%{ transform:scaleY(.22); }
+  22%{ transform:scaleY(1); }
+  50%{ transform:scaleY(.45); }
+  74%{ transform:scaleY(.82); }
+}
+
 /* ---------- 顶部搜索条：点 ⌕ 后在 tab 右边展开 ---------- */
 .pill.srch{
   display:none; flex:1 1 auto; margin-left:16px; gap:12px;
