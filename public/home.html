@@ -1036,6 +1036,10 @@ function move(dir){
 
 /* ================= 控制中心 ================= */
 const cc = document.getElementById('cc');
+let netSsid = '';            // 控制中心「网络」上显示的真实 SSID
+fetch('/json/net/status').then(r => r.json()).then(d => {
+  if (d && d.wifi && /connected/i.test(d.wifi.state || '')) netSsid = d.wifi.ssid;
+}).catch(() => {});
 let ccOpen = false, ccIdx = 0, ccClosing = false;
 let ccVol = 14, ccBri = 25;
 const CC_ROWS = [
@@ -1081,7 +1085,8 @@ function closeCC(){
 function ccAct(){
   const row = CC_ROWS[ccIdx];
   if (row.type === 'btnRow'){
-    const label = ['信号源 HDMI 1', '已连接 Aerial-5G', '打开设置'][ccBtnIdx];
+    if (ccBtnIdx === 1){ sndSelect(); location.href = '/network.html'; return; }   // 网络 → 全屏网络页
+    const label = ['信号源 HDMI 1', netSsid ? '已连接 ' + netSsid : '打开网络设置', '打开设置'][ccBtnIdx];
     showHint(label);
     sndSelect();
   } else if (row.type === 'wide'){

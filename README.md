@@ -42,6 +42,42 @@
 - 歌词区：↑ 上一句、↓ 下一句、Enter 从该句开始播；
 - 底部五键：★ 喜欢（会同步到网易云「喜欢的音乐」）、⏮、⏸/▶、⏭、↻ 播放模式（顺序 / 列表循环 / 单曲循环 / 随机）。
 
+## 网络（Wi-Fi / 蓝牙）
+
+控制中心第一行第二个圆钮「网络」→ 全屏网络页（`/network.html`）：左边分区 Wi-Fi / 蓝牙 / 详情，右边大磁贴，遥控器方向键选择，Enter 确认，Esc 回主界面。
+
+**为什么不是纯网页**
+
+浏览器里没有扫 Wi-Fi 的 API，一个都没有；Web Bluetooth 只支持 BLE、要安全上下文、也列不出鼠标耳机这类经典设备。所以界面在网页里，能力在本地 Node 进程里——服务端调 Windows 的 `netsh` 和 `wlanapi.dll`，把结果整理成 JSON 交给前端渲染。这就是 Electron 应用的做法，只是壳换成了浏览器。
+
+**Wi-Fi 能做的**
+
+- 扫描：`netsh wlan show networks` 只读系统缓存，缓存几十秒才更新一次，经常只显示 1 个。所以先调 `tools/wlan-scan.ps1`（P/Invoke `wlanapi.dll` 的 `WlanScan`）强制扫一次，实测同一环境下从 1 个网络变成 13 个
+- 连接已保存的网络：`netsh wlan connect`
+- 连接新网络：按 WPA2-PSK 生成 profile XML → `netsh wlan add profile` → connect
+- 断开：`netsh wlan disconnect`
+- **回滚保护**：切网前记下当前 SSID，20 秒内连不上就自动切回去。这台机器连着公司网，一次点错不该把整台机弄掉线
+- **企业级网络（802.1x）不做密码表单**：`MIOffice-5G` 这种要账号或证书，硬塞密码只会失败并断网，直接提示并打开系统设置面板
+
+**蓝牙（本轮做到 P1）**
+
+- 列出真实已配对设备（`Get-PnpDevice -Class Bluetooth`，按 `DEV_xxx` 过滤掉服务节点，按设备名去重）
+- 「添加新设备」打开 Windows 蓝牙面板
+- 应用内扫描/配对需要 WinRT 的 `DeviceWatcher` + `PairAsync`，得引一个 C# 宿主（本机没有 Windows SDK 的 `Windows.winmd`），押后到 P2
+
+接口：
+
+```
+GET  /json/net/status       网卡状态 + 已保存配置
+GET  /json/net/scan         扫描（默认强制扫，?cached=1 只读缓存）
+GET  /json/net/job          连接任务进度
+POST /json/net/connect      {ssid, password} 连接
+POST /json/net/disconnect   断开
+POST /json/net/panel        打开系统 Wi-Fi 设置（企业级认证用）
+GET  /json/bt/devices       已配对蓝牙设备
+POST /json/bt/panel         打开系统蓝牙面板
+```
+
 ## 手机控制台（扫码改桌面）
 
 电视上「控制中心 → 个性化 → 用手机整理」会出二维码，手机在同一 Wi-Fi 下扫码即可打开控制台。

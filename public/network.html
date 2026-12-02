@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网络 · Aerial</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+  :root{ --u: min(0.1042vw, 0.1852vh); }   /* 以 960×540 为基准，跟窗口一起缩放，永远不溢出 */
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; background:#05070c; overflow:hidden; }
+  body{
+    font-family:"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    color:#fff; -webkit-font-smoothing:antialiased; user-select:none;
+  }
+  #tv{ position:absolute; inset:0; overflow:hidden; background:#0a1420; }
+
+  /* ===== 壁纸：跟主界面同一张，压暗后当设置页底 ===== */
+  .wall{ position:absolute; inset:0; background-color:#0a1420; background-image:url('/wall.png');
+    background-position:center; background-size:cover; transform:scale(1.04); filter:blur(calc(6 * var(--u))) saturate(115%) brightness(.55); }
+  .wall .vig{ position:absolute; inset:0;
+    background:radial-gradient(140% 100% at 50% 30%, transparent 30%, rgba(0,0,0,.62) 100%),
+               linear-gradient(180deg, rgba(0,0,0,.5) 0%, transparent 34%, transparent 60%, rgba(0,0,0,.6) 100%); }
+  .wall .dim{ position:absolute; inset:0; background:#000; opacity:var(--dim,.4); }
+
+  /* ===== 标题 ===== */
+  #head{ position:absolute; left:calc(64 * var(--u)); top:calc(44 * var(--u)); }
+  #head .t{ font-size:calc(30 * var(--u)); font-weight:700; letter-spacing:-.02em; }
+  #head .s{ margin-top:calc(6 * var(--u)); font-size:calc(15 * var(--u)); font-weight:500; color:rgba(255,255,255,.62); }
+
+  /* ===== 左侧分区 ===== */
+  #rail{ position:absolute; left:calc(64 * var(--u)); top:calc(140 * var(--u)); width:calc(210 * var(--u));
+    display:flex; flex-direction:column; gap:calc(6 * var(--u)); }
+  .railItem{ position:relative; padding:calc(14 * var(--u)) calc(18 * var(--u)); border-radius:calc(14 * var(--u));
+    font-size:calc(18 * var(--u)); font-weight:600; color:rgba(255,255,255,.72);
+    display:flex; align-items:center; gap:calc(12 * var(--u)); transition:transform .18s ease, color .18s ease, background .18s ease; }
+  .railItem svg{ width:calc(20 * var(--u)); height:calc(20 * var(--u)); fill:currentColor; opacity:.85; }
+  .railItem.focused{ color:#fff; background:rgba(255,255,255,.14); transform:scale(1.04);
+    box-shadow:inset 0 0 0 calc(1.6 * var(--u)) rgba(255,255,255,.5); }
+  .railItem .badge{ margin-left:auto; font-size:calc(12 * var(--u)); font-weight:600; color:rgba(255,255,255,.5); }
+
+  /* ===== 右内容区 ===== */
+  #pane{ position:absolute; left:calc(310 * var(--u)); right:calc(64 * var(--u)); top:calc(140 * var(--u)); bottom:calc(86 * var(--u));
+    display:none; flex-direction:column; }
+  #pane.on{ display:flex; }
+
+  .list{ flex:1; overflow-y:auto; padding-right:calc(10 * var(--u)); display:flex; flex-direction:column; gap:calc(12 * var(--u)); scrollbar-width:none; }
+  .list::-webkit-scrollbar{ display:none; }
+
+  .card{ position:relative; display:flex; align-items:center; gap:calc(20 * var(--u));
+    padding:calc(18 * var(--u)) calc(24 * var(--u)); border-radius:calc(20 * var(--u));
+    background:rgba(255,255,255,.08); border:calc(1.2 * var(--u)) solid rgba(255,255,255,.14);
+    backdrop-filter:blur(24px) saturate(150%); -webkit-backdrop-filter:blur(24px) saturate(150%);
+    transition:transform .18s cubic-bezier(.2,.8,.3,1), background .18s ease, box-shadow .18s ease; }
+  .card.focused{ transform:scale(1.025); background:rgba(255,255,255,.16);
+    box-shadow:0 0 0 calc(2.4 * var(--u)) rgba(255,255,255,.85), 0 calc(18 * var(--u)) calc(46 * var(--u)) rgba(0,0,0,.45); }
+  .card .main{ flex:1; min-width:0; }
+  .card .nm{ font-size:calc(20 * var(--u)); font-weight:600; letter-spacing:-.01em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .sub{ margin-top:calc(5 * var(--u)); font-size:calc(13 * var(--u)); font-weight:500; color:rgba(255,255,255,.6);
+    display:flex; align-items:center; gap:calc(8 * var(--u)); white-space:nowrap; overflow:hidden; }
+  .pill{ padding:calc(2 * var(--u)) calc(9 * var(--u)); border-radius:calc(20 * var(--u));
+    background:rgba(90,200,140,.22); color:#8fe3b0; font-size:calc(12 * var(--u)); font-weight:600; }
+  .pill.gray{ background:rgba(255,255,255,.12); color:rgba(255,255,255,.7); }
+  .lock{ width:calc(13 * var(--u)); height:calc(13 * var(--u)); fill:rgba(255,255,255,.6); }
+
+  /* 信号：四段竖条，按强度点亮 */
+  .sig{ display:flex; align-items:flex-end; gap:calc(3 * var(--u)); height:calc(26 * var(--u)); width:calc(34 * var(--u)); }
+  .sig i{ display:block; width:calc(6 * var(--u)); border-radius:calc(2 * var(--u)); background:rgba(255,255,255,.22); transition:background .2s ease; }
+  .sig i:nth-child(1){ height:35%; } .sig i:nth-child(2){ height:55%; }
+  .sig i:nth-child(3){ height:78%; } .sig i:nth-child(4){ height:100%; }
+  .sig.s1 i:nth-child(-n+1), .sig.s2 i:nth-child(-n+2),
+  .sig.s3 i:nth-child(-n+3), .sig.s4 i:nth-child(-n+4){ background:#fff; }
+
+  /* 转圈 */
+  .spin{ width:calc(20 * var(--u)); height:calc(20 * var(--u)); border-radius:50%;
+    border:calc(2.4 * var(--u)) solid rgba(255,255,255,.25); border-top-color:#fff; animation:sp .8s linear infinite; }
+  @keyframes sp{ to{ transform:rotate(360deg); } }
+
+  /* ===== 详情 ===== */
+  .kv{ display:grid; grid-template-columns:calc(200 * var(--u)) 1fr; row-gap:calc(14 * var(--u));
+    padding:calc(24 * var(--u)) calc(26 * var(--u)); border-radius:calc(20 * var(--u));
+    background:rgba(255,255,255,.07); border:calc(1.2 * var(--u)) solid rgba(255,255,255,.12);
+    backdrop-filter:blur(24px) saturate(150%); font-size:calc(16 * var(--u)); }
+  .kv b{ font-weight:600; color:rgba(255,255,255,.55); }
+  .kv span{ font-weight:500; }
+
+  /* ===== 底部提示 ===== */
+  #foot{ position:absolute; left:calc(310 * var(--u)); right:calc(64 * var(--u)); bottom:calc(40 * var(--u));
+    display:flex; align-items:center; gap:calc(16 * var(--u));
+    font-size:calc(13 * var(--u)); font-weight:500; color:rgba(255,255,255,.5); }
+  #foot .st{ margin-left:auto; color:rgba(255,255,255,.75); font-weight:600; }
+
+  /* ===== 密码键盘 ===== */
+  #pw{ position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(2,5,10,.62); backdrop-filter:blur(calc(10 * var(--u))); z-index:50; }
+  #pw.on{ display:flex; }
+  #pwBox{ width:calc(760 * var(--u)); padding:calc(34 * var(--u)) calc(40 * var(--u)) calc(30 * var(--u));
+    border-radius:calc(26 * var(--u)); background:rgba(30,38,52,.82);
+    border:calc(1.2 * var(--u)) solid rgba(255,255,255,.18);
+    box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.6);
+    backdrop-filter:blur(30px) saturate(160%); }
+  #pwBox h3{ font-size:calc(19 * var(--u)); font-weight:600; }
+  #pwBox .hint{ margin-top:calc(6 * var(--u)); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.55); }
+  #pwField{ margin:calc(20 * var(--u)) 0 calc(18 * var(--u)); height:calc(58 * var(--u));
+    display:flex; align-items:center; padding:0 calc(18 * var(--u)); border-radius:calc(14 * var(--u));
+    background:rgba(255,255,255,.07); border:calc(1.4 * var(--u)) solid rgba(255,255,255,.2);
+    font-size:calc(22 * var(--u)); letter-spacing:calc(4 * var(--u)); font-weight:600; min-height:calc(58 * var(--u)); }
+  #pwField .dots{ color:#fff; }
+  #pwField .ph{ color:rgba(255,255,255,.32); letter-spacing:0; font-size:calc(15 * var(--u)); font-weight:500; }
+  #pwField .caret{ width:calc(2 * var(--u)); height:calc(26 * var(--u)); background:#fff; margin-left:calc(2 * var(--u)); animation:bl 1s steps(2) infinite; }
+  @keyframes bl{ 50%{ opacity:0; } }
+  #keys{ display:grid; gap:calc(8 * var(--u)); }
+  .krow{ display:flex; gap:calc(8 * var(--u)); justify-content:center; }
+  .key{ flex:1; max-width:calc(62 * var(--u)); height:calc(56 * var(--u)); border-radius:calc(12 * var(--u));
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.1); font-size:calc(18 * var(--u)); font-weight:600; color:#fff;
+    transition:transform .12s ease, background .12s ease, box-shadow .12s ease; }
+  .key.wide{ max-width:none; flex:2; font-size:calc(15 * var(--u)); }
+  .key.focused{ background:#fff; color:#0a1420; transform:scale(1.06);
+    box-shadow:0 calc(6 * var(--u)) calc(18 * var(--u)) rgba(0,0,0,.4); }
+  #pwMsg{ margin-top:calc(14 * var(--u)); font-size:calc(13 * var(--u)); color:#ff9c9c; min-height:calc(18 * var(--u)); text-align:center; }
+  #pwBox .pwFoot{ margin-top:calc(12 * var(--u)); font-size:calc(12 * var(--u)); color:rgba(255,255,255,.45); text-align:center; }
+
+  /* ===== toast ===== */
+  #toast{ position:absolute; left:50%; bottom:calc(120 * var(--u)); transform:translateX(-50%) translateY(calc(14 * var(--u)));
+    padding:calc(12 * var(--u)) calc(24 * var(--u)); border-radius:calc(14 * var(--u));
+    background:rgba(20,26,36,.9); border:calc(1 * var(--u)) solid rgba(255,255,255,.18);
+    font-size:calc(14 * var(--u)); font-weight:600; opacity:0; transition:opacity .22s ease, transform .22s ease; pointer-events:none; z-index:60; }
+  #toast.on{ opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="tv">
+  <div class="wall"><div class="dim"></div><div class="vig"></div></div>
+
+  <div id="head">
+    <div class="t">网络</div>
+    <div class="s" id="headSub">正在读取适配器…</div>
+  </div>
+
+  <div id="rail">
+    <div class="railItem" data-sec="wifi">
+      <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
+      <span>Wi-Fi</span><span class="badge" id="railWifi"></span>
+    </div>
+    <div class="railItem" data-sec="bt">
+      <svg viewBox="0 0 24 24"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg>
+      <span>蓝牙</span><span class="badge" id="railBt"></span>
+    </div>
+    <div class="railItem" data-sec="info">
+      <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 13h-2v-6h2v6zm0-8h-2V6h2v2z"/></svg>
+      <span>详情</span>
+    </div>
+  </div>
+
+  <div id="pane">
+    <div class="list" id="list"></div>
+  </div>
+
+  <div id="foot">
+    <span>↑↓ 选择 · Enter 确认 · ← → 切换分区 · Esc 返回</span>
+    <span class="st" id="footSt"></span>
+  </div>
+
+  <!-- 密码键盘 -->
+  <div id="pw">
+    <div id="pwBox">
+      <h3 id="pwTitle">输入密码</h3>
+      <div class="hint" id="pwHint">用方向键选字符，Enter 输入</div>
+      <div id="pwField"><span class="ph">密码</span></div>
+      <div id="keys"></div>
+      <div id="pwMsg"></div>
+      <div class="pwFoot">Esc 取消 · 输入完成选「连接」</div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+/* ================= 舞台尺寸：按 960dp 基准算 --u ================= */
+/* ================= 尺寸交给 CSS（见 :root 的 --u），这里只留一个空函数给老引用 ================= */
+const tv = document.getElementById('tv');
+function fit(){}
+if (location.search.indexOf('dbg') >= 0){
+  setTimeout(() => {
+    const u = getComputedStyle(document.documentElement).getPropertyValue('--u');
+    document.title = 'vw=' + innerWidth + ' vh=' + innerHeight + ' dpr=' + devicePixelRatio + ' u=' + u;
+  }, 1200);
+}
+
+/* ================= 小工具 ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let toastTimer = 0;
+function toast(msg, ms = 2200){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms);
+}
+const authText = a => {
+  const s = String(a || '');
+  if (/enterprise|802\.1x|eap/i.test(s)) return '企业认证 · 需在系统里登录';
+  if (/WPA3/i.test(s)) return 'WPA3 加密';
+  if (/WPA2/i.test(s)) return 'WPA2 加密';
+  if (/WPA/i.test(s)) return 'WPA 加密';
+  if (/open/i.test(s)) return '开放网络 · 无需密码';
+  return s || '未知加密';
+};
+const isOpen = a => /open/i.test(String(a || ''));
+const isEnt = a => /enterprise|802\.1x|eap/i.test(String(a || ''));
+const sigClass = n => 'sig s' + (n >= 75 ? 4 : n >= 50 ? 3 : n >= 25 ? 2 : 1);
+
+function api(url, opts){
+  return fetch(url, opts).then(r => r.json()).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+}
+
+/* ================= 状态 ================= */
+let SEC = 'wifi';               // wifi | bt | info
+let zone = 'rail';              // rail | list
+let railIdx = 0, listIdx = 0;
+let WIFI = { status: null, nets: [], loading: false };
+let BT = { devices: [], loading: false };
+let busy = '';                  // 正在连接的目标 SSID
+
+const RAIL = [...document.querySelectorAll('.railItem')];
+const Pane = { wifi: 'wifi', bt: 'bt', info: 'info' };
+
+/* ================= 渲染 ================= */
+function renderRail(){
+  RAIL.forEach((el, i) => {
+    el.classList.toggle('focused', zone === 'rail' && i === railIdx);
+    el.classList.toggle('sel', SEC === el.dataset.sec);
+  });
+}
+
+function renderWifi(){
+  const list = $('#list');
+  if (WIFI.loading && !WIFI.nets.length){
+    list.innerHTML = '<div class="card"><div class="spin"></div><div class="main"><div class="nm">正在扫描…</div><div class="sub">Windows 扫描需要几秒</div></div></div>';
+    return;
+  }
+  if (!WIFI.nets.length){
+    list.innerHTML = '<div class="card"><div class="main"><div class="nm">没扫到网络</div><div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
+    return;
+  }
+  const cur = WIFI.status || {};
+  list.innerHTML = WIFI.nets.map((n, i) => {
+    const conn = cur.state && /connected/i.test(cur.state) && cur.ssid === n.ssid;
+    const sub = [];
+    if (conn) sub.push('<span class="pill">已连接</span>');
+    else if (n.saved) sub.push('<span class="pill gray">已保存</span>');
+    sub.push('<span>' + esc(authText(n.auth)) + '</span>');
+    if (n.band) sub.push('<span>· ' + esc(n.band) + (n.channel ? ' ch' + esc(n.channel) : '') + '</span>');
+    const lock = !isOpen(n.auth) ? '<svg class="lock" viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5v2H5v13h14V9h-2V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v2H9V7a3 3 0 0 1 3-3z"/></svg>' : '';
+    const right = busy === n.ssid
+      ? '<div class="spin"></div>'
+      : '<div class="' + sigClass(n.signal) + '"><i></i><i></i><i></i><i></i></div>';
+    return '<div class="card' + (zone === 'list' && i === listIdx ? ' focused' : '') + '" data-i="' + i + '">'
+      + '<div class="main"><div class="nm">' + esc(n.ssid) + '</div><div class="sub">' + lock + sub.join('') + '</div></div>'
+      + right + '</div>';
+  }).join('');
+}
+
+function renderBt(){
+  const list = $('#list');
+  const add = '<div class="card' + (zone === 'list' && listIdx === 0 ? ' focused' : '') + '" data-i="0">'
+    + '<div class="main"><div class="nm">添加新设备</div><div class="sub"><span>打开 Windows 蓝牙配对面板，配对完回到这里刷新</span></div></div>'
+    + '<div class="sig s0"><svg class="lock" viewBox="0 0 24 24" style="width:20px;height:20px;fill:#fff"><path d="M11 5h2v6h-2zM11 13h2v6h-2z"/></svg></div></div>';
+  const items = BT.devices.map((d, i) => {
+    const on = /connected/.test(d.status);
+    return '<div class="card' + (zone === 'list' && listIdx === i + 1 ? ' focused' : '') + '" data-i="' + (i + 1) + '">'
+      + '<div class="main"><div class="nm">' + esc(d.name) + '</div><div class="sub">'
+      + '<span class="pill ' + (on ? '' : 'gray') + '">' + (on ? '已连接' : '未连接') + '</span>'
+      + (d.mac ? '<span>' + esc(d.mac) + '</span>' : '')
+      + '</div></div>'
+      + '<svg class="lock" viewBox="0 0 24 24" style="width:22px;height:22px;fill:rgba(255,255,255,.55)"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg>'
+      + '</div>';
+  }).join('');
+  list.innerHTML = add + items + (BT.devices.length ? '' : '<div class="card"><div class="main"><div class="nm">还没有已配对设备</div><div class="sub">用上面的「添加新设备」去配对</div></div></div>');
+}
+
+function renderInfo(){
+  const w = WIFI.status || {};
+  const row = (k, v) => '<b>' + k + '</b><span>' + esc(v == null || v === '' ? '—' : v) + '</span>';
+  $('#list').innerHTML = '<div class="kv">'
+    + row('无线网卡', w.desc || '未检测到')
+    + row('连接状态', /connected/i.test(w.state || '') ? '已连接' : (w.state || '未连接'))
+    + row('当前网络', w.ssid || '—')
+    + row('接入点', w.bssid || '—')
+    + row('加密方式', w.auth || '—')
+    + row('频段 / 信道', (w.band || '—') + (w.channel ? ' · ch' + w.channel : ''))
+    + row('信号强度', w.signal ? w.signal + '%' : '—')
+    + row('协商速率', (w.rx || 0) + ' / ' + (w.tx || 0) + ' Mbps')
+    + row('无线标准', w.radio || '—')
+    + row('profile', w.profile || '—')
+    + row('蓝牙设备', BT.devices.length + ' 台已配对')
+    + '</div>';
+}
+
+function render(){
+  document.getElementById('pane').classList.add('on');   // 右侧内容区默认展开
+  renderRail();
+  RAIL.forEach(el => el.classList.toggle('on', el.dataset.sec === SEC));
+  if (SEC === 'wifi') renderWifi();
+  else if (SEC === 'bt') renderBt();
+  else renderInfo();
+  const w = WIFI.status || {};
+  const conn = /connected/i.test(w.state || '');
+  $('#headSub').textContent = w.present === false ? '本机没有无线网卡'
+    : conn ? '已连接到 ' + w.ssid : (w.state === 'disconnected' ? '未连接' : (w.state || '读取中…'));
+  $('#railWifi').textContent = conn ? '已连' : '';
+  $('#railBt').textContent = BT.devices.length ? BT.devices.length : '';
+  $('#footSt').textContent = busy ? '正在连接 ' + busy + '…' : '';
+}
+
+function listCount(){
+  if (SEC === 'wifi') return WIFI.nets.length;
+  if (SEC === 'bt') return BT.devices.length + 1;
+  return 0;
+}
+function clampList(){ listIdx = Math.max(0, Math.min(listCount() - 1, listIdx)); }
+
+/* ================= 数据 ================= */
+async function loadStatus(){
+  const r = await api('/json/net/status');
+  if (r && r.ok) WIFI.status = r.wifi;
+  render();
+}
+async function loadScan(){
+  WIFI.loading = true; render();
+  const r = await api('/json/net/scan');
+  WIFI.loading = false;
+  if (r && r.ok) WIFI.nets = r.nets || [];
+  else toast('扫描失败：' + (r && r.error || '未知'));
+  clampList(); render();
+}
+async function loadBt(){
+  BT.loading = true;
+  const r = await api('/json/bt/devices');
+  BT.loading = false;
+  if (r && r.ok) BT.devices = r.devices || [];
+  render();
+}
+
+/* ================= 连接 ================= */
+async function watchJob(){
+  const t0 = Date.now();
+  while (Date.now() - t0 < 45000){
+    const r = await api('/json/net/job');
+    const j = (r && r.job) || {};
+    if (j.state === 'running'){ $('#footSt').textContent = j.msg || '正在连接…'; await sleep(900); continue; }
+    busy = ''; render();
+    if (j.state === 'ok'){ toast('已连接 ' + j.ssid); await loadStatus(); await loadScan(); }
+    else if (j.state === 'rolledback'){ toast(j.msg || '连不上，已回滚', 3200); await loadStatus(); }
+    else if (j.state === 'manual'){ toast('企业级网络要在系统里认证', 3200); }
+    else { toast(j.msg || '连接失败', 3200); await loadStatus(); }
+    return j;
+  }
+  busy = ''; render(); toast('连接超时');
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function connectTo(n){
+  if (!n) return;
+  if (isEnt(n.auth) && !n.saved){
+    toast('企业级网络需要账号，正在打开系统设置', 3000);
+    await api('/json/net/panel', { method: 'POST' });
+    return;
+  }
+  if (!isOpen(n.auth) && !n.saved){ openPw(n); return; }
+  busy = n.ssid; render();
+  const r = await api('/json/net/connect', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ssid: n.ssid })
+  });
+  if (!r || !r.ok){ busy = ''; render(); toast((r && r.error) || '发起连接失败'); return; }
+  if (r.rollbackTo) toast('连接失败会自动回到 ' + r.rollbackTo);
+  watchJob();
+}
+
+async function doConnect(n, password){
+  busy = n.ssid; render();
+  const r = await api('/json/net/connect', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ssid: n.ssid, password })
+  });
+  if (!r || !r.ok){ busy = ''; render(); toast((r && r.error) || '发起连接失败'); return false; }
+  return true;
+}
+
+/* ================= 密码键盘 ================= */
+const KEYS = [
+  ['1','2','3','4','5','6','7','8','9','0'],
+  ['q','w','e','r','t','y','u','i','o','p'],
+  ['a','s','d','f','g','h','j','k','l','-'],
+  ['⬆','z','x','c','v','b','n','m','⌫','连接']
+];
+let pwTarget = null, pwBuf = '', pwRow = 1, pwCol = 0, pwUpper = false;
+
+function buildKeys(){
+  const box = $('#keys'); box.innerHTML = '';
+  KEYS.forEach((row, r) => {
+    const div = document.createElement('div'); div.className = 'krow';
+    row.forEach((k, c) => {
+      const el = document.createElement('div');
+      el.className = 'key' + (k === '连接' || k === '⌫' ? ' wide' : '');
+      el.textContent = (k.length === 1 && /[a-z]/.test(k) && pwUpper) ? k.toUpperCase() : k;
+      if (r === pwRow && c === pwCol) el.classList.add('focused');
+      div.appendChild(el);
+    });
+    box.appendChild(div);
+  });
+  const dots = '#'.repeat(0);
+  $('#pwField').innerHTML = pwBuf
+    ? '<span class="dots">' + '•'.repeat(pwBuf.length) + '</span><i class="caret"></i>'
+    : '<span class="ph">密码</span><i class="caret"></i>';
+}
+
+function openPw(n){
+  pwTarget = n; pwBuf = ''; pwRow = 1; pwCol = 0; pwUpper = false;
+  $('#pwTitle').textContent = '输入「' + n.ssid + '」的密码';
+  $('#pwHint').textContent = 'Wi-Fi 密码 · 方向键选字符，Enter 输入，Esc 取消';
+  $('#pwMsg').textContent = '';
+  $('#pw').classList.add('on');
+  buildKeys();
+}
+function closePw(){ $('#pw').classList.remove('on'); pwTarget = null; pwBuf = ''; }
+
+async function pwEnter(){
+  const k = KEYS[pwRow][pwCol];
+  if (k === '⬆'){ pwUpper = !pwUpper; buildKeys(); return; }
+  if (k === '⌫'){ pwBuf = pwBuf.slice(0, -1); buildKeys(); return; }
+  if (k === '连接'){
+    if (!pwBuf){ $('#pwMsg').textContent = '密码不能为空'; return; }
+    const n = pwTarget;
+    closePw();
+    const ok = await doConnect(n, pwBuf);
+    if (ok) watchJob();
+    return;
+  }
+  if (pwBuf.length >= 63){ $('#pwMsg').textContent = '密码最多 63 位'; return; }
+  pwBuf += pwUpper ? k.toUpperCase() : k;
+  buildKeys();
+}
+function pwKey(k){
+  if (k === 'Escape' || k === 'Backspace' && !pwBuf){ closePw(); return; }
+  const rowLen = KEYS[pwRow].length;
+  if (k === 'ArrowUp'){ pwRow = Math.max(0, pwRow - 1); pwCol = Math.min(pwCol, KEYS[pwRow].length - 1); buildKeys(); }
+  else if (k === 'ArrowDown'){ pwRow = Math.min(KEYS.length - 1, pwRow + 1); pwCol = Math.min(pwCol, KEYS[pwRow].length - 1); buildKeys(); }
+  else if (k === 'ArrowLeft'){ pwCol = (pwCol - 1 + rowLen) % rowLen; buildKeys(); }
+  else if (k === 'ArrowRight'){ pwCol = (pwCol + 1) % rowLen; buildKeys(); }
+  else if (k === 'Enter' || k === ' '){ pwEnter(); }
+  else if (k === 'Backspace'){ pwBuf = pwBuf.slice(0, -1); buildKeys(); }
+  else if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':",./<>?]$/.test(k)){
+    if (pwBuf.length < 63){ pwBuf += k; buildKeys(); }
+  }
+}
+
+/* ================= 键盘导航 ================= */
+function secIndex(){ return RAIL.findIndex(el => el.dataset.sec === SEC); }
+
+async function activate(){
+  if (zone === 'rail'){
+    const sec = RAIL[railIdx].dataset.sec;
+    SEC = sec; zone = 'list'; listIdx = 0;
+    render();
+    if (sec === 'wifi'){ await loadStatus(); await loadScan(); }
+    if (sec === 'bt') await loadBt();
+    if (sec === 'info') { await loadStatus(); await loadBt(); }
+    return;
+  }
+  if (SEC === 'wifi'){
+    const n = WIFI.nets[listIdx];
+    if (n) connectTo(n);
+  } else if (SEC === 'bt'){
+    if (listIdx === 0){
+      await api('/json/bt/panel', { method: 'POST' });
+      toast('已打开系统蓝牙面板，配对完按 R 刷新', 3200);
+    } else {
+      toast('蓝牙断开请在 Windows 设置里操作');
+    }
+  }
+}
+
+function onKey(e){
+  const k = e.key;
+  if ($('#pw').classList.contains('on')){ pwKey(k); e.preventDefault(); return; }
+
+  if (k === 'Escape' || k === 'Backspace'){ location.href = '/home.html'; e.preventDefault(); return; }
+
+  if (zone === 'rail'){
+    if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); render(); }
+    else if (k === 'ArrowDown'){ railIdx = Math.min(RAIL.length - 1, railIdx + 1); render(); }
+    else if (k === 'ArrowRight'){ zone = 'list'; listIdx = 0; render(); }
+    else if (k === 'Enter' || k === ' '){ activate(); }
+  } else {
+    const n = listCount();
+    if (k === 'ArrowLeft'){ zone = 'rail'; railIdx = Math.max(0, secIndex()); render(); }
+    else if (k === 'ArrowUp'){ if (listIdx === 0){ zone = 'rail'; railIdx = secIndex(); } else listIdx--; render(); }
+    else if (k === 'ArrowDown'){ listIdx = Math.min(Math.max(0, n - 1), listIdx + 1); render(); }
+    else if (k === 'Enter' || k === ' '){ activate(); }
+    else if (k === 'r' || k === 'R'){
+      if (SEC === 'wifi') loadScan(); else loadBt();
+    }
+  }
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter'].includes(k)) e.preventDefault();
+}
+addEventListener('keydown', onKey);
+
+/* 鼠标也能用（调试方便） */
+document.addEventListener('click', e => {
+  const card = e.target.closest('.card');
+  if (card && SEC !== 'info'){ zone = 'list'; listIdx = +card.dataset.i; render(); activate(); }
+  const r = e.target.closest('.railItem');
+  if (r){ zone = 'rail'; railIdx = RAIL.indexOf(r); render(); activate(); }
+});
+
+/* ================= 启动 ================= */
+/* 背景跟随主界面的个性化设置，别进设置页就换一张脸 */
+function syncWall(){
+  fetch('/json/state').then(r => r.json()).then(s => {
+    const st = (s && s.settings) || {};
+    const wall = document.querySelector('.wall');
+    if (st.wallMode === 'color' && st.wallColor){
+      wall.style.backgroundImage = 'none'; wall.style.backgroundColor = st.wallColor;
+    } else if (st.wallSrc){
+      wall.style.backgroundImage = 'url("' + st.wallSrc + '")';
+    }
+    const dim = typeof st.wallDim === 'number' ? Math.min(.85, st.wallDim + .22) : .4;
+    document.documentElement.style.setProperty('--dim', dim);
+  }).catch(() => {});
+}
+
+(async function boot(){
+  syncWall();
+  await loadStatus();
+  await loadScan();
+  await loadBt();
+  render();
+  setInterval(() => { if (!busy && SEC === 'wifi' && !$('#pw').classList.contains('on')) loadStatus(); }, 8000);
+})();
+</script>
+</body>
+</html>

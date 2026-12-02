@@ -169,6 +169,240 @@ function openSSE(res) {
   res.on("close", () => { clearInterval(ping); sseClients.delete(res); });
 }
 
+/* ================= 系统网络：Wi-Fi / 蓝牙 =================
+   网页里没有任何扫 Wi-Fi 的 API，能力全在这个 Node 进程里：
+   调 Windows 的 netsh 与 PnP 查询，整理成 JSON 交给前端渲染成 Aerial 界面。
+   netsh 走 cmd + chcp 65001，中文系统也不会出现乱码。
+   蓝牙：Windows 没有命令行配对，本轮只做「真实已配对设备 + 跳系统配对面板」。
+*/
+const { execFile } = require("child_process");
+
+function runCmd(file, args, timeout = 15000) {
+  return new Promise(resolve => {
+    execFile(file, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024, encoding: "buffer" },
+      (err, stdout, stderr) => {
+        const out = Buffer.concat([stdout || Buffer.alloc(0), stderr || Buffer.alloc(0)]).toString("utf8");
+        resolve({ ok: !err, out, err: (err && err.message) || "" });
+      });
+  });
+}
+function netsh(...args) {
+  // cmd /d /s /c 串起来：先切 UTF-8 再执行
+  return runCmd("cmd", ["/d", "/s", "/c", "chcp 65001>nul & netsh " + args.join(" ")]);
+}
+/** 塞进命令行参数的字符串：去掉引号与 cmd 元字符，防止 SSID 把命令拼歪 */
+function cmdSafe(s, max = 64) {
+  return String(s == null ? "" : s).replace(/["`&|<>^%\r\n\t]/g, "").slice(0, max);
+}
+
+function parseWlanInterface(text) {
+  const o = { present: false };
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s{4}([A-Za-z][A-Za-z ()/.\-]*?)\s+:\s*(.*?)\s*$/);
+    if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2];
+    if (k === "name") { o.name = v; o.present = true; }
+    else if (k === "description") o.desc = v;
+    else if (k === "state") o.state = v;
+    else if (k === "ssid") o.ssid = v;
+    else if (k === "bssid") o.bssid = v;
+    else if (k === "authentication") o.auth = v;
+    else if (k === "cipher") o.cipher = v;
+    else if (k === "band") o.band = v;
+    else if (k === "channel") o.channel = v;
+    else if (k === "signal") o.signal = parseInt(v, 10) || 0;
+    else if (k === "radio type") o.radio = v;
+    else if (k === "receive rate (mbps)") o.rx = parseInt(v, 10) || 0;
+    else if (k === "transmit rate (mbps)") o.tx = parseInt(v, 10) || 0;
+    else if (k === "profile") o.profile = v;
+  }
+  return o;
+}
+
+function parseWlanNetworks(text) {
+  const nets = [];
+  let cur = null;
+  for (const line of text.split(/\r?\n/)) {
+    let m = line.match(/^SSID\s+(\d+)\s*:\s*(.*)$/);
+    if (m) {
+      cur = { ssid: m[2].trim(), hidden: !m[2].trim(), auth: "", encryption: "", signal: 0, band: "", channel: "", bssid: "" };
+      nets.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    m = line.match(/^\s*BSSID\s+\d+\s*:\s*([0-9a-fA-F:]{17})/);
+    if (m) { if (!cur.bssid) cur.bssid = m[1]; continue; }
+    if (!/^\s{4,}\S/.test(line)) continue;
+    const kv = line.match(/^\s+([A-Za-z][A-Za-z ()/.\-]*?)\s+:\s*(.*?)\s*$/);
+    if (!kv) continue;
+    const k = kv[1].toLowerCase(), v = kv[2];
+    if (k === "authentication") cur.auth = v;
+    else if (k === "encryption") cur.encryption = v;
+    else if (k === "signal") { const n = parseInt(v, 10) || 0; if (n > cur.signal) cur.signal = n; }
+    else if (k === "band") cur.band = v;
+    else if (k === "channel") cur.channel = v;
+  }
+  return nets.filter(n => !n.hidden);
+}
+
+function parseWlanProfiles(text) {
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/:\s*(.+?)\s*$/);
+    if (m && /Profile|配置文件/.test(line)) out.push(m[1]);
+  }
+  return [...new Set(out)];
+}
+
+async function wlanStatus() {
+  const r = await netsh("wlan", "show", "interfaces");
+  const itf = parseWlanInterface(r.out);
+  return itf;
+}
+/** netsh 只读系统扫描缓存，缓存可能要等几十秒才更新；
+    这里先调 wlanapi.dll 的 WlanScan 强制扫一次，再等驱动写回缓存 */
+const WLAN_SCAN_PS = path.join(__dirname, "tools", "wlan-scan.ps1");
+async function forceScan() {
+  await runCmd("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", WLAN_SCAN_PS], 20000);
+  await new Promise(r => setTimeout(r, 3200));
+}
+async function wlanScan(force = false) {
+  if (force) await forceScan();
+  const [scan, prof] = await Promise.all([netsh("wlan", "show", "networks", "mode=bssid"), netsh("wlan", "show", "profiles")]);
+  const nets = parseWlanNetworks(scan.out);
+  const saved = parseWlanProfiles(prof.out).map(s => s.toLowerCase());
+  // 按信号排序，已保存的排前面（跟 tvOS 一致：先给你常用的）
+  for (const n of nets) n.saved = saved.includes(n.ssid.toLowerCase());
+  nets.sort((a, b) => (b.saved - a.saved) || (b.signal - a.signal));
+  return nets;
+}
+
+/** 写一个 WLAN profile（新建网络用），返回 profile 名 */
+function writeWlanProfile(ssid, opts) {
+  const dir = path.join(DATA_DIR, "wifi");
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+  const esc = s => String(s).replace(/[<>&'"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
+  const hex = Buffer.from(ssid, "utf8").toString("hex").toUpperCase();
+  const open = opts.auth === "open" || !opts.password;
+  const security = open
+    ? `<authEncryption><authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX></authEncryption>`
+    : `<authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
+      <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>${esc(opts.password)}</keyMaterial></sharedKey>`;
+  const xml = `<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+  <name>${esc(ssid)}</name>
+  <SSIDConfig><SSID><hex>${hex}</hex><name>${esc(ssid)}</name></SSID></SSIDConfig>
+  <connectionType>ESS</connectionType>
+  <connectionMode>auto</connectionMode>
+  <MSM><security>${security}</security></MSM>
+</WLANProfile>`;
+  const file = path.join(dir, crypto.createHash("md5").update(ssid).digest("hex") + ".xml");
+  fs.writeFileSync(file, xml, "utf8");
+  return file;
+}
+
+async function waitWifi(ssid, ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const s = await wlanStatus();
+    if (/connected/i.test(s.state || "") && (!ssid || s.ssid === ssid)) return s;
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  return await wlanStatus();
+}
+
+/* 连接任务：异步跑，前端轮询 /json/net/job 看进度。
+   失败自动回滚到切之前的网络——这台机器连着公司网，不能让一次点错把它弄掉线。 */
+let netJob = { id: 0, state: "idle", ssid: "", msg: "", rollback: "", at: 0 };
+function jobUpdate(patch) { Object.assign(netJob, patch, { at: Date.now() }); }
+
+async function wifiConnect(ssidRaw, opts = {}) {
+  const ssid = cmdSafe(ssidRaw, 32);
+  if (!ssid) return { ok: false, error: "SSID 为空" };
+  if (netJob.state === "running") return { ok: false, error: "上一个连接还在进行" };
+
+  const before = await wlanStatus();
+  const profiles = parseWlanProfiles((await netsh("wlan", "show", "profiles")).out);
+  const saved = profiles.some(p => p.toLowerCase() === ssid.toLowerCase());
+
+  // 企业级（802.1x）不能靠密码连，交给系统设置面板，避免把公司网弄断
+  const nets = await wlanScan();
+  const target = nets.find(n => n.ssid.toLowerCase() === ssid.toLowerCase());
+  const ent = target && /enterprise|802\.1x|eap/i.test(target.auth || "");
+
+  netJob = { id: netJob.id + 1, state: "running", ssid, msg: "正在连接…", rollback: before.ssid || "", at: Date.now() };
+  const jobId = netJob.id;
+
+  (async () => {
+    try {
+      if (!saved) {
+        if (ent) {
+          jobUpdate({ state: "manual", msg: "企业级网络要在系统里认证" });
+          return;
+        }
+        if (!opts.password && !/open/i.test(target && target.auth || "")) {
+          jobUpdate({ state: "needPassword", msg: "需要密码" });
+          return;
+        }
+        const f = writeWlanProfile(ssid, opts);
+        const add = await netsh('wlan', 'add', 'profile', 'filename="' + f + '"', 'user=current');
+        if (!add.ok && !/already exists|已存在|添加成功|successfully/i.test(add.out)) {
+          jobUpdate({ state: "error", msg: "写入配置失败：" + add.out.trim().split(/\r?\n/).pop() });
+          return;
+        }
+      }
+      jobUpdate({ msg: "正在连接 " + ssid + "…" });
+      await netsh('wlan', 'connect', 'name="' + ssid + '"', 'ssid="' + ssid + '"');
+      const st = await waitWifi(ssid, 18000);
+      if (/connected/i.test(st.state || "") && st.ssid === ssid) {
+        jobUpdate({ state: "ok", msg: "已连接", jobId });
+        return;
+      }
+      // 失败：回滚
+      if (before.ssid && before.ssid !== ssid) {
+        jobUpdate({ msg: "连接失败，正在回滚到 " + before.ssid + "…" });
+        await netsh('wlan', 'connect', 'name="' + cmdSafe(before.profile || before.ssid) + '"', 'ssid="' + cmdSafe(before.ssid) + '"');
+        const back = await waitWifi(before.ssid, 15000);
+        jobUpdate({
+          state: /connected/i.test(back.state || "") && back.ssid === before.ssid ? "rolledback" : "error",
+          msg: /connected/i.test(back.state || "") ? "连不上，已回到 " + before.ssid : "连不上，回滚也失败了：" + (back.state || "未知")
+        });
+      } else {
+        jobUpdate({ state: "error", msg: "连不上（密码错或信号太弱）" });
+      }
+    } catch (e) {
+      jobUpdate({ state: "error", msg: String(e && e.message || e) });
+    }
+  })();
+
+  return { ok: true, job: jobId, rollbackTo: before.ssid || "" };
+}
+
+async function btDevices() {
+  const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8
+$d = Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue |
+  Where-Object { $_.InstanceId -like '*DEV_*' -and $_.FriendlyName -notmatch '服务|配置文件|枚举器|Profile|Service|Enumerator' }
+$d | Select-Object FriendlyName,Status,InstanceId | ConvertTo-Json -Compress`;
+  const r = await runCmd("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], 20000);
+  let arr = [];
+  try { const j = JSON.parse(r.out.trim() || "[]"); arr = Array.isArray(j) ? j : [j]; } catch (e) {}
+  const seen = new Map();
+  for (const d of arr) {
+    if (!d || !d.FriendlyName) continue;
+    // 同一个设备 Windows 会同时暴露 BR/EDR 与 LE 两条节点，按名字去重
+    const key = String(d.FriendlyName).toLowerCase();
+    const mac = (String(d.InstanceId || "").match(/DEV_([0-9A-Fa-f]{12})/) || [, ""])[1].toUpperCase();
+    if (!seen.has(key)) {
+      seen.set(key, {
+        name: d.FriendlyName,
+        mac: mac ? mac.replace(/(..)(?=.)/g, "$1:").toLowerCase() : "",
+        status: d.Status === "OK" ? "connected" : "offline"
+      });
+    }
+  }
+  return [...seen.values()];
+}
+
 /** 上传原始字节（手机端直接把 File 塞进 body，省掉 multipart 解析） */
 function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
@@ -792,6 +1026,41 @@ const server = http.createServer(async (req, res) => {
     /* ---- 全量状态：电视和手机共用同一份 ---- */
     if (u.pathname === "/json/state" || u.pathname === PHONE_PREFIX + "/api/state") {
       return json(res, stateObject());
+    }
+
+    /* ---- 系统网络：Wi-Fi ---- */
+    if (u.pathname === "/json/net/status") {
+      const wifi = await wlanStatus();
+      const prof = parseWlanProfiles((await netsh("wlan", "show", "profiles")).out);
+      return json(res, { ok: true, wifi, saved: prof, job: netJob });
+    }
+    if (u.pathname === "/json/net/scan") {
+      const nets = await wlanScan(u.searchParams.get("cached") !== "1");
+      return json(res, { ok: true, nets, job: netJob });
+    }
+    if (u.pathname === "/json/net/job") return json(res, { ok: true, job: netJob });
+    if (u.pathname === "/json/net/connect" && req.method === "POST") {
+      const body = await readBody(req);
+      return json(res, await wifiConnect(body.ssid, { password: String(body.password || "") }));
+    }
+    if (u.pathname === "/json/net/disconnect" && req.method === "POST") {
+      const r = await netsh("wlan", "disconnect");
+      return json(res, { ok: r.ok, out: r.out.trim() });
+    }
+    if (u.pathname === "/json/net/panel" && req.method === "POST") {
+      // 企业级 802.1x 认证 / 需要证书的场景，交给系统面板
+      await runCmd("cmd", ["/d", "/s", "/c", "start ms-settings:network-wifi"], 8000);
+      return json(res, { ok: true });
+    }
+
+    /* ---- 系统网络：蓝牙（真实已配对设备 + 跳系统配对面板） ---- */
+    if (u.pathname === "/json/bt/devices") {
+      return json(res, { ok: true, devices: await btDevices() });
+    }
+    if (u.pathname === "/json/bt/panel" && req.method === "POST") {
+      // Windows 没有命令行配对接口，交给系统的蓝牙面板
+      await runCmd("cmd", ["/d", "/s", "/c", "start ms-settings:bluetooth"], 8000);
+      return json(res, { ok: true });
     }
 
     /* ---- 电视端改设置（个性化面板 / 遥控） ---- */
