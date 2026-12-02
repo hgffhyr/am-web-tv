@@ -816,6 +816,7 @@
     if (!audio.src && !queue.length) { toast("还没有播放内容"); return; }
     /* 上次播放恢复出来的那首还没取音源：先把页面打开，音源在后台取好，按播放键就出声 */
     if (!audio.src && queue[qi]) loadAudio(qi, false);
+    playFrom = "grid";      /* 从主页/桌面直接进播放页：退出就回主页，不带上次的入口 */
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
@@ -827,21 +828,25 @@
     clearTimeout(idleTimer);
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = false;
     $("#player").classList.remove("on");
-    /* 一层一层退：资料库点开播的回资料库原位置，详情页开播的回详情页 */
-    if (playFrom === "plist") {
+    /* 一层一层退：资料库点开播的回资料库原位置，详情页开播的回详情页。
+       退回之后就把入口清掉——不然下次从主页点「播放中」进来，返回还会被
+       上一次的歌单/资料库吃掉，直接弹回播放列表。 */
+    var from = playFrom;
+    playFrom = "grid";
+    if (from === "plist") {
       $("#pl").classList.add("on");
       setPLLevel(1);
       state.mode = "plist";
       paintPL();
       return;
     }
-    if (playFrom === "library") {
+    if (from === "library") {
       document.getElementById("library").classList.add("on");
       state.mode = "library";
       paint();
       return;
     }
-    if (playFrom === "detail") {
+    if (from === "detail") {
       document.getElementById("detail").classList.add("on");
       state.mode = "detail";
       paint();
