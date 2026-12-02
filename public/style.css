@@ -37,7 +37,9 @@ body{
   white-space:nowrap;
 }
 .pill .tab.on{background:#fff;color:#17171a;font-weight:600}
-.pill .tab.focus{transform:scale(1.02);box-shadow:0 0 0 3px #fff;color:#fff}
+/* 焦点统一用实心白胶囊（和搜索 tab 一致），深色底上也一眼看得出被选中 */
+.pill .tab.focus{background:#fff;color:#17171a;transform:scale(1.05);
+  box-shadow:0 0 0 3px #fff,0 14px 30px rgba(0,0,0,.45)}
 .pill .tab.on.focus{color:#17171a;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 10px 26px rgba(0,0,0,.5)}
 .pill .tab .mag{font-size:24px;line-height:1}
 .pill.right .tab{padding:0 30px}
