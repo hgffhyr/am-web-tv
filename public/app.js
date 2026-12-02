@@ -1281,8 +1281,18 @@
     }
 
     /* grid */
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape", "Backspace"].indexOf(k) > -1) e.preventDefault();
-    if (k === "Escape" || k === "Backspace") { goHome(); return; }   // 返回桌面
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape", "Backspace", "BrowserBack", "GoBack"].indexOf(k) > -1) e.preventDefault();
+    if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
+      // 两级返回：内容区 → 顶部菜单栏 → 回桌面
+      if (state.row > 0) {
+        state.row = 0;
+        state.col = Math.min(state.tab, Math.max(0, (rows[0] || []).length - 1));
+        paint();
+        return;
+      }
+      goHome();
+      return;
+    }
 
     if (k === "Enter") {
       if (state.row === 0) {
