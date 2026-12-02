@@ -27,6 +27,8 @@
     color:rgba(255,255,255,.7); transition:transform .18s ease, background .18s ease, color .18s ease; }
   .railItem.focused{ color:#fff; background:rgba(255,255,255,.14); transform:scale(1.04);
     box-shadow:inset 0 0 0 calc(1.6 * var(--u)) rgba(255,255,255,.5); }
+  /* 当前分区（焦点不在这边时也能看出停在哪一栏） */
+  .railItem.sel{ color:#fff; background:rgba(255,255,255,.09); }
 
   #pane{ position:absolute; left:calc(288 * var(--u)); right:calc(56 * var(--u)); top:calc(124 * var(--u)); bottom:calc(76 * var(--u)); display:flex; flex-direction:column; }
 
@@ -158,6 +160,7 @@ addEventListener('tvkey-raw', e => {
 function renderRail(){
   document.querySelectorAll('.railItem').forEach((el, i) => {
     el.classList.toggle('focused', zone === 'rail' && i === railIdx);
+    el.classList.toggle('sel', SEC === el.dataset.sec);
   });
 }
 function bindOf(action){
@@ -341,8 +344,10 @@ function onKey(e){
   if (capAction) return;                       // 绑定时全部交给捕获逻辑
   if (k === 'Escape' || k === 'Backspace'){ goBack(); e.preventDefault(); return; }
   if (zone === 'rail'){
-    if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); render(); }
-    else if (k === 'ArrowDown'){ railIdx = Math.min(SECS.length - 1, railIdx + 1); render(); }
+    // ↑↓ 一边移动高亮一边切换右侧内容（原来只动高亮不动内容，
+    // 停在「按键绑定」上按 → 毫无反应，看着像焦点丢了）
+    if (k === 'ArrowUp'){ railIdx = Math.max(0, railIdx - 1); SEC = SECS[railIdx]; listIdx = 0; render(); }
+    else if (k === 'ArrowDown'){ railIdx = Math.min(SECS.length - 1, railIdx + 1); SEC = SECS[railIdx]; listIdx = 0; render(); }
     // 只有「按键绑定」那一栏有可聚焦的行；探针/语音/设备都是纯信息面板，
     // 以前按右会切到 list 区，但那边没有选中元素，看着就像焦点丢了
     else if (k === 'ArrowRight'){ if (SEC === 'bind'){ zone = 'list'; listIdx = Math.min(listIdx, ORDER.length - 1); render(); } }

@@ -31,8 +31,9 @@
   .wall{ position:absolute; inset:0; overflow:hidden;
     background-color:var(--wallColor,#0a1420); background-image:var(--wall,url('/wall.png'));
     background-position:center; background-size:cover; background-repeat:no-repeat;
-    /* 单独一个合成层：回桌面时不会因为重排重绘把壁纸重新栅格化而闪一下 */
-    transform:translateZ(0); backface-visibility:hidden; contain:paint; }
+    /* will-change 锁定壁纸自己的合成层：应用层（黑底 iframe）盖住它时，
+       纹理不会被浏览器回收，退回桌面就不用重新栅格化那张大图，也就不会闪一下 */
+    will-change:transform; transform:translateZ(0); backface-visibility:hidden; }
   /* 手机传上来的视频壁纸 */
   .wall video#wallVid{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
   .wall video#wallVid.on{ display:block; }
@@ -796,6 +797,7 @@ function applySettings(){
   applyWall();
 }
 /* 壁纸：图片走 CSS 变量，视频走 <video>，纯色走背景色 */
+let wallPre = '';
 function applyWall(){
   const mode = SETTINGS.wallMode || 'builtin';
   const src = SETTINGS.wallSrc || '/wall.png';
@@ -804,6 +806,13 @@ function applyWall(){
   gl.setProperty('--wall', useImg ? 'url("' + String(src).replace(/["\\)]/g, '') + '")' : 'none');
   gl.setProperty('--wallColor', mode === 'color' ? (SETTINGS.wallColor || '#0a1420') : '#0a1420');
   gl.setProperty('--dim', String(Number(SETTINGS.wallDim) || 0));
+  // 预加载同一张图：让解码位图常驻图片内存缓存，background-image 永远命中缓存，
+  // 应用层盖住壁纸的那段时间也不会因为纹理被回收而重新解码大图（大图重新解码就是那一下闪烁）
+  if (useImg && wallPre !== src){
+    wallPre = src;
+    const im = new Image();
+    im.src = src;
+  }
   const v = document.getElementById('wallVid');
   if (!v) return;
   if (mode === 'video' && src){
