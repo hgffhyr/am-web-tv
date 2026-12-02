@@ -33,8 +33,9 @@ const BASE = process.env.BASE || "http://127.0.0.1:8787";
     const inner = document.getElementById('inner');
     return {
       barShown: getComputedStyle(document.getElementById('searchbar')).display,
-      head: (inner.innerText || '').slice(0, 60).replace(/\\n/g, ' | '),
-      cards: inner.querySelectorAll('.card').length
+      head: (inner.innerText || '').slice(0, 40).replace(/\\n/g, ' | '),
+      cards: inner.querySelectorAll('.card').length,
+      rows: inner.querySelectorAll('.trow').length
     };
   })()`);
   console.log("搜索后:", JSON.stringify(after));

@@ -118,6 +118,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .trow.focus .meta .t{color:#17171a}
 .trow.focus .meta .s{color:rgba(23,23,26,.6)}
 .trow.focus .no{color:rgba(23,23,26,.5)}
+/* 竖排歌曲列表（搜索结果）：一首一行 */
+.stack{display:flex;flex-direction:column;gap:12px;padding:14px 96px 14px 4px}
+.stack .trow{width:100%;max-width:1560px}
 
 /* ---------- 流动光晕：颜色取自当前封面 ---------- */
 #aurora{

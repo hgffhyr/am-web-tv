@@ -167,8 +167,14 @@
       var isList = s.style === "list";
       html += '<section class="shelf">';
       html += '<div class="shelf-head"><h2>' + esc(s.title) + '</h2><span>' + esc(s.note || "") + '</span></div>';
-      html += '<div class="row" data-shelf="' + j + '">';
-      s.items.forEach(function (it, i) { html += isList ? trackHTML(it, i, j) : cardHTML(it, i, j); });
+      if (s.stack) {
+        /* 竖排歌单：一首一行（搜索结果用），上下键换歌 */
+        html += '<div class="stack" data-shelf="' + j + '">';
+        s.items.forEach(function (it, i) { html += trackHTML(it, i, j); });
+      } else {
+        html += '<div class="row" data-shelf="' + j + '">';
+        s.items.forEach(function (it, i) { html += isList ? trackHTML(it, i, j) : cardHTML(it, i, j); });
+      }
       html += "</div></section>";
     });
     inner.innerHTML = html;
@@ -186,6 +192,9 @@
     // 第 0 行 = 左侧胶囊 4 个 tab + 右侧「播放中 / 账号」
     rows.push($$("#tabs .tab").concat($$("#top .pill.right .tab")));
     $$(".shelf .row", inner).forEach(function (r) { rows.push($$(".card, .trow", r)); });
+    $$(".shelf .stack", inner).forEach(function (st) {
+      $$(".trow", st).forEach(function (el) { rows.push([el]); });
+    });
   }
 
   /* ---------------- 焦点 ---------------- */
@@ -298,8 +307,9 @@
       inner.dataset.ty = y;
     }
 
-    // 横向：每行独立平移，按布局位置算，不累加
+    // 横向：每行独立平移，按布局位置算，不累加（竖排 .stack 没有横向轨道，跳过）
     var rowEl = el.parentElement;
+    if (!rowEl || !rowEl.classList.contains("row")) return;
     var cur = parseFloat(rowEl.dataset.tx || "0");
     var rw = el.offsetWidth;
     var left = pos.x;
@@ -1777,7 +1787,15 @@
     var d = await (await fetch("/json/search?q=" + encodeURIComponent(q))).json();
     hideSearchBar();
     state.mode = "grid";
-    renderShelves([{ title: "「" + q + "」的结果", note: (d.items || []).length + " 张专辑", style: "poster", items: d.items || [] }]);
+    var items = d.items || [];
+    var isSong = !items.length || items[0].type === "songs";
+    renderShelves([{
+      title: "「" + q + "」的" + (isSong ? "歌曲" : "歌单"),
+      note: items.length + (isSong ? " 首" : " 个"),
+      style: isSong ? "list" : "poster",
+      stack: isSong,
+      items: items
+    }]);
     state.row = 1; state.col = 0;
     paint();
   }

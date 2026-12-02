@@ -729,12 +729,31 @@ async function nmHome() {
   return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, shelves };
 }
 
-async function nmSearch(term, limit = 20) {
-  const d = await nm("/search", { keywords: term, limit, type: 10 }, 0).catch(() => nm("/cloudsearch", { keywords: term, limit, type: 1 }, 0));
-  const songs = ((d.result || {}).songs || []).map(nmSongCard);
-  if (songs.length) return songs;
-  const d2 = await nm("/search", { keywords: term, limit, type: 1000 }, 0);
-  return ((d2.result || {}).playlists || []).map(p => nmCard("pl:" + p.id, p.name, p.creator ? p.creator.nickname : "", p.coverImgUrl, ""));
+async function nmSearch(term, limit = 30) {
+  /* /search 的 type 是网易云那套编号：1 单曲、10 专辑、1000 歌单。
+     以前写成 10，拿到的是专辑，界面上就变成一堆"专辑封面"。 */
+  const grab = async (ep, type) => {
+    const d = await nm(ep, { keywords: term, limit, type }, 0).catch(() => ({}));
+    return ((d.result || {}).songs || []).map(nmSongCard);
+  };
+  let songs = await grab("/search", 1);
+  if (!songs.length) songs = await grab("/cloudsearch", 1);   // 老接口没结果时换一个再试
+  if (songs.length) {
+    /* /search 的单曲是精简结构：只有 album.picId，没有封面 URL、没有歌手，
+       这里按 id 再取一次标准详情补全（顺便拿到时长） */
+    try {
+      const full = await nmSongsByIds(songs.map(s => s.id).slice(0, 100));
+      const byId = new Map(full.map(s => [String(s.id), s]));
+      songs = songs.map(s => {
+        const f = byId.get(String(s.id));
+        return f ? Object.assign({}, s, { attributes: f.attributes }) : s;
+      });
+    } catch (e) {}
+    return songs;
+  }
+  /* 真的一首单曲都没有（生僻词）才退回歌单，至少让用户点得进去 */
+  const d3 = await nm("/search", { keywords: term, limit, type: 1000 }, 0).catch(() => ({}));
+  return ((d3.result || {}).playlists || []).map(p => nmCard("pl:" + p.id, p.name, p.creator ? p.creator.nickname : "", p.coverImgUrl, ""));
 }
 
 async function nmDetail(id) {
