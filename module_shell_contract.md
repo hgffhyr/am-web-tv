@@ -176,3 +176,13 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - `FindAerial()` 改为局部变量 + 不可见窗口兜底，修复线程竞争导致 `nowindow`、以及最小化后认不出窗口
   - `public/home.html`：去掉「回到 Windows 桌面…」toast；去掉进桌面时的「方向键移动焦点…」提示条
   - 安装包重打：2972 文件 / 118.1 MB，`Aerial TV 安装包.exe` 52.0 MB
+
+- 2026-12-04 17:20
+  - **主页按 tvOS 主屏语义改写**（`public/home.html`）：
+    1. 新增 Top Shelf（`#hero`）：画面左上方显示当前聚焦 App 的大图标 + 46dp 名称 + 「按下 Enter 打开」。焦点变化时先淡出 120ms 换内容再淡入，整块用 `--dur-page .34s`；进网格模式、打开应用、打开任何面板（cc/pers/menu/folder/icons/phone/saver/view）时整块让位（`#tv.heroOff`）。tvOS 主屏图标上方那块"当前内容"就是它。
+    2. 焦点视差：`.tile .art` / `.tile .ico` 按焦点移动方向做反向微位移（`--px/--py`，最多 5dp / 4dp），外框不动；外框仍是 scale 1.16 + 上浮 + 深投影（tvOS 的磁贴厚度感）。
+    3. 动画令牌统一到文档：`--dur-focus .28s` / `--ease-focus cubic-bezier(.32,.72,0,1)` / `--dur-page .34s`，与音乐模块同一套曲线，禁止再写零散时长。
+    4. 尊重系统「减弱动态效果」：`prefers-reduced-motion: reduce` 下关闭缩放与位移，只保留焦点样式（tvOS 同一行为）。
+  - `openMusic()` / `backHome()` 里补 `syncHeroVis()`：应用盖上来或退回桌面时 Top Shelf 立刻让位/复位，不等下一次焦点移动。
+  - 新增回归脚本 `test/e2e_cdp.py`（CDP）：按 `module_music_contract.md` 与本文档记录过的 bug 逐条断言，输出 `test/shots/*.png`。实测 24/24 通过、无页面异常。
+  - 注意：桌面「打开 App」挂在 **keyup** 上（按住 600ms 是长按菜单），自动化测试必须补发 keyup，只发 keydown 会得到"按 Enter 没反应"的假失败。

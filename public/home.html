@@ -15,6 +15,11 @@
     --u: 1px;               /* 1dp，由 JS 按 960dp 基准计算 */
     --label: #ffffff;
     --label2: rgba(255,255,255,.72);
+    /* 动画令牌：与音乐模块同一套，改时长只改这里 */
+    --dur-focus: .28s;
+    --ease-focus: cubic-bezier(.32,.72,0,1);
+    --dur-page: .34s;
+    --ease-page: cubic-bezier(.32,.72,0,1);
   }
   *{ box-sizing: border-box; margin:0; padding:0; }
   html,body{ height:100%; background:#05070c; overflow:hidden; }
@@ -566,6 +571,52 @@
   @keyframes viewIn{
     from{ transform:scale(.985) translateY(calc(10 * var(--u))); }
   }
+
+  /* ===== Top Shelf：当前聚焦 App 的大标题区（tvOS 主屏上方那一块） =====
+     不是自造的提示条：tvOS 主屏在图标上方永远有一块"当前选中内容"的区域，
+     焦点移动它就换内容。这里用它承载 App 名称，图标下面就不再重复写小字。 */
+  #hero{
+    position:absolute; left:calc(56 * var(--u)); right:calc(56 * var(--u));
+    top:calc(104 * var(--u));
+    display:flex; align-items:center; gap:calc(26 * var(--u));
+    z-index:4; pointer-events:none;
+    transition:opacity var(--dur-page) var(--ease-page), transform var(--dur-page) var(--ease-page);
+  }
+  #hero.swap{ opacity:0; transform:translateY(calc(8 * var(--u))); }
+  #hero .hIcon{
+    flex:none; width:calc(104 * var(--u)); height:calc(104 * var(--u));
+    border-radius:calc(23 * var(--u));
+    box-shadow:0 calc(16 * var(--u)) calc(40 * var(--u)) rgba(0,0,0,.55),
+               inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.28);
+    display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#2c2c2e,#48484a);
+  }
+  #hero .hIcon svg{ height:calc(52 * var(--u)); width:auto; fill:#fff; }
+  #hero .hText{ min-width:0; }
+  #hero .hTitle{
+    font-size:calc(46 * var(--u)); font-weight:700; letter-spacing:-.02em; line-height:1.08;
+    text-shadow:0 calc(2 * var(--u)) calc(18 * var(--u)) rgba(0,0,0,.55);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #hero .hSub{
+    margin-top:calc(8 * var(--u));
+    font-size:calc(16 * var(--u)); font-weight:500; color:rgba(255,255,255,.66);
+  }
+  /* 进网格 / 开面板时整块让位 */
+  #tv.gridmode #hero, #tv.heroOff #hero{ opacity:0; transform:translateY(calc(-10 * var(--u))); }
+
+  /* 焦点视差：tvOS 的图标是"有厚度"的，焦点移动时内层朝反方向错开一点。
+     只有 art / ico 两层位移，外框不动，所以看着是浮起来而不是整体滑走 */
+  .tile .art{ transition:transform var(--dur-focus) var(--ease-focus); will-change:transform; }
+  .tile .ico{ transition:transform var(--dur-focus) var(--ease-focus); }
+  .tile.focused .art{ transform:scale(1.04) translate3d(calc(var(--px,0) * 1px),calc(var(--py,0) * 1px),0); }
+  .tile.focused .ico{ transform:translate3d(calc(var(--px,0) * -.5px),calc(var(--py,0) * -.5px),0); }
+  /* tvOS 尊重"减弱动态效果"：开了就把位移与缩放全部关掉，只留焦点样式 */
+  @media (prefers-reduced-motion: reduce){
+    .tile, .tile .art, .tile .ico, #hero, #grid{ transition:none !important; }
+    .tile.focused{ transform:none; }
+    .tile.focused .art, .tile.focused .ico{ transform:none; }
+  }
 </style>
 <!-- 壁纸首帧：直接从上次的缓存同步上色，避免先画内置航拍图再换 -->
 <script>
@@ -621,6 +672,15 @@ addEventListener('keydown', function (e) {
     <div id="weather">
       <svg viewBox="0 0 24 24" height="18"><path d="M6.5 18a4.5 4.5 0 0 1-.3-8.99A6 6 0 0 1 17.7 10a4 4 0 0 1-.7 8H6.5z"/></svg>
       <span id="weatherText">武汉 17℃</span>
+    </div>
+  </div>
+
+  <!-- Top Shelf：当前聚焦 App（tvOS 主屏上方那一块） -->
+  <div id="hero">
+    <div class="hIcon" id="hIcon"></div>
+    <div class="hText">
+      <div class="hTitle" id="hTitle"></div>
+      <div class="hSub" id="hSub">按下 Enter 打开</div>
     </div>
   </div>
 
@@ -1107,6 +1167,7 @@ syncWithServer();
 setTimeout(() => {
   focusReady = true;
   if (focusables.length && !document.querySelector('.tile.focused')) setFocus(0, true);
+  if (focusables.length){ const a0 = apps.find(a => a.name === focusables[focusIdx].el.dataset.name); if (a0) paintHero(a0, true); }
   // 桌面是状态机的栈底：之后打开的任何面板都压在它上面，返回就 pop 回来
   try { if (!FSM.depth) FSM.push('home'); } catch(e){}
 }, 0);
@@ -1200,13 +1261,61 @@ const sndBack = () => blip(560, .1);
 
 /* ================= 焦点 ================= */
 let hintShown = false;
+var heroKey = '', heroTimer = null;
+/* tvOS 主屏上方那块：焦点换到谁就换成谁的图标 + 名字。
+   走一次 .swap（淡出 120ms → 换内容 → 淡入），不做逐帧位移，跟 tvOS 的换内容节奏一致 */
+function paintHero(app, instant){
+  const hero = document.getElementById('hero');
+  if (!hero || !app || app.folder) { if (hero) hero.style.visibility = app ? 'hidden' : 'visible'; return; }
+  hero.style.visibility = 'visible';
+  const key = app.name;
+  if (key === heroKey && !instant) return;
+  heroKey = key;
+  const art = artFor(app);
+  const dark = !!art.dark;
+  const apply = () => {
+    const ic = document.getElementById('hIcon');
+    const t = document.getElementById('hTitle');
+    if (ic){
+      ic.style.background = 'linear-gradient(135deg,' + art.c1 + ',' + art.c2 + ')';
+      ic.innerHTML = '<span style="display:flex;align-items:center;justify-content:center;color:' +
+        (dark ? '#111' : '#fff') + ';fill:' + (dark ? '#111' : '#fff') + '">' + (ICONS[app.icon] || '') + '</span>';
+    }
+    if (t) t.textContent = dispName(app);
+  };
+  if (instant){ apply(); return; }
+  hero.classList.add('swap');
+  clearTimeout(heroTimer);
+  heroTimer = setTimeout(() => { apply(); hero.classList.remove('swap'); }, 120);
+}
+/* 有面板压在上面时 Top Shelf 让位（tvOS 里打开面板，主屏内容同样是被盖住的） */
+function syncHeroVis(){
+  const tv = document.getElementById('tv');
+  if (!tv) return;
+  const ids = ['cc', 'pers', 'menu', 'folder', 'icons', 'phone', 'saver', 'view'];
+  const open = ids.some(id => {
+    const el = document.getElementById(id);
+    return el && (el.classList.contains('on') || el.classList.contains('open'));
+  });
+  tv.classList.toggle('heroOff', open || document.getElementById('appHost').classList.contains('on'));
+}
+
 function setFocus(i, quiet){
   if (i < 0 || i >= focusables.length) return;
   const prev = focusables[focusIdx];
   if (prev) prev.el.classList.remove('focused');
+  const prevRow = prev ? prev.row : -1, prevCol = prev ? prev.col : -1;
   focusIdx = i;
   const cur = focusables[focusIdx];
   cur.el.classList.add('focused');
+  /* 视差方向：焦点往右走，内层就往左错一点；最多 6dp，太多会看出是"滑"而不是"浮" */
+  const dx = prevCol < 0 ? 0 : Math.max(-1, Math.min(1, cur.col - prevCol));
+  const dy = prevRow < 0 ? 0 : Math.max(-1, Math.min(1, cur.row - prevRow));
+  cur.el.style.setProperty('--px', String(-dx * 5));
+  cur.el.style.setProperty('--py', String(-dy * 4));
+  const app = apps.find(a => a.name === cur.el.dataset.name);
+  if (app) paintHero(app, quiet === true && !heroKey);
+  syncHeroVis();
   // 外部重建/鼠标改焦点后，把状态机记录的节点对齐，免得下一次方向键从旧节点算起
   try { FSM.sync(cur.el.dataset.name, 'home'); } catch(e){}
   // 用 layout() 而不是 applyScroll：后者是 `const applyScroll = layout`，
@@ -2280,6 +2389,7 @@ function openMusic(){
   if (!fr.getAttribute('src')) fr.src = '/music?embed=1';
   host.classList.add('on');
   document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
+  syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
   showHint('返回键回桌面 · 音乐在后台继续播放');
   setTimeout(() => fr.focus(), 80);
@@ -2410,6 +2520,7 @@ function backHome(){
   // 视图直接摘掉即可：壁纸一直在底下，不存在换图/黑一下
   closeView();
   host.classList.remove('on');
+  syncHeroVis();
   document.body.classList.remove('nocursor'); document.documentElement.classList.remove('nocursor');
   const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));
   setFocus(mi >= 0 ? mi : 0);

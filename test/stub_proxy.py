@@ -1,0 +1,28 @@
+import http.server,json,urllib.request,os
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','public')
+HOME={"shelves":[
+ {"title":"推荐歌单","note":"","items":[{"id":"p%d"%k,"attributes":{"name":"歌单%d"%k,"curatorName":"x","artwork":{"url":"https://p1.music.126.net/x.jpg"}}} for k in range(4)]},
+ {"title":"新歌速递","note":"","items":[{"id":"t%d"%k,"attributes":{"name":"新歌%d"%k,"artistName":"y","artwork":{"url":"https://p1.music.126.net/x.jpg"}}} for k in range(6)]}]}
+SEARCH={"items":[{"id":"s%d"%k,"type":"songs","attributes":{"name":"歌%d"%k,"artistName":"测试"}} for k in range(6)]}
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self,*a,**k): super().__init__(*a,directory=ROOT,**k)
+    def log_message(self,*a): pass
+    def _j(self,o):
+        b=json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        p=self.path.split('?')[0]
+        if p=='/json/nm/state': return self._j({"loggedIn":True,"user":{"nickname":"test"}})
+        if p=='/json/home': return self._j(HOME)
+        if p=='/json/search': return self._j(SEARCH)
+        if p=='/music': self.path='/index.html'
+        elif p=='/': self.path='/home.html'
+        elif p=='/json/apps': pass
+        if p.startswith('/json/'):
+            try:
+                with urllib.request.urlopen('http://127.0.0.1:8787'+self.path,timeout=5) as r:
+                    b=r.read(); self.send_response(r.status); self.send_header('Content-Type',r.headers.get('Content-Type','application/json')); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+            except Exception as e:
+                self.send_error(502)
+            return
+        return super().do_GET()
+http.server.ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('PORT','8790'))),H).serve_forever()
