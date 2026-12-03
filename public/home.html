@@ -753,7 +753,9 @@ const apps = [
   { name:'影视', color:['#e50914','#5c0308'], icon:'netflix', href:'/netflix.html' },
   // view: 在主页内部挂载（同一个 document），没有 view 的才走 iframe
   { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', view:'network' },
-  { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', view:'remote' }
+  { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', view:'remote' },
+  // action:'minimize' = 把自己这个全屏窗口收进任务栏，露出 Windows 桌面
+  { name:'Windows 桌面', color:['#5a6b8c','#1b2233'], icon:'desktop', action:'minimize' }
 ];
 
 /* ===== 文件夹 / 改名 / 图标库（存在 localStorage，手机整理也会写） ===== */
@@ -811,6 +813,7 @@ const ICONS = {
   globe:'<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2c1.5 1.6 2.4 4 2.4 6.9S13.5 17.4 12 19c-1.5-1.6-2.4-4-2.4-7S10.5 6.6 12 5zM5 12c0-.7.1-1.4.2-2h2.3c-.1.7-.2 1.3-.2 2s.1 1.3.2 2H5.2c-.1-.6-.2-1.3-.2-2zm11.5-2h2.3c.1.6.2 1.3.2 2s-.1 1.4-.2 2h-2.3c.1-.7.2-1.3.2-2s-.1-1.3-.2-2z"/></svg>',
   photo:'<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5zm2 12h12l-4-6-3 4-2-2-3 4z"/></svg>',
   music:'<svg viewBox="0 0 24 24"><path d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"/></svg>',
+  desktop:'<svg viewBox="0 0 24 24"><path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6H4z"/></svg>',
   aerial:'<svg viewBox="0 0 24 24"><path d="M3 16.5 9 8l4 5.5L15.5 10 21 16.5H3z"/></svg>'
 };
 
@@ -2134,12 +2137,28 @@ function openMusic(){
   setTimeout(() => fr.focus(), 80);
 }
 
+/* 回 Windows 桌面：浏览器没法最小化自己，交给本地服务调 Win32 把窗口收进任务栏 */
+let minimizing = false;
+async function minimizeToDesktop(){
+  if (minimizing) return;
+  minimizing = true;
+  showHint('回到 Windows 桌面…');
+  try {
+    const r = await (await fetch('/json/minimize', { method: 'POST' })).json();
+    if (!r.ok) showHint('最小化失败（' + (r.state || '未知') + '）· 用 Alt+Tab 切到桌面');
+  } catch (e) {
+    showHint('最小化失败 · 用 Alt+Tab 切到桌面');
+  }
+  setTimeout(() => { minimizing = false; }, 1500);
+}
+
 /* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
 let lastApp = 'Apple Music';
 function openApp(name){
   const a = apps.find(x => x.name === name);
   if (!a){ showHint('「' + name + '」还没有接入'); return; }
   lastApp = name;
+  if (a.action === 'minimize'){ minimizeToDesktop(); return; }
   if (a.view){ openView(a.view, name); return; }
   if (!a.href){ showHint('「' + name + '」还没有接入'); return; }
   if (a.href.indexOf('/music') === 0){ openMusic(); return; }

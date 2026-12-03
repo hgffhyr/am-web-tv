@@ -1030,18 +1030,37 @@ async function lyricsFor({ name, artist, album, duration }) {
 
 /* ---------------- 封面代理：同源后才能取色 ---------------- */
 async function proxyImage(u, res) {
-  let target;
-  try { target = new URL(u); } catch { res.writeHead(400).end("bad url"); return; }
-  if (!/(^|\.)(mzstatic|music\.126\.net|126\.net|127\.net)$/.test(target.hostname)) { res.writeHead(403).end("forbidden"); return; }
-  const referer = /126\.net$/.test(target.hostname) ? "https://music.163.com/" : "https://music.apple.com/";
-  const r = await fetch(target, { headers: { "user-agent": UA, referer } });
-  if (!r.ok) { res.writeHead(r.status).end(); return; }
-  res.writeHead(200, {
-    "content-type": r.headers.get("content-type") || "image/jpeg",
-    "cache-control": "public, max-age=86400"
-  });
-  const buf = Buffer.from(await r.arrayBuffer());
-  res.end(buf);
+  try {
+    let target;
+    try { target = new URL(u); } catch { res.writeHead(400).end("bad url"); return; }
+    if (!/(^|\.)(mzstatic|music\.126\.net|126\.net|127\.net)$/.test(target.hostname)) { res.writeHead(403).end("forbidden"); return; }
+    const referer = /126\.net$/.test(target.hostname) ? "https://music.163.com/" : "https://music.apple.com/";
+    let r;
+    try {
+      r = await fetch(target, {
+        headers: { "user-agent": UA, referer },
+        signal: AbortSignal.timeout(8000)
+      });
+    } catch (e) {
+      // 网络抖动 / DNS 解析不了封面 CDN：这一张图挂了就回个占位色块，别把整个服务带崩
+      console.error("[img] fetch failed " + target.hostname + ": " + (e && e.message || e));
+      try {
+        res.writeHead(502, { "content-type": "image/svg+xml", "cache-control": "no-store" });
+        res.end('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#1a1a1e"/></svg>');
+      } catch (_) {}
+      return;
+    }
+    if (!r.ok) { res.writeHead(r.status).end(); return; }
+    res.writeHead(200, {
+      "content-type": r.headers.get("content-type") || "image/jpeg",
+      "cache-control": "public, max-age=86400"
+    });
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.end(buf);
+  } catch (e) {
+    console.error("[img] handler error: " + (e && e.message || e));
+    try { res.writeHead(500).end(); } catch (_) {}
+  }
 }
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
@@ -1055,6 +1074,14 @@ function readBody(req) {
     });
   });
 }
+
+/* 兜底：单个请求的网络错误不许把整个服务带走（给别人用时网络环境不可控） */
+process.on("unhandledRejection", e => {
+  console.error("[unhandledRejection] " + (e && e.stack || e));
+});
+process.on("uncaughtException", e => {
+  console.error("[uncaughtException] " + (e && e.stack || e));
+});
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://127.0.0.1:" + PORT);
@@ -1111,6 +1138,20 @@ const server = http.createServer(async (req, res) => {
         try { const d = await nm("/user/account", {}, 30 * 1000); nick = (d.profile || {}).nickname || ""; } catch (e) {}
       }
       return json(res, { loggedIn: !!NM_COOKIE, nickname: nick });
+    }
+    // Aerial 主页「Windows 桌面」磁贴：把这个全屏窗口收起来，露出系统桌面
+    if (u.pathname === "/json/minimize" || u.pathname === "/json/aerial/show") {
+      const action = u.pathname === "/json/minimize" ? "minimize" : "show";
+      return await new Promise(resolve => {
+        execFile("powershell.exe",
+          ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "tools", "aerial-window.ps1"), "-Action", action],
+          { windowsHide: true, timeout: 8000 },
+          (err, so) => {
+            const out = String(so || "").trim();
+            json(res, { ok: !err && out !== "nowindow", state: out });
+            resolve();
+          });
+      });
     }
     if (u.pathname === "/json/nm/qr") {
       const k = await nm("/login/qr/key", {}, 0);
