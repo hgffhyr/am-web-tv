@@ -159,3 +159,8 @@
     之前是 keep-visible（顶到底边才整块滚一行），所以前几格内容纹丝不动、然后突然跳一下，和详情页手感不一样。
   - 实现：`libKeepVisible()` 里 `isList` 分支按 `idx × pitch` 算 `want`（`pitch` 取相邻两行的 `offsetTop` 差，含 gap），clamp 到 `[minY, 0]` 后 `setTarget`。网格（专辑）仍走原来的 keep-visible，因为一次移动就是一整行卡片
   - 实测（CDP `build/libfocus.js` / `build/libup.js`）：132 首下前后移动，焦点行屏幕位置恒在 416~490（可视区倒数第三行），`y` 连续变化（−2160 → −560 → 0），上下都跟手
+- 2026-12-04 10:30
+  - 播放页「⏭ → 清单键」的焦点交接放慢：新增令牌 `--dur-focus-long:.26s`（跨区域交接专用，同 `--ease-focus` 曲线），控制栏按钮 `#player .ctrl div` 和清单/图标键 `#player .ico` 的 background/color/transform/box-shadow 全部改用它（原来 .18s，缩放还被折叠动画的 .34s 抢走，两个属性不同步）
+  - `#player .bar,#player .ctrl,#player .ico` 的折叠过渡拆开：`.bar` 保留 `transform .34s`（它有折叠位移），`.ctrl/.ico` 的 transform 让给焦点缩放，opacity 仍是 .34s
+  - `focusQueueAndOpen()` 的展开等待 120→280ms：焦点在清单键上长完（0.26s）再摊开清单。之前 120ms 就展开，放大只演到一半就被盖住
+  - 实测（CDP `build/qcross.js`）：next 1.12→1、清单键 1→1.12 各约 217ms 收敛，焦点完整停稳后再在 312ms 展开；`build/lyr3.js`、`build/fx.js` 回归通过

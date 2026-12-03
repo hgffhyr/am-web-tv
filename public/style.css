@@ -306,7 +306,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #player .artist{font-size:17px;color:rgba(255,255,255,.6);margin-top:4px}
 #player .src{display:none}
 #player .ico{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
-  color:rgba(255,255,255,.78);transition:background .18s,color .18s,transform .18s,box-shadow .18s,opacity .3s}
+  color:rgba(255,255,255,.78);
+  transition:background var(--dur-focus-long) var(--ease-focus),color var(--dur-focus-long) var(--ease-focus),
+    transform var(--dur-focus-long) var(--ease-focus),box-shadow var(--dur-focus-long) var(--ease-focus),opacity .3s}
 #player .ico svg{width:21px;height:21px;display:block}
 #player .ico.focus{background:#fff;color:#17171a;transform:scale(1.12);box-shadow:0 0 0 3px rgba(255,255,255,.5)}
 
@@ -318,14 +320,19 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 
 #player .ctrl{display:flex;align-items:center;justify-content:center;gap:40px;margin-top:26px}
 #player .ctrl div{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;
-  color:#fff;transition:background .18s,color .18s,transform .18s,box-shadow .18s}
+  color:#fff;
+  transition:background var(--dur-focus-long) var(--ease-focus),color var(--dur-focus-long) var(--ease-focus),
+    transform var(--dur-focus-long) var(--ease-focus),box-shadow var(--dur-focus-long) var(--ease-focus)}
 #player .ctrl svg{width:32px;height:32px;display:block}
 #player .ctrl div[data-c="2"] svg{width:42px;height:42px}
 #player .ctrl div.focus{background:#fff;color:#17171a;transform:scale(1.12);box-shadow:0 0 0 3px rgba(255,255,255,.5)}
 #player #p-like.on svg path{fill:currentColor}
 
-/* 收起：藏进度条、按钮、两个小图标，只留封面 + 歌名歌手 */
-#player .bar,#player .ctrl,#player .ico{transition:opacity .34s ease, transform .34s cubic-bezier(.4,.05,.2,1)}
+/* 收起到「只留封面」时，进度条/按钮/图标一起淡出。
+   transform 只留给按钮自己的焦点缩放用，别在这里和折叠位移抢同一个属性 */
+#player .bar{transition:opacity .34s ease, transform .34s cubic-bezier(.4,.05,.2,1)}
+#player .ctrl,#player .ico{transition:opacity .34s ease, transform var(--dur-focus-long) var(--ease-focus),
+  background var(--dur-focus-long) var(--ease-focus), color var(--dur-focus-long) var(--ease-focus)}
 #player.collapsed .bar{opacity:0;transform:translateY(12px);pointer-events:none}
 #player.collapsed .ctrl{opacity:0;transform:translateY(16px);pointer-events:none}
 #player.collapsed .ico{opacity:0;pointer-events:none}
@@ -644,6 +651,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   --ease-page-out:cubic-bezier(.42,0,1,1);   /* 退场：UIKit easeIn，和入场对称 */
   --dur-focus:.18s;                      /* 焦点态变化（tvOS 上约 0.15–0.2s） */
   --ease-focus:cubic-bezier(.32,.72,0,1);    /* 同一条减速曲线 */
+  --dur-focus-long:.26s;                 /* 跨区域的焦点交接（控制栏 ↔ 清单/歌词键），稍慢一点才跟得上视线 */
 }
 @keyframes panelIn{ from{opacity:0} to{opacity:1} }
 @keyframes panelOut{ from{opacity:1} to{opacity:0} }

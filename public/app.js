@@ -878,7 +878,7 @@
     paint();
     setTimeout(function () {
       if (state.mode === "player" && state.qFocus) openQueue();
-    }, 120);
+    }, 280);   /* 等焦点在清单键上长出来（--dur-focus-long 0.26s）再展开，不然放大演一半就被盖住 */
   }
   function seekBy(sec) {
     if (!audio.duration) return;
