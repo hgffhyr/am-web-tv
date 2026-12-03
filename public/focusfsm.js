@@ -179,7 +179,7 @@
 
   function sameNode(a, b) { return !!a && !!b && String(a.id) === String(b.id); }
 
-  function gridTarget(list, cur, dir, wrap) {
+  function gridTarget(list, cur, dir, wrap, rowFirst) {
     const rows = rowKeys(list);
     const curRow = rows.find(x => x.items.some(n => sameNode(n, cur))) || { r: Number(cur.row) || 0, items: [cur] };
     const c = Number(cur.col) || 0;
@@ -199,14 +199,16 @@
     if (!cands.length) {
       if (wrap && rows.length > 1) {
         const dest = d > 0 ? rows[0] : rows[rows.length - 1];
+        if (rowFirst) return dest.items[0];
         return dest.items.find(x => (Number(x.col) || 0) === c) || dest.items[0];
       }
       return null;
     }
     const dest = cands[0];
-    /* 两行不是同一种网格（大磁铁 ↔ 小磁铁，行内卡片数不同）时不按列对齐：
-       不管当前在这一行第几个，都落到目标行的第一项。同尺寸行之间才保持列。 */
-    if (dest.items.length !== curRow.items.length) return dest.items[0];
+    /* 换行落点：spec 里 crossRowFirst:true 的状态（音乐主页货架）一律回目标行第一项。
+       不同货架卡片尺寸/排布完全不同，按列对齐会落到一张莫名的卡上。
+       没开这个开关的状态（桌面磁贴这类同构网格）保持原来的列对齐。 */
+    if (rowFirst) return dest.items[0];
     return dest.items.find(x => (Number(x.col) || 0) === c) || (d > 0 ? dest.items[0] : dest.items[dest.items.length - 1]);
   }
 
@@ -255,7 +257,7 @@
     if (!cur) return { node: list[0], why: 'first' };
     const wrap = s.wrap === true ? { x: true, y: true } : (s.wrap || {});
     const navWrap = (action === 'left' || action === 'right') ? !!wrap.x : !!wrap.y;
-    const next = s.grid ? gridTarget(list, cur, action, navWrap) : listTarget(list, cur, action, navWrap);
+    const next = s.grid ? gridTarget(list, cur, action, navWrap, s.crossRowFirst === true) : listTarget(list, cur, action, navWrap);
     return { node: next, why: next ? 'nav' : 'blocked' };
   }
 
@@ -467,7 +469,7 @@
           if (!s.grid && (a === 'left' || a === 'right')) return;
           const wrap = s.wrap === true ? { x: true, y: true } : (s.wrap || {});
           const w = (a === 'left' || a === 'right') ? !!wrap.x : !!wrap.y;
-          const tgt = s.grid ? gridTarget(list, n, a, w) : listTarget(list, n, a, w);
+          const tgt = s.grid ? gridTarget(list, n, a, w, s.crossRowFirst === true) : listTarget(list, n, a, w);
           if (tgt) edges[String(n.id) + ':' + a] = String(tgt.id);
         });
       });

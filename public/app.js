@@ -2309,6 +2309,7 @@
     grid: true,
     focusClass: "",
     page: "main",        /* 页面标签：音乐主页；edges 里写 'main:down' 就能做页面级跳转 */
+    crossRowFirst: true, /* 换行一律回目标行第一项：货架卡片尺寸/排布各不相同，按列对会跳错卡 */
     nodes: function () {
       var out = [], last = rows.length - 1;
       rows.forEach(function (row, ri) {
