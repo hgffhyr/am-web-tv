@@ -2488,6 +2488,13 @@
       state.row = n.row; state.col = n.col; state.wantCol = n.col;
       paint();
     },
+    /* 内容区任意一行往上，落点固定是顶部「播放列表」这个 tab（不按列对齐落到别的 tab 上） */
+    edges: {
+      "*:up": function (cur) {
+        if (!cur || Number(cur.row) < 1) return false;
+        return "g0_" + plTabIndex();
+      }
+    },
     /* 走不动就是到边界了：响一声闷的 + 闪一圈边 */
     onBlocked: function (a, cur) {
       var dir = { up: "top", down: "bottom", left: "left", right: "right" }[a];

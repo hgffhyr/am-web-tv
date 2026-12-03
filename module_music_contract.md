@@ -190,3 +190,7 @@
 - 2026-12-04 12:06
   - 「回首页刷新」不再 `location.reload()`：reload 会沿用当前地址，从 `?view=account` 这类入口进来时刷新后账号弹窗会重新打开。改为 `location.replace("/music")`，落地在干净的播放页，历史里也不留这一层。
   - 实测（`build/accgo.js`）：`?view=account` 下按 Enter，`before /music?view=account… acc=on` → `after /music acc=（空）`，按钮已销毁、焦点回到主页第一张卡。
+- 2026-12-04 12:18
+  - 主页内容区（推荐歌单等任意一排）按 ↑，落点固定为顶部「播放列表」tab：`music.grid` 新增 `edges: {"*:up": ...}`，`cur.row >= 1` 时返回 `"g0_" + plTabIndex()`。
+  - 起因：`crossRowFirst:true` 让换行统一回目标行第一项，从推荐歌单上键会落到 tab 行第一列「现在听」，和其它返回/`focusPLTab()` 的语义不一致。
+  - 实测（`build/upplist.js`）：`g1_0 ↑ → g0_3(tab-plist)`、`g1_2 ↑ → g0_3`；tab 行内 ← → 仍正常（`g0_3 → g0_4`），tab 行按 ↑ 仍是边界音效。
