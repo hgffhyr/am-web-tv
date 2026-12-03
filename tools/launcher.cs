@@ -263,7 +263,7 @@ class AMTV
             }
             Log("raise window done, fg_ok=" + (GetForegroundWindow() == h));
             // 非调试模式下把光标压到左上角，全屏里看不到
-            if (!debugMode) { try { SetCursorPos(0, 0); } catch { } }
+            if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } }
         }
         catch (Exception ex) { Log("raise fail: " + ex.Message); }
     }
@@ -458,6 +458,10 @@ class AMTV
     static bool ctrlHeld = false;
     static bool altHeld = false;
     static volatile bool debugMode = false;
+
+    // 静默位置：主屏右下角（全屏下看不见光标）
+    static int homeX = 1919, homeY = 1079;
+    static void UpdateHome() { try { var b = Screen.PrimaryScreen.Bounds; homeX = b.Right - 1; homeY = b.Bottom - 1; } catch { } }
     static HookProc2 mouseProc;
     static IntPtr mouseHookId = IntPtr.Zero;
 
@@ -473,7 +477,7 @@ class AMTV
         debugMode = !debugMode;
         Log("debug mode " + (debugMode ? "ON" : "OFF"));
         // 回默认模式时把光标挪到左上角，Aerial 里看不见
-        if (!debugMode) { try { SetCursorPos(0, 0); } catch { } }
+        if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } }
         DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标与 Win 键已锁定");
     }
 
@@ -525,7 +529,7 @@ class AMTV
                         if ((int)w == 0x0200)   // WM_MOUSEMOVE
                         {
                             MSLLHOOKSTRUCT m = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(l, typeof(MSLLHOOKSTRUCT));
-                            if (m.pt.x != 0 || m.pt.y != 0) SetCursorPos(0, 0);
+                            if (m.pt.x != homeX || m.pt.y != homeY) SetCursorPos(homeX, homeY);
                         }
                         return (IntPtr)1;
                     }
@@ -677,6 +681,7 @@ class AMTV
         Directory.CreateDirectory(Path.Combine(baseDir, "logs"));
         logFile = Path.Combine(baseDir, "logs", "launcher.log");
         Log("launcher start, dir=" + baseDir);
+        UpdateHome();
 
         if (argv.Length > 0 && argv[0] == "/quit")
         {

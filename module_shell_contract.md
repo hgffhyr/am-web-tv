@@ -75,6 +75,10 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-03 22:53
+  - 静默光标位置从左上角改为主屏右下角：新增 `homeX/homeY`（`Screen.PrimaryScreen.Bounds.Right-1/Bottom-1`，`Main` 里 `UpdateHome()` 初始化，默认 1919×1079）
+  - 三处回位点统一改用 `(homeX,homeY)`：`RaiseWindow()` 末尾、`ToggleDebug()` 关闭分支、鼠标钩子的移动回拉
+  - 实测：默认模式把光标放到 900,500 再模拟右移 120/下移 90 → 光标回到 `1919,1079`
 - 2026-12-03 22:48
   - 新增鼠标锁定：`InstallMouseHook()`（`WH_MOUSE_LL`，id 14），默认模式下 Aerial 前台时吞掉移动/点击/滚轮；因 LL 钩子拦不住光标本身，移动事件额外 `SetCursorPos(0,0)` 把光标压到左上角
   - Win 键 / F11 的拦截条件加上 `!debugMode`，默认仍锁死
