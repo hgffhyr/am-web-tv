@@ -649,23 +649,23 @@ addEventListener('keydown', function (e) {
     </div>
 
     <div class="ccBtns">
-      <div class="ccBtn" data-act="net">
+      <div class="ccBtn" data-act="net" data-focus="net">
         <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg></div>
         <span>网络</span>
       </div>
-      <div class="ccBtn" data-act="settings">
+      <div class="ccBtn" data-act="settings" data-focus="set">
         <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm0 2.1a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zM10.7 2.4h2.6l.35 2.02c.55.16 1.07.37 1.55.63l1.62-1.25 1.84 1.84-1.25 1.62c.26.48.47 1 .63 1.55l2.02.35v2.6l-2.02.35c-.16.55-.37 1.07-.63 1.55l1.25 1.62-1.84 1.84-1.62-1.25c-.48.26-1 .47-1.55.63l-.35 2.02h-2.6l-.35-2.02a7.6 7.6 0 0 1-1.55-.63l-1.62 1.25-1.84-1.84 1.25-1.62a7.6 7.6 0 0 1-.63-1.55l-2.02-.35v-2.6l2.02-.35c.16-.55.37-1.07.63-1.55L4.36 6.24 6.2 4.4l1.62 1.25c.48-.26 1-.47 1.55-.63l.35-2.02z"/></svg></div>
         <span>设置</span>
       </div>
     </div>
 
-    <div class="ccSlider" data-act="volume">
+    <div class="ccSlider" data-act="volume" data-focus="vol">
       <svg viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4V9zm11.5-1.2 1.4-1.4a6.5 6.5 0 0 1 0 9.2l-1.4-1.4a4.5 4.5 0 0 0 0-6.4z"/></svg>
       <span class="track"><b id="volBar" style="width:14%"></b><i id="volKnob" style="left:14%"></i></span>
       <span class="val" id="volVal">14</span>
     </div>
 
-    <div class="ccWide" data-act="pers">
+    <div class="ccWide" data-act="pers" data-focus="wide">
       <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5zm2 12h12l-4-6-3 4-2-2-3 4z"/></svg>
       <span>个性化</span>
     </div>
@@ -685,12 +685,12 @@ addEventListener('keydown', function (e) {
   <!-- 长按菜单 -->
   <div id="menu">
     <div class="mTitle" id="menuTitle">应用</div>
-    <div class="mItem" data-act="move">移动</div>
-    <div class="mItem" data-act="folder">移到文件夹</div>
-    <div class="mItem" data-act="icons">更换图标</div>
-    <div class="mItem" data-act="hide">从主屏幕隐藏</div>
-    <div class="mItem" data-act="boot">开机时打开</div>
-    <div class="mItem" data-act="info">应用信息</div>
+    <div class="mItem" data-act="move" data-focus="m0">移动</div>
+    <div class="mItem" data-act="folder" data-focus="m1">移到文件夹</div>
+    <div class="mItem" data-act="icons" data-focus="m2">更换图标</div>
+    <div class="mItem" data-act="hide" data-focus="m3">从主屏幕隐藏</div>
+    <div class="mItem" data-act="boot" data-focus="m4">开机时打开</div>
+    <div class="mItem" data-act="info" data-focus="m5">应用信息</div>
   </div>
 
   <!-- 文件夹子页面 -->
@@ -762,6 +762,7 @@ addEventListener('keydown', function (e) {
 </div>
 
 <script src="/tvkey.js"></script>
+<script src="/focusfsm.js"></script>
 <script src="/views/loader.js"></script>
 <script>
 /* ================= 数据 ================= */
@@ -1019,6 +1020,8 @@ function artFor(app){
 function tileEl(app, isPlate){
   const el = document.createElement('div');
   el.dataset.name = app.name;
+  /* 状态机按这个 id 认元素：新增磁贴只要建出来就会自动进焦点图，不用改导航 */
+  el.dataset.focus = app.name;
   el.className = 'tile' + (app.label ? ' labeled' : '') + (app.folder ? ' folder' : '');
   if (app.folder){
     const kids = (app.items || []).slice(0, 9);
@@ -1103,6 +1106,8 @@ syncWithServer();
 setTimeout(() => {
   focusReady = true;
   if (focusables.length && !document.querySelector('.tile.focused')) setFocus(0, true);
+  // 桌面是状态机的栈底：之后打开的任何面板都压在它上面，返回就 pop 回来
+  try { if (!FSM.depth) FSM.push('home'); } catch(e){}
 }, 0);
 
 /* ================= 布局：网格裁剪区 + 行滚动 ================= */
@@ -1201,6 +1206,8 @@ function setFocus(i, quiet){
   focusIdx = i;
   const cur = focusables[focusIdx];
   cur.el.classList.add('focused');
+  // 外部重建/鼠标改焦点后，把状态机记录的节点对齐，免得下一次方向键从旧节点算起
+  try { FSM.sync(cur.el.dataset.name, 'home'); } catch(e){}
   // 用 layout() 而不是 applyScroll：后者是 `const applyScroll = layout`，
   // 启动时首次 build() 跑在它初始化之前，会抛 TDZ 错误并让后面整段脚本不执行
   layout();
@@ -1211,26 +1218,10 @@ function focusByName(name){
   if (i >= 0) setFocus(i, true);
 }
 
+/* 方向键不再在这里算：交给 FSM（见下面「焦点状态机：状态图」）。
+   home 的 nodes 就是焦点表，row/col 一样，网格导航由状态机推导 */
 function move(dir){
-  const f = focusables[focusIdx];
-  if (!f) return;
-  if (dir === 'up'){
-    if (f.row === 0){ openCC(); return; }
-    const cands = focusables.filter(x => x.row === f.row - 1);
-    const target = cands.find(x => x.col === f.col) || cands[cands.length - 1];
-    if (target) setFocus(focusables.indexOf(target));
-  } else if (dir === 'down'){
-    const cands = focusables.filter(x => x.row === f.row + 1);
-    if (!cands.length) return;
-    const target = cands.find(x => x.col === f.col) || cands[0];
-    setFocus(focusables.indexOf(target));
-  } else {
-    const rowItems = focusables.filter(x => x.row === f.row).sort((a,b)=>a.col-b.col);
-    const idx = rowItems.indexOf(f);
-    const next = rowItems[idx + (dir === 'right' ? 1 : -1)];
-    if (next) setFocus(focusables.indexOf(next));
-  }
-  sndMove();
+  try { FSM.key(dir); } catch(e){}
 }
 
 /* ================= 控制中心 ================= */
@@ -1323,11 +1314,13 @@ function openCC(){
   cc.classList.remove('out'); cc.classList.add('open');
   ccPaint();
   ccVolumeGet();
+  fsmEnter('cc');
   sndSelect();
 }
 function closeCC(){
   if (!ccOpen) return;
   ccOpen = false; ccClosing = true;
+  fsmLeave('cc');
   cc.classList.remove('open'); cc.classList.add('out');
   setTimeout(()=>{ cc.classList.remove('out'); ccClosing = false; }, 240);
   sndBack();
@@ -1341,25 +1334,7 @@ function ccAct(){
     sndSelect(); openPers();
   }
 }
-function ccKey(k){
-  const row = CC_ROWS[ccIdx];
-  if (k === 'ArrowDown'){ ccIdx = Math.min(CC_ROWS.length - 1, ccIdx + 1); sndMove(); ccPaint(); }
-  else if (k === 'ArrowUp'){
-    if (ccIdx === 0) { closeCC(); return; }
-    ccIdx--; sndMove(); ccPaint();
-  }
-  else if (k === 'ArrowLeft' || k === 'ArrowRight'){
-    const d = k === 'ArrowRight' ? 1 : -1;
-    if (row.type === 'btnRow'){
-      ccBtnIdx = (ccBtnIdx + d + 2) % 2; sndMove(); ccPaint();
-    } else if (row.type === 'slider'){
-      ccVolumeSet(ccVol + d * 5, true);
-      sndMove();
-    }
-  }
-  else if (k === 'Enter' || k === ' '){ ccAct(); }
-  else if (k === 'Escape' || k === 'Backspace'){ closeCC(); }
-}
+/* 控制中心的方向键处理已整体搬到「焦点状态机」的 cc 状态里，这里不再保留按键分支 */
 
 /* 遥控器音量键：不管控制中心开没开都直接改系统音量 */
 const VOL_KEYS = { VolumeUp: 5, AudioVolumeUp: 5, VolumeDown: -5, AudioVolumeDown: -5 };
@@ -1425,6 +1400,7 @@ function buildPers(){
   PERS_ROWS.forEach((row, i) => {
     const el = document.createElement('div');
     el.className = 'pRow';
+    el.dataset.focus = row.key;
     el.innerHTML = '<span>' + row.label + '</span><span class="v">' + persValue(row) + '</span>';
     persList.appendChild(el);
   });
@@ -1438,9 +1414,11 @@ function openPers(){
   buildPers();
   pers.classList.add('open');
   pers.classList.remove('out');
+  fsmEnter('pers');
 }
 function closePers(){
   persOpen = false;
+  fsmLeave('pers');
   pers.classList.remove('open'); pers.classList.add('out');
   setTimeout(()=>pers.classList.remove('out'), 220);
   sndBack();
@@ -1479,13 +1457,7 @@ function persChange(d){
   sndSelect();
   buildPers();
 }
-function persKey(k){
-  if (k === 'ArrowDown'){ persIdx = Math.min(PERS_ROWS.length - 1, persIdx + 1); sndMove(); persPaint(); }
-  else if (k === 'ArrowUp'){ persIdx = Math.max(0, persIdx - 1); sndMove(); persPaint(); }
-  else if (k === 'ArrowLeft'){ persChange(-1); }
-  else if (k === 'ArrowRight' || k === 'Enter' || k === ' '){ persChange(1); }
-  else if (k === 'Escape' || k === 'Backspace'){ closePers(); }
-}
+/* 个性化面板的按键已整体搬到「焦点状态机」的 pers 状态里 */
 
 /* ================= 长按菜单 ================= */
 const menu = document.getElementById('menu');
@@ -1506,11 +1478,12 @@ function openMenu(el){
   menu.style.left = left + 'px';
   menu.style.top = top + 'px';
   paintMenu();
+  fsmEnter('menu');
 }
 function paintMenu(){
   [...menu.querySelectorAll('.mItem')].forEach((m,i)=>m.classList.toggle('on', i===menuIdx));
 }
-function closeMenu(){ menuOpen = false; menu.classList.remove('open'); }
+function closeMenu(){ menuOpen = false; menu.classList.remove('open'); fsmLeave('menu'); }
 function menuAct(){
   const act = menu.querySelectorAll('.mItem')[menuIdx].dataset.act;
   const name = menuTarget ? menuTarget.dataset.name : '';
@@ -1536,12 +1509,7 @@ function menuAct(){
   }
   sndSelect();
 }
-function menuKey(k){
-  if (k === 'ArrowDown'){ menuIdx = (menuIdx + 1) % 6; sndMove(); paintMenu(); }
-  else if (k === 'ArrowUp'){ menuIdx = (menuIdx + 5) % 6; sndMove(); paintMenu(); }
-  else if (k === 'Enter' || k === ' '){ menuAct(); }
-  else if (k === 'Escape' || k === 'Backspace'){ closeMenu(); sndBack(); }
-}
+/* 长按菜单的按键已整体搬到「焦点状态机」的 menu 状态里 */
 
 /* ================= 文件夹子页面 ================= */
 const folderEl = document.getElementById('folder');
@@ -1562,6 +1530,7 @@ function openFolder(app){
   const hintEl = document.getElementById('hint');
   if (hintEl) hintEl.classList.remove('show');
   folderPaint();
+  fsmEnter('folder');
   sndSelect();
 }
 function folderPaint(){
@@ -1569,28 +1538,12 @@ function folderPaint(){
 }
 function closeFolder(){
   folderClosing = true;
+  fsmLeave('folder');
   folderEl.classList.remove('open'); folderEl.classList.add('out');
   setTimeout(() => { folderEl.classList.remove('out'); folderClosing = false; folderOpen = false; }, 200);
   sndBack();
 }
-function folderKey(k){
-  if (folderClosing) return;
-  const cur = folderList[folderIdx];
-  if (k === 'Escape' || k === 'Backspace'){ closeFolder(); return; }
-  if (k === 'Enter' || k === ' '){
-    const n = cur.app.name;
-    sndSelect();
-    showHint('打开「' + (RENAMES[n] || n) + '」');
-    return;
-  }
-  const rows = Math.ceil(folderList.length / 4);
-  if (k === 'ArrowLeft' && cur.col > 0) folderIdx--;
-  else if (k === 'ArrowRight' && cur.col < 3 && folderIdx + 1 < folderList.length) folderIdx++;
-  else if (k === 'ArrowUp' && cur.row > 0) folderIdx -= 4;
-  else if (k === 'ArrowDown' && cur.row < rows - 1 && folderIdx + 4 < folderList.length) folderIdx += 4;
-  else return;
-  folderPaint(); sndMove();
-}
+/* 文件夹的按键已整体搬到「焦点状态机」的 folder 状态里 */
 
 /* ================= 图标库 ================= */
 const iconsEl = document.getElementById('icons');
@@ -1608,6 +1561,7 @@ function openIcons(name){
   cand.forEach((s, i) => {
     const el = document.createElement('div');
     el.className = 'cand' + ((i - 1) === cur ? ' on' : '');
+    el.dataset.focus = 'i' + i;
     const col = s.dark ? '#111' : '#fff';
     el.innerHTML = '<div class="art" style="background:linear-gradient(135deg,' + s.c1 + ',' + s.c2 + ');color:' + col + ';fill:' + col + '">' +
       (ICONS[app.icon] || '') + '</div><div class="lbl">' + s.tag + '</div>';
@@ -1618,6 +1572,7 @@ function openIcons(name){
   iconsOpen = true;
   iconsEl.classList.add('open');
   iconsPaint();
+  fsmEnter('icons');
   sndSelect();
 }
 function iconsPaint(){
@@ -1626,29 +1581,10 @@ function iconsPaint(){
 function closeIcons(){
   iconsEl.classList.remove('open');
   iconsOpen = false;
+  fsmLeave('icons');
   sndBack();
 }
-function iconsKey(k){
-  if (k === 'Escape' || k === 'Backspace'){ closeIcons(); return; }
-  if (k === 'Enter' || k === ' '){
-    const i = iconsIdx - 1;
-    if (i < 0) delete ART_OVERRIDES[iconsTarget];
-    else ART_OVERRIDES[iconsTarget] = i;
-    try { localStorage.setItem('aerialWeb.art', JSON.stringify(ART_OVERRIDES)); } catch(e){}
-    closeIcons();
-    build(); setFocus(focusables.findIndex(f => f.el.dataset.name === iconsTarget) >= 0 ? focusables.findIndex(f => f.el.dataset.name === iconsTarget) : 0, true);
-    layout();
-    showHint('已更换图标');
-    sndSelect();
-    return;
-  }
-  const n = iconsList.length;
-  if (k === 'ArrowLeft') iconsIdx = (iconsIdx + n - 1) % n;
-  else if (k === 'ArrowRight') iconsIdx = (iconsIdx + 1) % n;
-  else if (k === 'ArrowUp' || k === 'ArrowDown') iconsIdx = (iconsIdx + (k === 'ArrowDown' ? 4 : -4) + n) % n;
-  else return;
-  iconsPaint(); sndMove();
-}
+/* 图标库的按键已整体搬到「焦点状态机」的 icons 状态里 */
 
 /* ================= 用手机整理 ================= */
 const phoneEl = document.getElementById('phone');
@@ -1665,9 +1601,10 @@ async function openPhone(){
   const url = 'http://' + lan + ':8787' + path;
   document.getElementById('phoneUrl').textContent = url;
   document.getElementById('qrImg').src = '/qr?text=' + encodeURIComponent(url);
+  fsmEnter('phone');
   sndSelect();
 }
-function closePhone(){ phoneEl.classList.remove('open'); phoneOpen = false; sndBack(); }
+function closePhone(){ phoneEl.classList.remove('open'); phoneOpen = false; fsmLeave('phone'); sndBack(); }
 
 async function pollLayout(){
   try {
@@ -1837,7 +1774,180 @@ function noteActivity(){
   scheduleIdle();
 }
 
+/* ================= 焦点状态机：状态图 =================
+   每一块能聚焦的界面 = 一个状态（scope）。方向键由状态机按 nodes 的 row/col 推导，
+   加元素只改 nodes；要特殊跳法就写 edges，形如 {'music:down': 'folder'}。
+   进出层次用栈，所以「控制中心开在桌面上」天然是 home → cc 两层。
+   现场排查：控制台 FSM.dump() 看整张图，FSM.trace(20) 看最近跳转。 */
+function fsmEnter(id, data){
+  const t = FSM.active();
+  if (t && t.id === id) return;
+  FSM.push(id, { data: data });
+}
+function fsmLeave(id){
+  const t = FSM.active();
+  if (t && t.id === id) FSM.pop();
+}
+
+/* 主屏幕：磁贴自己带 data-focus，状态机直接按 DOM 收元素、按实际位置分行分列。
+   往桌面加东西不用回来改这里 */
+FSM.define('home', {
+  grid: true,
+  from: '#plateRow .tile, #grid .tile',
+  focusClass: '',          // 焦点圈由 setFocus 自己画（它还负责滚动和底板淡出）
+  onEnter: (n, prev) => {
+    const i = focusables.findIndex(f => f.el === n.el);
+    if (i >= 0 && i !== focusIdx){ setFocus(i); if (prev) sndMove(); }
+  },
+  edges: {
+    // 第一排再往上 = 拉出控制中心（tvOS 的手势，原来写在 move() 里）
+    '*:up': (cur) => {
+      if (cur && Number(cur.row) === 0){ openCC(); return true; }
+      return false;
+    }
+  },
+  onKey: (a) => {
+    if (a === 'back'){
+      const f = focusables[focusIdx];
+      if (f && f.row >= SETTINGS.rows){ setFocus(0, true); layout(); sndBack(); return true; }
+    }
+    return false;
+  }
+});
+
+/* 控制中心：两个圆钮 + 音量条 + 个性化入口，上下左右都按几何走 */
+FSM.define('cc', {
+  grid: true,
+  from: '#cc [data-focus]',
+  wrap: { x: true },
+  focusClass: '',
+  axis: 'value',           // 左右先问 onKey：音量条上是调值，不是移动
+  onEnter: (n, prev) => {
+    if (n.id === 'net'){ ccIdx = 0; ccBtnIdx = 0; }
+    else if (n.id === 'set'){ ccIdx = 0; ccBtnIdx = 1; }
+    else if (n.id === 'vol'){ ccIdx = 1; }
+    else { ccIdx = 2; }
+    ccPaint();
+    if (prev) sndMove();
+  },
+  edges: {
+    '*:up': (cur) => { if (cur && Number(cur.row) === 0){ closeCC(); return true; } return false; }
+  },
+  onKey: (a) => {
+    if (a === 'left' || a === 'right'){
+      const d = a === 'right' ? 1 : -1;
+      if (CC_ROWS[ccIdx].type === 'slider'){ ccVolumeSet(ccVol + d * 5, true); sndMove(); return true; }
+      return false;        // 圆钮左右交给几何导航（跟原来一样在两个按钮间循环）
+    }
+    if (a === 'ok'){ ccAct(); return true; }
+    if (a === 'back'){ closeCC(); return true; }
+    return false;
+  }
+});
+
+/* 个性化：一列行，上下换行，左右改值 */
+FSM.define('pers', {
+  from: '#persList [data-focus]',
+  autoLayout: false,
+  focusClass: '',
+  onEnter: (n, prev) => {
+    const i = PERS_ROWS.findIndex(r => r.key === n.id);
+    if (i >= 0){ persIdx = i; persPaint(); if (prev) sndMove(); }
+  },
+  onKey: (a) => {
+    if (a === 'left'){ persChange(-1); return true; }
+    if (a === 'right' || a === 'ok'){ persChange(1); return true; }
+    if (a === 'back'){ closePers(); return true; }
+    return false;
+  }
+});
+
+/* 长按菜单 */
+FSM.define('menu', {
+  wrap: true,
+  from: '#menu .mItem[data-focus]',
+  autoLayout: false,
+  focusClass: '',
+  onEnter: (n, prev) => { menuIdx = Number(String(n.id).slice(1)) || 0; paintMenu(); if (prev) sndMove(); },
+  onKey: (a) => {
+    if (a === 'ok'){ menuAct(); return true; }
+    if (a === 'back'){ closeMenu(); sndBack(); return true; }
+    return false;
+  }
+});
+
+/* 文件夹：4 列网格，边界不越界（原逻辑就是不跳） */
+FSM.define('folder', {
+  grid: true,
+  from: '#fGrid [data-focus]',
+  focusClass: 'focused',
+  onEnter: (n, prev) => {
+    folderIdx = Math.max(0, folderList.findIndex(f => f.el === n.el));
+    folderPaint();
+    if (prev) sndMove();
+  },
+  onKey: (a) => {
+    if (a === 'ok'){
+      const cur = folderList[folderIdx];
+      if (cur){
+        const nm = cur.app.name;
+        sndSelect();
+        showHint('打开「' + (RENAMES[nm] || nm) + '」');
+      }
+      return true;
+    }
+    if (a === 'back'){ closeFolder(); return true; }
+    return false;
+  }
+});
+
+/* 图标库：4 列、可环绕 */
+FSM.define('icons', {
+  grid: true,
+  from: '#iconsGrid [data-focus]',
+  wrap: true,
+  focusClass: 'on',
+  onEnter: (n, prev) => {
+    iconsIdx = Math.max(0, iconsList.indexOf(n.el));
+    iconsPaint();
+    if (prev) sndMove();
+  },
+  onKey: (a) => {
+    if (a === 'ok'){
+      const i = iconsIdx - 1;
+      if (i < 0) delete ART_OVERRIDES[iconsTarget];
+      else ART_OVERRIDES[iconsTarget] = i;
+      try { localStorage.setItem('aerialWeb.art', JSON.stringify(ART_OVERRIDES)); } catch(e){}
+      closeIcons();
+      const hit = focusables.findIndex(f => f.el.dataset.name === iconsTarget);
+      build(); setFocus(hit >= 0 ? hit : 0, true);
+      layout();
+      showHint('已更换图标');
+      sndSelect();
+      return true;
+    }
+    if (a === 'back'){ closeIcons(); return true; }
+    return false;
+  }
+});
+
+/* 二维码面板：没有可聚焦项，只接确认/返回 */
+FSM.define('phone', {
+  focusClass: '',
+  onKey: (a) => {
+    if (a === 'ok' || a === 'back'){ closePhone(); return true; }
+    return false;
+  }
+});
+
 /* ================= 键盘 ================= */
+/* 物理键 → 状态机动作名。状态机只认动作不认键位，以后换遥控器/改键改这张表 */
+const KEY_ACT = {
+  ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right',
+  Enter:'ok', ' ':'ok',
+  Escape:'back', Backspace:'back', BrowserBack:'back', GoBack:'back',
+  Home:'home', BrowserHome:'home'
+};
 let holdTimer = null, holdFired = false;
 /* 屏保被按键唤醒的时刻。keydown 里已经把屏保关掉了，等 keyup 到达时 saverOpen 已是 false，
    同一次 Enter 就会被当成"点磁贴"开应用（以前的 bug）。这条时间窗用来吞掉唤醒的那一下。 */
@@ -1882,16 +1992,11 @@ addEventListener('keydown', e => {
 
   noteActivity();
 
-  if (persOpen){ persKey(k); return; }
-  if (iconsOpen){ iconsKey(k); return; }
-  if (folderOpen){ folderKey(k); return; }
-  if (phoneOpen){
-    if (k === 'Escape' || k === 'Backspace' || k === 'Enter' || k === ' ') closePhone();
-    return;
-  }
-  if (menuOpen){ menuKey(k); return; }
-  if (ccOpen){ ccKey(k); return; }
+  /* 面板全部由状态机接住：栈顶不是桌面（depth>1）就交给它，
+     不再在这里一个个 if (persOpen) / if (ccOpen) 排队 */
   if (ccClosing) return;
+  const ACT = KEY_ACT[k];
+  if (FSM.depth > 1 && ACT && FSM.key(ACT, e)){ e.preventDefault(); return; }
 
   if (moveMode){
     if (k === 'Enter' || k === ' '){ moveMode = false; showHint('已放下「' + movePick + '」'); sndSelect(); return; }
@@ -1910,13 +2015,10 @@ addEventListener('keydown', e => {
     return;
   }
 
-  if (k === 'ArrowUp') move('up');
-  else if (k === 'ArrowDown') move('down');
-  else if (k === 'ArrowLeft') move('left');
-  else if (k === 'ArrowRight') move('right');
-  else if (k === 'Escape' || k === 'Backspace'){
-    const f = focusables[focusIdx];
-    if (f && f.row >= SETTINGS.rows){ setFocus(0, true); layout(); sndBack(); }
+  if (ACT === 'up' || ACT === 'down' || ACT === 'left' || ACT === 'right'){
+    if (FSM.key(ACT, e)){ e.preventDefault(); return; }
+  } else if (k === 'Escape' || k === 'Backspace'){
+    if (FSM.key('back', e)){ e.preventDefault(); return; }
   }
 });
 

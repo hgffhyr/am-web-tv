@@ -1783,12 +1783,28 @@
     gateQR();
   }
 
+  /* 物理键 → 状态机动作名 */
+  var KEY_ACT = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    Enter: "ok", " ": "ok",
+    Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back",
+    Home: "home", BrowserHome: "home"
+  };
+
   document.addEventListener("keydown", function (e) {
     if (GATE.on) { e.preventDefault(); return; }   // 门禁期间任何按键都不响应
     var k = e.key;
     if (state.mode === "search") {
       if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") { closeSearch(); e.preventDefault(); }
       return;
+    }
+
+    /* 各视图的焦点点位/边都在文件末尾的「焦点状态机」里声明。
+       这里只做两件事：把栈对齐到当前 mode，然后把按键交给状态机。
+       状态机不认的键继续往下走老分支（输入框、账号表单这类先保持原样）。 */
+    if (fsmAlign()) {
+      var act = KEY_ACT[k];
+      if (act && window.FSM && FSM.key(act, e)) { e.preventDefault(); return; }
     }
     if (state.mode === "quit") {
       e.preventDefault();
@@ -2141,6 +2157,302 @@
     $("#stage").style.transform = "translate(-50%,-50%) scale(" + s + ")";
   }
   window.addEventListener("resize", fit);
+
+  /* ================= 焦点状态机：音乐页的状态图 =================
+     每个 mode 一个状态；点位直接从真实 DOM/数据里取，列表变了也不用改按键代码。
+     状态切换不在各处 openXxx 里插钩子，而是按键时把栈对齐到当前 mode（fsmAlign），
+     这样散落在二十几处的 state.mode = ... 一处都不用动。
+     调试：控制台 FSM.dump() 看整张图，FSM.trace(20) 看最近跳转。 */
+
+  /* 主网格：第 0 行是 tab，第 1 行起是货架 */
+  FSM.define("music.grid", {
+    grid: true,
+    focusClass: "",
+    nodes: function () {
+      var out = [];
+      rows.forEach(function (row, ri) {
+        row.forEach(function (el, ci) { out.push({ id: "g" + ri + "_" + ci, row: ri, col: ci, el: el }); });
+      });
+      return out;
+    },
+    onEnter: function (n, prev) {
+      if (!n) return;
+      state.row = n.row; state.col = n.col; state.wantCol = n.col;
+      paint();
+    },
+    onKey: function (a) {
+      if (a === "back") {
+        if (searchActive) { closeSearch(); return true; }
+        if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return true; }
+        openQuit();
+        return true;
+      }
+      if (a === "ok") {
+        if (state.row === 0) {
+          var topBtn = (rows[0] || [])[state.col];
+          if (topBtn && topBtn.id === "tab-plist") openPL();
+          else if (state.col < 4) switchTab(state.col);
+          else if (topBtn) topBtn.click();
+          return true;
+        }
+        startLongPress();
+        return true;
+      }
+      return false;
+    }
+  });
+
+  /* 播放页：控制栏 5 个按钮 + 右上角清单键；收起时任何方向键先叫回控制栏 */
+  FSM.define("music.player", {
+    focusClass: "",
+    nodes: function () {
+      if (state.collapsed) return [];
+      if (state.qFocus) return [{ id: "qbtn", row: 0, col: 4 }];
+      return [
+        { id: "like", row: 0, col: 0 }, { id: "prev", row: 0, col: 1 },
+        { id: "play", row: 0, col: 2 }, { id: "next", row: 0, col: 3 },
+        { id: "lyr",  row: 0, col: 4 }
+      ];
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      if (n.id === "qbtn") { state.qFocus = true; }
+      else {
+        state.qFocus = false;
+        state.ctrl = ["like", "prev", "play", "next", "lyr"].indexOf(n.id);
+        if (state.ctrl < 0) state.ctrl = 2;
+      }
+      state.zone = "ctrl";
+      paint();
+    },
+    edges: {
+      "*:up": function () {
+        if (state.collapsed) { revealPlayer(); return true; }
+        if (state.qFocus) return false;
+        focusQueueAndOpen(); return true;
+      },
+      "qbtn:down": "next", "qbtn:left": "next", "qbtn:right": "next"
+    },
+    onKey: function (a) {
+      if (a === "back") { closePlayer(); return true; }
+      if (a !== "ok") return false;
+      if (state.collapsed) { revealPlayer(); return true; }
+      if (state.qFocus) { openQueue(); return true; }
+      if (state.ctrl === 0) toggleLike();
+      else if (state.ctrl === 1) step(-1);
+      else if (state.ctrl === 2) togglePlay();
+      else if (state.ctrl === 3) step(1);
+      else openLyricsFull();
+      return true;
+    }
+  });
+
+  /* 待播清单：上下任一键都是收起来（原行为），左右换选，确认重播 */
+  FSM.define("music.queue", {
+    focusClass: "",
+    nodes: function () {
+      return $$("#q-row .qcard").map(function (el, i) { return { id: "q" + i, row: 0, col: i, el: el }; });
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      state.qi = +String(n.id).slice(1);
+      paint();
+    },
+    edges: {
+      "*:up": function () { if (!queueClosing) closeQueue(); return true; },
+      "*:down": function () { if (!queueClosing) closeQueue(); return true; }
+    },
+    onKey: function (a) {
+      if (a === "back") { closeQueue(); return true; }
+      if (a === "ok") { rePlay(queue, state.qi); return true; }
+      return false;
+    }
+  });
+
+  /* 全屏歌词：没有可选点位，上下翻句 */
+  FSM.define("music.lyrics", {
+    focusClass: "",
+    onKey: function (a, e) {
+      if (lyricsClosing) return true;
+      if (a === "up") { lyricStep(-1); return true; }
+      if (a === "down") { lyricStep(1); return true; }
+      if (a === "ok") { lyricPlay(); return true; }
+      if (a === "left" || a === "back") {
+        if (e && e.key === "Backspace") closePlayer();
+        else closeLyricsFull();
+        return true;
+      }
+      return false;
+    }
+  });
+
+  /* 详情：上排两个动作按钮 + 下面整张曲目表（同一张网格） */
+  FSM.define("music.detail", {
+    focusClass: "",
+    nodes: function () {
+      var out = $$("#d-acts .btn").map(function (el, i) { return { id: "act" + i, row: 0, col: i, el: el }; });
+      $$("#d-tracks .tr").forEach(function (el, i) {
+        out.push({ id: "tr" + i, row: 1 + i, col: 0, el: el });
+      });
+      return out;
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      if (n.id.indexOf("act") === 0) { state.act = +n.id.slice(3) || 0; state.tr = -1; }
+      else { state.tr = +n.id.slice(2) || 0; }
+      paint();
+    },
+    onKey: function (a) {
+      if (a === "back") { closeDetail(); return true; }
+      if (a === "ok") {
+        var d = window.__detail || {};
+        var tracks = (d.tracks || []).slice();
+        if (state.tr < 0) {
+          if (state.act === 1) tracks.sort(function () { return Math.random() - .5; });
+          panelOut("detail");
+          playAt(tracks, 0, srcOfDetail());
+        } else {
+          panelOut("detail");
+          playAt(tracks, state.tr, srcOfDetail());
+        }
+        return true;
+      }
+      return false;
+    }
+  });
+
+  /* 资料库左栏：分类列表 */
+  FSM.define("music.lib.cat", {
+    focusClass: "",
+    nodes: function () {
+      return $$("#l-cats .lcat").map(function (el, i) { return { id: "c" + i, row: i, col: 0, el: el }; });
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      LIB.cat = +String(n.id).slice(1) || 0;
+      LIB.filter = ""; LIB.r = 0; LIB.c = 0;
+      renderLibrary();
+    },
+    onKey: function (a) {
+      if (a === "right" || a === "ok") { LIB.zone = "content"; paint(); return true; }
+      if (a === "back") { closeLibrary(); return true; }
+      return false;
+    }
+  });
+
+  /* 资料库内容区：卡片 5 列，歌曲/最近是竖列表 */
+  FSM.define("music.lib.content", {
+    grid: true,
+    focusClass: "",
+    nodes: function () {
+      var els = $$("#l-content .lcard, #l-content .lrow");
+      var isList = libIsList(LIB.cats[LIB.cat].k);
+      return els.map(function (el, i) {
+        return { id: "i" + i, row: isList ? i : Math.floor(i / COLUMNS), col: isList ? 0 : i % COLUMNS, el: el };
+      });
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      var i = +String(n.id).slice(1) || 0;
+      if (libIsList(LIB.cats[LIB.cat].k)) { LIB.r = i; }
+      else { LIB.r = Math.floor(i / COLUMNS); LIB.c = i % COLUMNS; }
+      paint();
+    },
+    onKey: function (a) {
+      if (a === "back") { LIB.zone = "cat"; paint(); return true; }
+      if (a === "ok") { libActivate(); return true; }
+      if (a === "left" && LIB.c === 0) { LIB.zone = "cat"; paint(); return true; }
+      return false;
+    }
+  });
+
+  /* 长按菜单 */
+  FSM.define("music.menu", {
+    wrap: true,
+    focusClass: "",
+    nodes: function () {
+      return $$("#m-items .mi").map(function (el, i) { return { id: "m" + i, row: i, col: 0, el: el }; });
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      state.mi = +String(n.id).slice(1) || 0;
+      paint();
+    },
+    onKey: function (a) {
+      if (a === "ok") { menuAction(state.mi); return true; }
+      if (a === "back") { closeMenu(); return true; }
+      return false;
+    }
+  });
+
+  /* 播放列表页：层级多（列表 → 歌单 → 歌），先把按键整体转给 plKey，
+     位置在下面的 route 里登记，等这一页单独重做时再拆成节点 */
+  FSM.define("music.plist", {
+    focusClass: "",
+    onKey: function (a, e) {
+      var table = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", ok: "Enter", back: "Escape" };
+      plKey(table[a] || (e && e.key));
+      return true;
+    }
+  });
+
+  /* 退出确认：左取消 / 右退出 */
+  FSM.define("music.quit", {
+    wrap: true,
+    focusClass: "",
+    nodes: function () {
+      return [{ id: "no", row: 0, col: 0 }, { id: "yes", row: 0, col: 1 }];
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      QUIT.i = n.id === "yes" ? 1 : 0;
+      paintQuit();
+    },
+    onKey: function (a) {
+      if (a === "ok") { closeQuit(QUIT.i === 1); return true; }
+      if (a === "back") { closeQuit(false); return true; }
+      return false;
+    }
+  });
+
+  /* mode → 状态，以及该状态下当前应该落在哪个点位 */
+  function currentScopeId() {
+    if (state.mode === "player") return state.zone === "lyrics" ? "music.lyrics" : "music.player";
+    if (state.mode === "library") return LIB.zone === "cat" ? "music.lib.cat" : "music.lib.content";
+    if (state.mode === "grid") return "music.grid";
+    if (state.mode === "detail") return "music.detail";
+    if (state.mode === "queue") return "music.queue";
+    if (state.mode === "menu") return "music.menu";
+    if (state.mode === "plist") return "music.plist";
+    if (state.mode === "quit") return "music.quit";
+    return "";
+  }
+  function currentNodeId(scopeId) {
+    if (scopeId === "music.grid") return "g" + state.row + "_" + state.col;
+    if (scopeId === "music.player") return state.qFocus ? "qbtn" : (["like", "prev", "play", "next", "lyr"][state.ctrl] || "play");
+    if (scopeId === "music.queue") return "q" + Math.max(0, state.qi);
+    if (scopeId === "music.detail") return state.tr >= 0 ? ("tr" + state.tr) : ("act" + state.act);
+    if (scopeId === "music.menu") return "m" + state.mi;
+    if (scopeId === "music.lib.cat") return "c" + LIB.cat;
+    if (scopeId === "music.lib.content") return "i" + libIndex();
+    if (scopeId === "music.quit") return QUIT.i ? "yes" : "no";
+    return null;
+  }
+  /* 让状态机的栈和当前 mode 对齐；返回 false 表示这个 mode 还没纳入状态机 */
+  function fsmAlign() {
+    if (!window.FSM) return false;
+    var want = currentScopeId();
+    if (!want) return false;
+    if (want === "music.grid") {
+      while (FSM.depth > 1) FSM.pop();
+      if (!FSM.depth) FSM.push("music.grid", { node: currentNodeId("music.grid") });
+      return true;
+    }
+    var t = FSM.active();
+    if (t && t.id === want) return true;
+    FSM.replace(want, { node: currentNodeId(want) });
+    return true;
+  }
 
   /* 启动 */
   (async function boot() {

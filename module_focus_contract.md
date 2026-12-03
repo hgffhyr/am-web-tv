@@ -1,0 +1,121 @@
+# module_focus_contract
+
+## 1. 模块名称 / 分支 / 负责
+- 模块：焦点状态机（FSM）
+- 分支：`main`（本模块无独立 feature 分支）
+- 负责：所有页面的「焦点在哪个元素、方向键往哪跳」
+
+## 2. 职责范围
+- 负责文件：`public/focusfsm.js`（框架本体，无依赖）
+- 只读：其余模块的 DOM 结构、样式
+- 接入方（本模块会改这两个文件里的按键派发与状态声明）：
+  - `public/home.html`：桌面 / 控制中心 / 个性化 / 长按菜单 / 文件夹 / 图标库 / 二维码
+  - `public/app.js`：音乐页的 grid、播放页、队列、全屏歌词、详情、资料库、菜单、播放列表、退出确认
+
+## 3. 对外暴露（`window.FSM`）
+
+| 方法 | 入参 | 返回 | 说明 |
+|---|---|---|---|
+| `define(id, spec)` | 状态名、定义 | spec | 声明一个状态，见第 4 节 |
+| `push(id, {data,node})` | 状态名 | 当前节点 | 进入状态（压栈） |
+| `pop()` | — | 上一个状态 | 退出，回到下层 |
+| `replace(id, opt)` | 状态名 | 当前节点 | 换掉栈顶（平级切换） |
+| `move(action)` | `up/down/left/right` | bool | 只做导航 |
+| `key(action, e)` | `up/down/left/right/ok/back/home/menu/prev/next` | bool | 统一按键入口 |
+| `goto(target)` | `'scope:id'` 或 `'id'` | bool | 按元素 id 直接跳 |
+| `link(scope, edge, target)` | 如 `link('home','music:down','folder')` | bool | 运行时加一条边 |
+| `active()` | — | `{id,node,nodeId,data}` | 栈顶快照 |
+| `nodes(id)` | 状态名 | 节点数组 | 当前该状态收到的元素 |
+| `trace(n)` | 条数 | 记录数组 | 最近的跳转 `{t,scope,action,from,to,why}` |
+| `dump(id?)` | 状态名（可省） | JSON | 整张状态图：节点 + 推导出来的边 |
+| `sync(nodeId, scopeId?)` | 节点 id | — | 外部改了焦点后对齐记录 |
+| `stack` / `depth` | — | 数组/数字 | 当前状态栈 |
+
+## 4. 状态定义（spec）
+
+```js
+FSM.define('home', {
+  from: '#plateRow .tile, #grid .tile',  // 元素选择器：自动收节点，id 取 data-focus
+  root: null,          // from 的搜索根，默认 document
+  autoLayout: true,    // 按元素实际位置自动分行分列；false = 按 DOM 顺序竖排
+  grid: true,          // true 用二维网格导航；false 只吃上下
+  wrap: false,         // true 或 {x:true,y:false}
+  entry: 'first',      // first | remember | 具体节点 id
+  focusClass: '',      // 有 el 的节点自动增删的 class，'' 表示由页面自己画
+  edges: {             // 显式跳转，按「节点id:动作」声明
+    '*:up': (cur) => { ... },   // 返回 true=已消费，字符串=跳过去，false=继续按几何算
+    'music:down': 'folder'      // 最直接的写法：写死目标 id
+  },
+  onEnter(node, prev) {...},   // 进入节点（同步页面状态 + 重绘）
+  onKey(action, e, node) {...},// 没被导航消费的键；返回 true 表示已处理
+  onPush(node, data, prev) {}, // 进入这个状态
+  onPop(data) {},              // 退出这个状态
+});
+```
+
+也可以不用 `from`，直接给 `nodes: ()=>[{id, el, row, col}]`（音乐页就是这么写的，因为卡片是渲染出来的）。
+
+### 加交互的固定套路
+1. 元素上写 `data-focus="唯一id"`（动态生成的元素在创建时 `el.dataset.focus = 'xxx'`）；
+2. 如果它属于已有面板，什么都不用做——下一次按键就会自动出现在 `FSM.nodes(...)` 里；
+3. 只有「跳法特殊」（跨面板、跨列、循环、跳到某个固定项）才需要在 `edges` 里加一行。
+
+## 5. 全局变量
+- 无全局业务变量。状态栈、trace、定义表都在 `focusfsm.js` 的闭包里。
+- 唯一会写的存储：`localStorage['fsm:last:<状态名>']`，记录该状态上次停的节点 id（`entry:'remember'` 时用）。
+- 调试开关：`window.__fsmDebug = true` 打开后每步打 console。
+
+## 6. 已登记状态
+
+| 状态 | 来源 | 说明 |
+|---|---|---|
+| `home` | home.html | 桌面磁贴，元素来自 `#plateRow .tile` / `#grid .tile`，第一排再按上 → 开控制中心 |
+| `cc` | home.html | 控制中心 4 个点（net/set/vol/wide），音量条左右是调值 |
+| `pers` | home.html | 个性化 5 行，左右改值 |
+| `menu` | home.html | 长按菜单 6 项，上下循环 |
+| `folder` | home.html | 文件夹网格，4 列不越界 |
+| `icons` | home.html | 图标库 9 格，可环绕 |
+| `phone` | home.html | 二维码面板，只接确认/返回 |
+| `music.grid` | app.js | 音乐主页货架，第 0 行是 tab |
+| `music.player` | app.js | 播放页控制栏 5 键 + 右上清单键 |
+| `music.queue` | app.js | 待播清单，上下即收起 |
+| `music.lyrics` | app.js | 全屏歌词，上下翻句 |
+| `music.detail` | app.js | 专辑/歌单详情，动作行 + 曲目表 |
+| `music.lib.cat` / `music.lib.content` | app.js | 资料库左栏 / 内容区 |
+| `music.menu` | app.js | 单曲菜单 |
+| `music.plist` | app.js | 播放列表（层级多，暂时整键转发给 `plKey`，待拆） |
+| `music.quit` | app.js | 退出确认 |
+
+## 7. 依赖
+- `home.html`：`/focusfsm.js` 在 `/tvkey.js` 之后引入；`/views/loader.js` 之前
+- `index.html`：`/focusfsm.js` 在 `/app.js` 之前引入（`app.js` 用到 `FSM`）
+- 物理键 → 动作名的映射各页面自己维护（home 的 `KEY_ACT`、app 的 `KEY_ACT`），换遥控器只改映射表
+
+## 8. 风险与边界
+1. `from` 每次按键都会重新扫一遍 DOM，节点数上百时开销可忽略；但**同一帧里会调用多次**（computeTarget / nodeById），不要在里面做重活
+2. 节点 id 必须唯一。重名会退化成 `id#2`，跳转对不上
+3. 隐藏元素不收集（`offsetParent === null` 且没有 client rects），所以面板没打开时它的节点是空的——这是期望行为
+4. `grid:false` 的列表只吃上下，左右留给 `onKey`（改值）；`grid:true` 才会左右走
+5. 音乐页的状态是**按键时对齐**的（`fsmAlign`），不在各 `openXxx` 里挂钩子；所以 mode 变了但没按键时栈还是旧的，`FSM.active()` 可能滞后一次
+6. `home` 的 `setFocus` 仍是渲染器（要算滚动和底板淡出），它负责把状态机记录的节点用 `FSM.sync(name, 'home')` 对齐；带 scope 参数是为了避免桌面重建时把上层（pers/cc）的焦点擦掉
+7. `music.plist` 还没拆成节点，它的按键整体转给旧的 `plKey`
+
+## 9. 自测方式
+```
+node build/check-html-js.js public/home.html      # 内联脚本语法
+node --check public/focusfsm.js public/app.js      # 单文件语法
+# 页面行为：起一个临时实例 + headless Edge，用 CDP 发方向键
+node build/fsm-home-test.js  <调试端口> <目标端口>   # 桌面 + 控制中心
+node build/fsm-panel-test.js <调试端口> <目标端口>   # 控制中心 + 个性化
+node build/fsm-more-test.js  <调试端口>             # 长按菜单 / 文件夹 / 图标库
+node build/fsm-music-test.js <调试端口> /music       # 音乐页
+```
+每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
+
+## 10. 版本记录
+- 2026-12-03 23:40
+  - 新建 `public/focusfsm.js`：状态栈 + 网格/列表导航 + 显式边 + trace + dump + goto/link
+  - 桌面 5 个面板（cc/pers/menu/folder/icons）与 7 个 home 视图全部登记为状态，删掉原有的 `ccKey/persKey/menuKey/folderKey/iconsKey` 五段手写按键分支
+  - 元素改成 `data-focus` 标记、按 id 成图：`tile` / `.ccBtn` / `.ccSlider` / `.ccWide` / `.pRow` / `.mItem` / `.cand` 都带上
+  - 音乐页 10 个状态登记；`mode → 状态` 在按键时对齐，`state.mode = ...` 的 30 处赋值一处没动
+  - 修两个实测出来的坑：网格左右用对象身份找当前项 → 改成按 id 比较；桌面重建时 `sync` 无条件改栈顶 → 加 scope 校验
