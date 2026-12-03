@@ -638,10 +638,13 @@
     var a = t.attributes || {};
     function go(src) {
       audio.src = src;
+      t.stream = src;
       if (autoplay) audio.play().catch(function () { toast("音源播放失败"); });
+      saveLast(true);   // 拿到真实音源后再记一次，记录里带上 src，重开可以直接出声
     }
     if (a.stream) { go(a.stream); return; }
     if (a.previewUrl) { go(a.previewUrl); return; }
+    if (t.previewUrl) { go(t.previewUrl); return; }   // 上次播放恢复进来的那首，音源直接挂在元素上
     if (!t.id) { audio.removeAttribute("src"); return; }
     fetch("/json/preview?id=" + encodeURIComponent(t.id))
       .then(function (r) { return r.json(); })
@@ -661,38 +664,71 @@
   /* 只记"上次播的是哪一首"，不存队列、不存进度：下次开机就是这一首从头放 */
   function saveLast(force) {
     var t = queue[qi];
-    if (!t || !t.id) return;
+    if (!t) return;
+    var a = t.attributes || {};
+    /* 没有 id 的曲目（本地/搜索来源）按歌名也要记，否则记录会停在上一次有 id 的曲目上 */
+    if (!t.id && !a.name) return;
     var now = Date.now();
     if (!force && now - lastSaveAt < 4000) return;
     lastSaveAt = now;
-    var a = t.attributes || {};
+    var rec = {
+      id: t.id || "",
+      name: a.name || "",
+      artist: a.artistName || a.albumName || "",
+      album: a.albumName || "",
+      art: (a.artwork && a.artwork.url) || "",
+      dur: a.durationInMillis || 0,
+      src: t.stream || t.previewUrl || audio.currentSrc || "",
+      at: now
+    };
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(rec)); } catch (e) {}
+    /* 再写到后端：localStorage 只属于当前浏览器 profile，服务端那份才是跨会话的"当前播放"变量 */
     try {
-      localStorage.setItem(LAST_KEY, JSON.stringify({
-        id: t.id,
-        name: a.name || "",
-        artist: a.artistName || a.albumName || "",
-        album: a.albumName || "",
-        art: (a.artwork && a.artwork.url) || "",
-        dur: a.durationInMillis || 0,
-        at: now
-      }));
+      fetch("/json/now-playing", {
+        method: "POST", keepalive: true,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(rec)
+      }).catch(function () {});
     } catch (e) {}
   }
-  function restoreLast() {
-    if (audio.src || queue.length) return;
-    var raw = null;
-    try { raw = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch (e) {}
-    if (!raw || !raw.id) return;
-    queue = [{ id: raw.id, attributes: {
-      name: raw.name, artistName: raw.artist, albumName: raw.album,
-      durationInMillis: raw.dur || 0, artwork: raw.art ? { url: raw.art } : null
-    } }];
+
+  /* 把一条记录铺成"待播的一首"：只摆 UI 不出声，点播放才响 */
+  function applyLast(raw) {
+    if (!raw || (!raw.id && !raw.name)) return false;
+    queue = [{
+      id: raw.id || "",
+      attributes: {
+        name: raw.name || "", artistName: raw.artist || "", albumName: raw.album || "",
+        durationInMillis: raw.dur || 0, artwork: raw.art ? { url: raw.art } : null
+      },
+      previewUrl: raw.src || ""
+    }];
     qi = 0;
-    queueSrc = { kind: "track", id: raw.id, title: "上次播放" };
+    queueSrc = { kind: "track", id: raw.id || "", title: "上次播放" };
     setPlayerUI(queue[qi].attributes);
-    loadLyrics(queue[qi].attributes, queue[qi].id);   // 先把歌词铺上，点开播放页就不是空的
+    loadLyrics(queue[qi].attributes, queue[qi].id);
     var lab = document.getElementById("tab-playing-lab");
     if (lab) lab.textContent = "继续播放";
+    return true;
+  }
+
+  function restoreLast() {
+    if (audio.src || queue.length) return;
+    var local = null;
+    try { local = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch (e) {}
+    if (local) applyLast(local);
+    /* 再问后端：关掉 Aerial 重开（甚至换浏览器 profile）都以服务端那份为准，除非本地记录更新 */
+    fetch("/json/now-playing").then(function (r) { return r.json(); }).then(function (s) {
+      if (!s || (!s.id && !s.name)) return;
+      if (audio.src) return;                       // 用户已经手动开播，别抢
+      var pick = s;
+      if (local && (local.at || 0) > (s.at || 0) + 5000) pick = local;
+      var cur = queue[0] ? (queue[0].attributes || {}) : null;
+      if (cur && cur.name === pick.name) return;   // 已经是同一首
+      if (applyLast(pick)) {
+        try { localStorage.setItem(LAST_KEY, JSON.stringify(pick)); } catch (e) {}
+      }
+    }).catch(function () {});
   }
 
   /* 播放页：3 秒没操作就把左侧控制块收起来，按键再叫回来 */

@@ -1,0 +1,46 @@
+# module_music_contract
+
+## 1. 模块名称 / 分支 / 负责
+- 模块：音乐 App（Apple Music 风格播放器）
+- 分支：`main`（本模块无独立 feature 分支）
+- 负责：音乐页的播放、队列、歌词、上次播放记忆
+
+## 2. 职责范围
+- 负责文件：`public/app.js`、`public/index.html`（音乐页外壳）、`public/style.css` 中 `.m*` / `#p-*` 段
+- 只读：`server.js` 的其它路由、`public/home.html`（Aerial 桌面的音乐磁贴只做入口）
+- 跨模块改动：`server.js` 新增 `/json/now-playing` 两条路由 + `data/now-playing.json`，属于本模块的数据接口，已在第 3 节登记
+
+## 3. 对外暴露（HTTP）
+| 方法 | 路径 | 入参 | 返回 |
+|---|---|---|---|
+| GET | `/json/now-playing` | — | `{id,name,artist,album,art,dur,src,at}` |
+| POST | `/json/now-playing` | 同上字段（均可选） | `{ok:true, now:{...}}` |
+
+- `at` 由服务端写入 `Date.now()`，用来判定哪份记录更新
+- 落盘：`data/now-playing.json`，进程重启自动读回
+- 调用方：`public/app.js` 的 `saveLast()` 每次切歌后写；`restoreLast()` 启动时读
+
+## 4. 页面内变量（`app.js` 作用域内，外部不要直接依赖）
+- `queue`：当前播放队列 `[{id, attributes, previewUrl?, stream?}]`
+- `qi`：当前索引
+- `LAST_KEY = "amLastTrack"`：`localStorage` 里的镜像记录，字段与服务端一致
+- `saveLast(force)` / `applyLast(raw)` / `restoreLast()`：记录与恢复
+
+## 5. 依赖
+- 依赖 `server.js` 的 `/json/preview?id=` 取音源
+- 依赖 `server.js` 的 `/json/nm/state` 判断登录
+- 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
+
+## 6. 修改范围与风险
+1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
+2. 服务端记录与 `localStorage` 冲突时按 `at` 时间戳取新的（容差 5 秒）
+3. 没有 `id` 的曲目按歌名记录，`src` 一起存下来，重开可以直接出声；有 `id` 的曲目重开时若无 `src` 会重新问 `/json/preview`
+4. 本模块不存播放进度：重开是这一首，从头放
+
+## 7. 版本记录
+- 2026-12-03 23:20
+  - 新增「当前播放」跨会话记忆：服务端变量 `NOW_PLAYING` + `data/now-playing.json` 落盘
+  - 新增接口 `GET/POST /json/now-playing`
+  - 修复记录错乱：`saveLast()` 不再要求曲目必须有 `id`（无 id 的曲目以前会被跳过，导致记录停留在上一首）；`loadAudio().go()` 拿到真实音源后再存一次，记录里带上 `src`
+  - `restoreLast()` 改为「先读 localStorage 秒开，再拉服务端覆盖」，以 `at` 较新者为准；恢复时把 `src` 挂到 `queue[0].previewUrl`，`loadAudio` 认得它
+  - 实测：POST 中文曲名 → 落盘正确；清空 localStorage 后调用 `restoreLast()`，播放页歌名恢复为记录的那首、标签变「继续播放」

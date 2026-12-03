@@ -87,6 +87,7 @@ function ctlFast(cmd) {
 const DATA_DIR = path.join(__dirname, "data");
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+const NOW_FILE = path.join(DATA_DIR, "now-playing.json");
 const PHONE_TOKEN_FILE = path.join(DATA_DIR, "phone-token");
 try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
 
@@ -100,6 +101,13 @@ const DEFAULTS = {
 };
 let SETTINGS = Object.assign({}, DEFAULTS);
 try { Object.assign(SETTINGS, JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"))); } catch (e) {}
+
+/* 当前播放的歌曲：跨会话记住，关掉 Aerial 再开还是这一首 */
+let NOW_PLAYING = { id: "", name: "", artist: "", album: "", art: "", dur: 0, src: "", at: 0 };
+try { Object.assign(NOW_PLAYING, JSON.parse(fs.readFileSync(NOW_FILE, "utf8"))); } catch (e) {}
+function saveNowPlaying() {
+  try { fs.writeFileSync(NOW_FILE, JSON.stringify(NOW_PLAYING)); } catch (e) {}
+}
 
 function saveSettings() {
   try {
@@ -1481,6 +1489,23 @@ const server = http.createServer(async (req, res) => {
       saveSettings();
       broadcast();
       return json(res, { ok: true, settings: SETTINGS });
+    }
+
+    /* ---- 当前播放（跨会话记住最后一首） ---- */
+    if (u.pathname === "/json/now-playing") {
+      if (req.method === "POST") {
+        const body = await readBody(req);          // readBody 已经解析成对象了
+        const o = body && typeof body === "object" ? body : {};
+        const s = (v, n) => String(v == null ? "" : v).slice(0, n);
+        NOW_PLAYING = {
+          id: s(o.id, 64), name: s(o.name, 200), artist: s(o.artist, 200),
+          album: s(o.album, 200), art: s(o.art, 800), dur: parseInt(o.dur, 10) || 0,
+          src: s(o.src, 800), at: Date.now()
+        };
+        saveNowPlaying();
+        return json(res, { ok: true, now: NOW_PLAYING });
+      }
+      return json(res, NOW_PLAYING);
     }
 
     /* ---- 变更推送（SSE） ---- */
