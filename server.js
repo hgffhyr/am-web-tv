@@ -40,8 +40,28 @@ function readLayout() {
 let qrLib = null;
 try { qrLib = require(path.join(__dirname, "netease", "node_modules", "qrcode")); } catch (e) {}
 
-/* 启动器（AM-TV.exe）常驻控制口：收窗口 / 拉窗口走这里，毫秒级。
-   900ms 内没回应就当它不在（比如用户单独跑 node server.js），回落到 powershell 脚本 */
+/* ================= 页面心跳看门狗 =================
+   页面每秒打一次 /json/ping，同时挂一条 SSE /json/alive。
+   窗口被关掉 → 心跳停、SSE 断 → 3s 后连启动器一起退出（启动器一退，Job 关，两个 node 全没）。*/
+let lastPing = 0;
+let everPinged = false;
+let aliveClients = new Set();
+let shuttingDown = false;
+
+async function shutdownByHeartbeat(reason) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try { console.log("[watchdog] " + reason + " -> shutdown"); } catch (e) {}
+  try { await ctlFast("quit"); } catch (e) {}
+  setTimeout(() => process.exit(0), 400);
+}
+
+setInterval(() => {
+  if (shuttingDown || !everPinged) return;
+  if (aliveClients.size > 0) return;          // SSE 还连着，页面肯定活着（最小化也不会断）
+  const idle = Date.now() - lastPing;
+  if (idle > 3000) shutdownByHeartbeat("no page heartbeat for " + Math.round(idle / 1000) + "s");
+}, 1000);
 const CTL_PORT = 8788;
 function ctlFast(cmd) {
   return new Promise(resolve => {
@@ -1106,6 +1126,31 @@ process.on("uncaughtException", e => {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://127.0.0.1:" + PORT);
   try {
+    /* ---- 心跳：页面每秒报一次，页面没了后端自己收摊（详见下方 watchdog） ---- */
+    if (u.pathname === "/json/ping") {
+      lastPing = Date.now();
+      everPinged = true;
+      return json(res, { ok: true });
+    }
+    if (u.pathname === "/json/alive") {
+      // SSE 长连接：比心跳更可靠，窗口最小化也断不了，窗口销毁才断
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-store",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no"
+      });
+      res.write(": alive\n\n");
+      aliveClients.add(res);
+      lastPing = Date.now(); everPinged = true;
+      const beat = setInterval(() => { try { res.write(": p\n\n"); } catch (e) {} }, 15000);
+      const drop = () => { clearInterval(beat); aliveClients.delete(res); };
+      req.on("close", drop);
+      req.on("error", drop);
+      res.on("close", drop);
+      return;
+    }
+
     /* ---- 影视模块（Netflix 风格）：目录 / 片源 / 本地媒体流 ---- */
     if (await video.handleVideo(u, req, res)) return;
 

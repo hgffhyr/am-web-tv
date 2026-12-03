@@ -2376,5 +2376,14 @@ if (openQ){
   }, 120);
 }
 </script>
+<!-- 心跳：每秒告诉后端页面还在；SSE 保证最小化不掉线，窗口被关掉两者都断，后端 3s 内自己退 -->
+<script>
+(function(){
+  try { window.__aliveES = new EventSource('/json/alive'); } catch (e) {}
+  setInterval(function(){
+    try { fetch('/json/ping', { cache: 'no-store', keepalive: true }).catch(function(){}); } catch (e) {}
+  }, 1000);
+})();
+</script>
 </body>
 </html>

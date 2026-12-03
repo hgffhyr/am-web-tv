@@ -73,7 +73,15 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 6. 全屏窗口不提供 Esc/F11 退出，退出入口只有开始菜单「退出 Aerial TV」或 `/quit`
 
 ## 7. 版本记录
-- 2026-12-03 22:31
+- 2026-12-03 22:43
+  - 新增「页面心跳看门狗」：页面每 1s `fetch('/json/ping')`，同时开一条 `/json/alive` SSE 长连接（每 15s 发 `: p\n\n` 保活）
+  - 服务端判定：至少被 ping 过一次 且 无存活 SSE 连接 且 距上次 ping > 3s → 视为页面已消失，`ctlFast("quit")` 让启动器收尾后 `process.exit(0)`
+  - 为什么需要 SSE：窗口最小化/后台时 Chromium 会节流 `setInterval`，单靠 1s 轮询会在「点 Windows 桌面」时被误判；SSE 连接在最小化时保持，故不会误杀（实测最小化 12s 后端存活）
+  - 启动器控制口新增 `quit` 命令：回包 `quitting` → 延迟 250ms → `QuitAll()` + `Environment.Exit(0)`；该分支在所有窗口判定之外，因为关窗后 `FindAerial()` 返回 0
+  - 与 `StartWindowWatcher()` 并存：watcher 是窗口级兜底（hwnd 消失），心跳是页面级兜底（页面 JS 死掉但 hwnd 残留，即 Chromium 保留隐藏窗口导致 watcher 认不出已关闭的情况）
+  - 对外新增接口：`GET /json/ping` → `{"ok":true}`；`GET /json/alive` → `text/event-stream`；`8788` 控制口新增命令 `quit`
+  - 实测：任务栏「关闭窗口」后 2s 内 AM-TV=0 / node=0 / 8787 不通，日志 `aerial window closed -> stop services and exit` + `quit requested`
+  - 安装包重打：`Aerial TV 安装包.exe` 52,086,272 bytes（22:42），含心跳改动- 2026-12-03 22:31
   - 新增 `StartWindowWatcher()`：Aerial 窗口被关闭（任务栏「关闭窗口」/Alt+F4）后连续 3 次（约 2.4s）找不到窗口即整进程退出
   - 退出时 Job 关闭，`KILL_ON_JOB_CLOSE` 连带停掉 node（8787 静态服务 + 3000 网易云 API），实测关窗后 3s 内两个端口都不再监听
   - 启动后先等 6 秒再开始判定，避免启动期窗口未出现被误判

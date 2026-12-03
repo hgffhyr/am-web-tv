@@ -401,6 +401,23 @@ class AMTV
                         int n = s.Read(buf, 0, buf.Length);
                         string cmd = Encoding.UTF8.GetString(buf, 0, n).Trim().ToLower();
                         string resp = "nowindow";
+                        if (cmd == "quit")
+                        {
+                            // 页面心跳没了，server.js 让我们整体收摊。
+                            // 先回包再退，避免对方拿不到响应；退出时 Job 关闭，node 一起走。
+                            resp = "quitting";
+                            byte[] qb = Encoding.UTF8.GetBytes(resp);
+                            s.Write(qb, 0, qb.Length);
+                            s.Flush();
+                            Log("quit via heartbeat watchdog");
+                            ThreadPool.QueueUserWorkItem(delegate(object o)
+                            {
+                                Thread.Sleep(250);
+                                try { QuitAll(); } catch { }
+                                Environment.Exit(0);
+                            });
+                            continue;
+                        }
                         IntPtr h = FindAerial();
                         if (h != IntPtr.Zero)
                         {
