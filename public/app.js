@@ -2228,9 +2228,9 @@
       // 搜索结果只是临时内容：先退回原来的主页，再谈别的
       if (searchActive) { closeSearch(); return; }
       // 返回：不管焦点在内容区还是菜单栏，都先落回「播放列表」这一项；
-      // 已经停在它上面了，就弹「退出 Apple Music」确认
+      // 已经停在它上面了，直接回桌面（不再弹「退出 Apple Music」确认）
       if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return; }
-      openQuit();
+      goHomeSoft();
       return;
     }
 

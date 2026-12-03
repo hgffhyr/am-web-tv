@@ -198,3 +198,7 @@
   - 修正上一版：上键回「播放列表」只在**推荐歌单**那一栏生效，其余货架保持原几何落点。
   - 判断不写行号，按 DOM 归属：`cur.el.closest(".shelf") === $("#inner").firstElementChild`（推荐歌单就是第一个 shelf）。行号会随货架增减漂移，归属不会。
   - 实测（`build/upshelf.js`，先用 `FSM.goto` 精确落点再按 ↑）：`g1_0 / g1_2 → g0_3`（播放列表 tab）；`g3_0（官方榜单）→ g2_0`、`g4_1（我的歌单）→ g3_0`，都是原来的上一行首项。
+- 2026-12-04 13:10
+  - 主页连按两次返回不再弹「退出 Apple Music？」确认：grid 分支里停在「播放列表」tab 上的返回改为 `goHomeSoft()`（与状态机 `music.grid` 的 back 一致），删掉 `openQuit()` 调用。#quit 弹窗与其按键分支保留但不再有入口。
+  - 起因：状态机未消费 back 时（刷新后首帧、某层刚关栈还空）会落到老分支，第二次返回走 `openQuit()`，表现为"连按两次返回突然问是否退出"。
+  - 实测（`build/escverify.js`，CDP）：① 状态机路径 `g1_1 ↑ → g0_3 → Esc → /?focus=music`，`#quit` 始终为空；② 禁用 `FSM.key` 走老分支，第一次 Esc 落 `g0_3`、第二次 Esc 直接回桌面，也不弹确认。
