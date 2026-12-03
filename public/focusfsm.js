@@ -204,6 +204,9 @@
       return null;
     }
     const dest = cands[0];
+    /* 两行不是同一种网格（大磁铁 ↔ 小磁铁，行内卡片数不同）时不按列对齐：
+       不管当前在这一行第几个，都落到目标行的第一项。同尺寸行之间才保持列。 */
+    if (dest.items.length !== curRow.items.length) return dest.items[0];
     return dest.items.find(x => (Number(x.col) || 0) === c) || (d > 0 ? dest.items[0] : dest.items[dest.items.length - 1]);
   }
 
