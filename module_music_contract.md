@@ -231,3 +231,9 @@
   - 修法两层：① `fsmAlign()` 在收栈**之前**先记下视图真实落点 `wantBase`，收栈后用它 sync，并按 `g{row}_{col}` 把 state 改回视图要的值；② `closeLibrary()` 显式把落点设成 `row=0/col=0`（「现在收听」），关完当场 `fsmAlign()` 再 `paint()`，不让 `music.lib.cat` 留在栈顶。
   - 实测（`build/tabprobe.js` / `build/tabfix.js`）：资料库 Esc 后焦点 `tab data-tab=0「现在收听」`（`tab on focus`，idx 0）；再按 Enter 停留在主页，不再进资料库；右键正常到「资料库」。
   - 回归：`build/quit7.js`（列表页返回只收列表、tab 上才问退出）、`build/quit4.js`（详情/播放页返回只关闭）、`build/quit8.js`（退出后重进按键可用）全部通过。
+- 2026-12-04 16:05
+  - 修「搜索结果里按上键直接跳到顶部『播放列表』」：`music.grid` 的 `edges["*:up"]` 原先只看“是不是第一个 shelf”，搜索结果只有一栏、天然就是第一个，于是被当成主页推荐歌单，跨层跳到播放列表胶囊。
+  - 现在的规则：内容区上键**只上移一层**，落点是当前这颗 tab；`searchActive` 时固定回「搜索」tab（`tabIndexByData("2")`），竖排列表（`.stack`）不参与“首栏回播放列表”的特判。
+  - 保留项：主页第一栏（推荐歌单）上键仍回「播放列表」，用户指定。
+  - 验证（云端无头 Chromium + 假数据）：搜索结果 `trow` 上键 → `tab 2 ⌕`，`#pl` 未打开；主页推荐歌单上键 → `g0_3`（播放列表）保持。
+  - 新增 `APPLE_TV_PARITY.md`：列出与 tvOS 标准不一致的项（顶部行混排、首栏上键、退出确认、搜索临时层、播放列表层级等）。
