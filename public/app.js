@@ -887,22 +887,20 @@
     paint();
   }
 
-  /* 全屏歌词键（⏭ 右边那格）：和 ↑ 进清单是同一条路 ——
-     先落到键位、弹出待播清单，再从清单上叠全屏歌词。
-     返回时严格倒放：歌词 → 清单 → 播放页控制栏。 */
-  var lyrStepTimer = null;
-  function focusQueueThenLyrics() {
+  /* 全屏歌词键（⏭ 右边那格）：和 ↑ 落到清单键是同一种手感 ——
+     焦点先在控制栏上跳到那一格（看得见跳过去），停一拍再自动打开全屏歌词。
+     返回时回到这一格，不是回到 ⏭。 */
+  var lyrKeyTimer = null;
+  function focusLyricsKeyThenOpen() {
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = false; state.ctrl = 4;
     clearTimeout(idleTimer);
     paint();
-    clearTimeout(lyrStepTimer);
-    lyrStepTimer = setTimeout(function () {
-      if (state.mode !== "player") return;
-      openQueue();                                  // 第一步：进清单（同一套弹出动画）
-      lyrStepTimer = setTimeout(function () {
-        if (state.mode === "queue") openLyricsFull(); // 第二步：清单之上叠歌词
-      }, 320);
-    }, 120);
+    if (window.FSM && FSM.sync) FSM.sync("lyr", "music.player");  // 栈里的点位也跟着落过去
+    clearTimeout(lyrKeyTimer);
+    lyrKeyTimer = setTimeout(function () {
+      if (state.mode !== "player" || state.zone !== "ctrl") return;
+      openLyricsFull();
+    }, 160);
   }
 
   /* 全屏歌词：站在 ⏭ 上按 → 进入 / 歌词里按 ← 回到 ⏭；进出都带动画 */
@@ -927,11 +925,11 @@
       $("#p-lyrics").classList.remove("out");
       lyricsClosing = false;
       state.zone = "ctrl"; state.collapsed = false;
-      /* 返回严格倒放：从清单进来的，退回清单；直接进来的，退回控制栏的「下一首」 */
+      /* 返回落点和进去时对称：回到「全屏歌词键」那一格，不是 ⏭ */
       var backToQueue = $("#queue").classList.contains("on");
       state.qFocus = false;
       if (backToQueue) { state.mode = "queue"; state.qi = Math.max(0, qi); }
-      else { state.ctrl = 3; state.mode = "player"; }
+      else { state.ctrl = 4; state.mode = "player"; }
       paint();
       fsmAlign();
       var i = curLyricIndex(); if (lyricLines[i]) scrollLyricTo(lyricLines[i]);
@@ -2061,7 +2059,7 @@
       else if (k === "ArrowRight") {
         /* 站在 ⏭ 上再往右 = 全屏歌词；和 ↑ 进清单走同一条路：
            先弹出待播清单，再从清单上叠歌词（返回也是倒着退） */
-        if (state.ctrl >= 3) { focusQueueThenLyrics(); }
+        if (state.ctrl >= 3) { focusLyricsKeyThenOpen(); }
         else { state.ctrl++; paint(); }
       }
       else if (k === "ArrowUp" || k === "q") { focusQueueAndOpen(); }
@@ -2070,7 +2068,7 @@
         else if (state.ctrl === 1) step(-1);
         else if (state.ctrl === 2) togglePlay();
         else if (state.ctrl === 3) step(1);
-        else focusQueueThenLyrics();
+        else focusLyricsKeyThenOpen();
       }
       return;
     }
@@ -2429,6 +2427,10 @@
       paint();
     },
     edges: {
+      /* 站在 ⏭ 上按 → ：焦点先跳到右边那格（全屏歌词键），停一拍自动打开歌词。
+         这条边必须写在状态机里——纯几何推导只会把焦点右移到 lyr 就结束、不会"进"，
+         所以以前按右键只看到焦点挪过去、画面没反应 */
+      "next:right": function () { focusLyricsKeyThenOpen(); return true; },
       "*:up": function () {
         if (state.collapsed) { revealPlayer(); return true; }
         if (state.qFocus) return false;
@@ -2445,7 +2447,7 @@
       else if (state.ctrl === 1) step(-1);
       else if (state.ctrl === 2) togglePlay();
       else if (state.ctrl === 3) step(1);
-      else focusQueueThenLyrics();   /* 全屏歌词键：先走清单那一层，再叠上歌词 */
+      else focusLyricsKeyThenOpen();   /* 全屏歌词键：先走清单那一层，再叠上歌词 */
       return true;
     }
   });

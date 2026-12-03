@@ -112,3 +112,8 @@
   - `#player.lyrics-on{z-index:36}`：歌词层要压在待播清单（z35）之上
   - `closeQueue()` 补 `fsmAlign()`，清单关掉时栈当场退回播放页
   - 实测（CDP `build/lyr.js`）：`player depth2/next` → `→` 到 `lyr` → Enter 得 `depth4 / queue on / lyrics fullscreen / z36` → Esc 得 `depth3 / queue on / node q0` → Esc 得 `depth2 / node lyr`，无报错
+- 2026-12-04 06:15
+  - 歌词键交互改成「焦点先跳、再自动进」：站在 ⏭ 上按 → ，焦点立刻落到右侧全屏歌词键（`state.ctrl=4` + `FSM.sync("lyr")`），160ms 后自动打开全屏歌词；不经过待播清单
+  - 这条行为写在状态机边 `"next:right"` 里：纯几何推导只会把焦点右移一格就结束、不会"进"，所以以前按右键只看到焦点挪过去、画面没反应
+  - 返回落点对称：歌词 Esc → 回到歌词键那一格（`ctrl=4`），不是 ⏭
+  - 实测（CDP `build/lyr2.js`）：`next` → 按 → 60ms 时 `node lyr` → 再 600ms `lyrics fullscreen / depth3 / z36` → Esc → `node lyr / depth2`
