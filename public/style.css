@@ -560,14 +560,8 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
 #pl.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
 #pl.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards}
-#pl.on .pl-hd,#pl.on .pl-cap{animation:qHeadIn .32s cubic-bezier(.4,.05,.2,1) backwards}
-#pl.on .plrow,#pl.on .pl-card{animation:qCardIn .34s cubic-bezier(.4,.05,.2,1) backwards}
-#pl.on .plrow:nth-child(1),#pl.on .pl-card:nth-child(1){animation-delay:0s}
-#pl.on .plrow:nth-child(2),#pl.on .pl-card:nth-child(2){animation-delay:.03s}
-#pl.on .plrow:nth-child(3),#pl.on .pl-card:nth-child(3){animation-delay:.06s}
-#pl.on .plrow:nth-child(4),#pl.on .pl-card:nth-child(4){animation-delay:.09s}
-#pl.on .plrow:nth-child(5),#pl.on .pl-card:nth-child(5){animation-delay:.12s}
-#pl.on .plrow:nth-child(n+6),#pl.on .pl-card:nth-child(n+6){animation-delay:.14s}
+#pl.on .pl-cap{animation:qHeadIn .34s var(--ease-page) backwards}
+#pl.on .pl-hd{animation:qHeadIn .3s var(--ease-page) backwards}
 #pl .pl-hint{position:absolute;left:0;right:0;bottom:48px;text-align:center;font-size:14px;color:rgba(255,255,255,.4)}
 
 #pl .pl-sheet{
@@ -601,12 +595,14 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #pl .pl-cap{position:absolute;left:0;right:0;top:118px;text-align:center;z-index:2;
   font-size:17px;letter-spacing:6px;color:rgba(255,255,255,.72);text-transform:uppercase}
 #pl .pl-row{
-  position:absolute;left:0;top:50%;transform:translateY(-56%);z-index:2;
+  position:absolute;left:0;top:221px;   /* 原来靠 translateY(-56%) 居中，这里落成固定值，
+                                          好让横向位移整条交给弹簧引擎，不被 CSS transform 抢走 */
   display:flex;align-items:flex-start;gap:96px;padding-left:calc(50% - 240px);padding-right:50%;
-  transition:transform .34s cubic-bezier(.22,.72,.2,1);
+  z-index:2;will-change:transform;
 }
-#pl .pl-card{width:480px;flex:0 0 auto;text-align:center;transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .22s;
-  opacity:.82}
+#pl .pl-card{width:480px;flex:0 0 auto;text-align:center;opacity:.86;
+  transition:transform var(--dur-page) var(--ease-page),opacity var(--dur-page) var(--ease-page);
+}
 #pl .pl-card .a{width:480px;height:480px;border-radius:16px;overflow:hidden;background:#232327;
   box-shadow:0 26px 60px rgba(0,0,0,.55)}
 #pl .pl-card .a img{width:100%;height:100%;object-fit:cover;display:block}

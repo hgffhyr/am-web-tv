@@ -1476,6 +1476,9 @@
       : "播放列表 · 0 首";
     $("#pl-bg").style.backgroundImage = artOf(a) ? 'url("' + proxy(artOf(a)) + '")' : "none";
     renderPLView();
+    /* 刚打开时直接落在"正在播的那首"，不要从第一张横着刷过去 */
+    var ps = plScroller();
+    if (ps) ps.jumpTo(-PL.j * PL_PITCH);
   }
   /* 关的时候先播收回动画（跟待播清单一样），240ms 后再真正卸掉 */
   var plClosing = false, plTimer = null, plClosedBack = false;
@@ -1563,13 +1566,24 @@
     $("#pl").classList.toggle("level0", n === 0);
     $("#pl").classList.toggle("level1", n === 1);
   }
-  /* 焦点卡居中：整排往左推 j 张 */
+  /* 焦点卡居中：整排往左推 j 张。位移不再用 CSS transition，
+     交给和主滚动同一个 Apple 弹簧引擎（同一个 response 0.42、临界阻尼），
+     连续按左右只改目标，中途不会重新起步，也不会"啪"地一下跳到终点 */
+  var plScroll = null;
+  function plScroller() {
+    var row = $("#pl-row");
+    if (!row) return null;
+    if (!plScroll && window.ScrollEngine) {
+      plScroll = ScrollEngine.forEl(row, { axis: "x", response: 0.42, damping: 1 });
+      plScroll.setEl(row);
+      plScroll.sync();
+    }
+    return plScroll;
+  }
   function paintPL() {
     $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
-    var row = $("#pl-row");
-    if (row && row.children.length) {
-      row.style.transform = "translateY(-56%) translateX(" + (-PL.j * PL_PITCH) + "px)";
-    }
+    var s = plScroller();
+    if (s) s.setTarget(-PL.j * PL_PITCH);
   }
   var PL_PITCH = 576;   // 卡片 480 + 间距 96，跟 CSS 对齐
 

@@ -126,3 +126,10 @@
   - 视觉面 `markDisabled()`：`.is-disabled{opacity:.3;filter:grayscale(1)}`，且屏蔽 `.focus/.pressed` 的放大与白环。目前标注三处——播放页歌词键（这首歌没有歌词时）、详情页两个动作键（曲目为空时）、播放页清单键（队列为空时）
   - `renderLyrics()` 末尾补 `markDisabled()`：歌词异步到货后必须重算置灰，否则会一直停着进入时的"没有歌词"状态
   - 实测（CDP `build/dis.js`）：38 行歌词的曲目上歌词键 `className` 为空（不误灰），`nodes()` 返回 5 个可聚焦项；按 → 直接走「焦点跳键 + 自动全屏」链路
+- 2026-12-04 07:35
+  - 歌单（播放列表页 `#pl`）的动画按 tvOS 重做，去掉了两处"硬"的东西：
+    1) 打开时 `.pl-card` 逐条 `qCardIn`（28px 上浮 + scale .965 + 每张 30ms 错峰）——tvOS 换页是整页交叉淡化，内容不各自飞入。现在只保留父级 `panelIn`，标题行一次 `qHeadIn`
+    2) 左右切卡的整排位移原本是 CSS `transition:transform .34s`，按键连发会"重新起跑"、松手即定。改为接 `ScrollEngine.forEl(#pl-row,{axis:'x',response:.42})`，和主滚动同一个临界阻尼弹簧；`pl-row` 的竖向居中从 `translateY(-56%)` 落成固定 `top:221px`，把 transform 整条让给引擎
+  - `openPL()` 打开时 `jumpTo` 到"正在播的那首"，不从第一张横着刷过去
+  - 卡片聚焦态过渡并入 `--dur-page` / `--ease-page` 令牌，非焦点卡 opacity .82→.86
+  - 实测（CDP `build/plmove.js`）：一次右移采 127 帧 / 84 个不同位置，0 → −576 单调收敛，无跳变；`build/lyr3.js`、`build/fx.js` 回归通过
