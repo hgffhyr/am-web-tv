@@ -202,3 +202,15 @@
   - 主页连按两次返回不再弹「退出 Apple Music？」确认：grid 分支里停在「播放列表」tab 上的返回改为 `goHomeSoft()`（与状态机 `music.grid` 的 back 一致），删掉 `openQuit()` 调用。#quit 弹窗与其按键分支保留但不再有入口。
   - 起因：状态机未消费 back 时（刷新后首帧、某层刚关栈还空）会落到老分支，第二次返回走 `openQuit()`，表现为"连按两次返回突然问是否退出"。
   - 实测（`build/escverify.js`，CDP）：① 状态机路径 `g1_1 ↑ → g0_3 → Esc → /?focus=music`，`#quit` 始终为空；② 禁用 `FSM.key` 走老分支，第一次 Esc 落 `g0_3`、第二次 Esc 直接回桌面，也不弹确认。
+- 2026-12-04 13:45
+  - 播放列表（`#pl`）按返回改为弹「退出 Apple Music？」——这是音乐应用自己的根列表，只有这一层问退出；其它层级（详情/播放页/清单/资料库/账号）返回只逐层退，主页顶部行按返回直接回桌面，都不再询问。
+  - `closeQuit(false)` 回到问之前那层（`music.plist` 保留 `#pl` 与卡片焦点）；`closeQuit(true)` 先 `closePL()` 收掉列表，再 `goHomeSoft()` 回桌面，音乐在后台继续播。
+  - `paintFocus()` 的 plist 分支从 `return` 改成 `paintPL()`：取消后焦点环必须由列表自己重画，否则弹窗关掉后卡片没有白框。
+  - `wantStack()` 明确 `music.plist → ["music.grid"]`（列表和货架同级，不额外压栈）。
+  - 修「进音乐过完 logo 后黑屏」：`goHomeSoft()` 给 `#stage` 加的 `.leaving`（`opacity:0`）在 iframe 常驻场景下没人撤，再进来就是全黑。现在回桌面 260ms 后 `resetLeave()` 复位，并额外在 `focus`/`pageshow`/`visibilitychange` 兜底。
+  - 修 `public/index.html` 编码：上一版用 PowerShell `Set-Content` 重写把中文写成了乱码（`鈥?`），已从 `78d5d18` 恢复并只改 `app.js?v=49`。
+  - 实测（`build/quit3.js`）：进播放列表 Esc → `#quit.on`；Enter 取消 → `quit=""`、`pl="on level1"`、焦点 `pl-card focus`；→ + Enter 退出 → `closePL` + `/?focus=music`。`build/escfast.js` 三种节奏连按返回都直接回桌面、`#quit` 始终为空。重进音乐 `#stage` opacity 1、卡片宽 420px。
+- 2026-12-04 14:05
+  - 收紧「是否退出」的入口，只有两处会问：① 打开的播放列表（`#pl.on`）；② 主界面焦点停在顶部「播放列表」tab（`g0_3`）。其余全部不问：内容区卡片只是落回 tab、详情/播放页/资料库/清单/账号只是逐层退。
+  - `openQuit()` 的调用点收敛为 4 处（`plKey` 的 Escape、老 grid 分支两条、`music.grid.onKey` 的 back 两条），都带上述前置判断。
+  - 实测（`build/quit5.js`）：卡片 Esc → `g0_3`（`#quit` 空）→ tab 再 Esc → `#quit.on` → Esc 取消回 tab → 列表页 Esc → `#quit.on` → → + Enter → 回桌面。`build/quit4.js`：详情 Esc、播放页 Esc 均只关闭，`#quit` 始终为空。

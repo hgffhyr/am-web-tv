@@ -1,8 +1,8 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>AM for TV 路 Web</title>
+<title>AM for TV · Web</title>
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
@@ -29,38 +29,38 @@ addEventListener('keydown', function (e) {
   <div class="sp-name">Apple Music</div>
 </div>
 
-<!-- 鐧诲綍闂ㄧ锛氭病鐧诲綍灏辨尅鍦ㄨ繖閲岋紝鎵爜鎴愬姛鎵嶈繘涓荤晫闈?-->
+<!-- 登录门禁：没登录就挡在这里，扫码成功才进主界面 -->
 <div id="gate">
   <div class="gbox">
-    <div class="gq"><img id="g-qr" alt="缃戞槗浜戦煶涔愮櫥褰曚簩缁寸爜"></div>
-    <div class="gt">鍏堢櫥褰曠綉鏄撲簯闊充箰</div>
-    <div class="gs" id="g-st">姝ｅ湪鑾峰彇浜岀淮鐮佲€?/div>
-    <div class="gnote">鐢ㄧ綉鏄撲簯闊充箰 App 鎵爜 路 涓嶇櫥褰曟棤娉曚娇鐢?/div>
+    <div class="gq"><img id="g-qr" alt="网易云音乐登录二维码"></div>
+    <div class="gt">先登录网易云音乐</div>
+    <div class="gs" id="g-st">正在获取二维码…</div>
+    <div class="gnote">用网易云音乐 App 扫码 · 不登录无法使用</div>
   </div>
 </div>
 
 <div id="stage">
   <div id="top">
     <div class="pill left" id="tabs">
-      <div class="tab on" data-tab="0">鐜板湪鏀跺惉</div>
-      <div class="tab" data-tab="1">璧勬枡搴?/div>
-      <div class="tab search" data-tab="2"><span class="mag">鈱?/span></div>
+      <div class="tab on" data-tab="0">现在收听</div>
+      <div class="tab" data-tab="1">资料库</div>
+      <div class="tab search" data-tab="2"><span class="mag">⌕</span></div>
     </div>
-    <!-- 鐐规悳绱㈠悗绱ц窡鐫€鍦ㄩ《閮ㄨ繖涓€琛屽睍寮€锛氬乏杈硅緭鍏ユ锛屽彸绔櫧鑹层€屾悳绱€?-->
+    <!-- 点搜索后紧跟着在顶部这一行展开：左边输入框，右端白色「搜索」 -->
     <div class="pill srch" id="searchbar">
-      <input id="q" placeholder="鎼滅储鑹轰汉銆佷笓杈戔€? autocomplete="off" spellcheck="false">
-      <div class="go" id="qgo">鎼滅储</div>
+      <input id="q" placeholder="搜索艺人、专辑…" autocomplete="off" spellcheck="false">
+      <div class="go" id="qgo">搜索</div>
     </div>
     <div class="pill right">
-      <div class="tab" id="tab-plist">鎾斁鍒楄〃</div>
-      <div class="tab" id="tab-playing"><span class="wv" id="wv" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="lab" id="tab-playing-lab">鎾斁涓?/span></div>
-      <div class="tab" id="tab-account">璐﹀彿</div>
+      <div class="tab" id="tab-plist">播放列表</div>
+      <div class="tab" id="tab-playing"><span class="wv" id="wv" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="lab" id="tab-playing-lab">播放中</span></div>
+      <div class="tab" id="tab-account">账号</div>
     </div>
   </div>
 
   <div id="content">
     <div id="scroller"><div id="inner"></div></div>
-    <div id="loading">姝ｅ湪鑾峰彇 Apple Music 鏁版嵁鈥?/div>
+    <div id="loading">正在获取 Apple Music 数据…</div>
     <div id="hint"></div>
   </div>
 
@@ -69,12 +69,12 @@ addEventListener('keydown', function (e) {
     <div class="wrap">
       <div class="cover" id="d-cover"></div>
       <div class="body">
-        <div class="kicker" id="d-kicker">涓撹緫</div>
-        <h2 id="d-title">鈥?/h2>
-        <div class="sub" id="d-sub">鈥?/div>
+        <div class="kicker" id="d-kicker">专辑</div>
+        <h2 id="d-title">—</h2>
+        <div class="sub" id="d-sub">—</div>
         <div class="acts" id="d-acts">
-          <div class="btn primary" data-act="0">鈻?鎾斁</div>
-          <div class="btn" data-act="1">猡?闅忔満鎾斁</div>
+          <div class="btn primary" data-act="0">▶ 播放</div>
+          <div class="btn" data-act="1">⤨ 随机播放</div>
         </div>
         <div class="tracks" id="d-tracks"><div class="trk-inner" id="d-inner"></div></div>
       </div>
@@ -90,11 +90,11 @@ addEventListener('keydown', function (e) {
         <div class="meta">
           <div class="ico-sp"></div>
           <div class="txt">
-            <div class="name" id="p-name">鈥?/div>
-            <div class="artist" id="p-artist">鈥?/div>
+            <div class="name" id="p-name">—</div>
+            <div class="artist" id="p-artist">—</div>
             <div class="src" id="p-src"></div>
           </div>
-          <div class="ico" id="p-queue" title="寰呮挱娓呭崟">
+          <div class="ico" id="p-queue" title="待播清单">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M4 7h16M4 12h16M4 17h11"/></svg>
           </div>
@@ -105,22 +105,22 @@ addEventListener('keydown', function (e) {
           <span class="time" id="p-t1">-0:00</span>
         </div>
         <div class="ctrl" id="p-ctrl">
-          <div data-c="0" id="p-like" title="鍠滄">
+          <div data-c="0" id="p-like" title="喜欢">
             <svg viewBox="0 0 24 24"><path d="M12 3.6l2.62 5.62 6.13.8-4.5 4.24 1.15 6.06L12 17.4l-5.4 2.92 1.15-6.06-4.5-4.24 6.13-.8z"
               fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
           </div>
-          <div data-c="1" title="涓婁竴棣?>
+          <div data-c="1" title="上一首">
             <svg viewBox="0 0 24 24"><path d="M18 5.5v13L8 12z" fill="currentColor"/><rect x="5" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/></svg>
           </div>
-          <div data-c="2" id="p-play" title="鎾斁/鏆傚仠">
+          <div data-c="2" id="p-play" title="播放/暂停">
             <svg viewBox="0 0 24 24" id="p-play-svg">
               <rect x="7" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/>
               <rect x="13.4" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/></svg>
           </div>
-          <div data-c="3" title="涓嬩竴棣?>
+          <div data-c="3" title="下一首">
             <svg viewBox="0 0 24 24"><path d="M6 5.5v13L16 12z" fill="currentColor"/><rect x="16.4" y="5.5" width="2.6" height="13" rx="1" fill="currentColor"/></svg>
           </div>
-          <div data-c="4" id="p-lbtn" title="鍏ㄥ睆姝岃瘝">
+          <div data-c="4" id="p-lbtn" title="全屏歌词">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
               <path d="M5 4.5h14a2 2 0 0 1 2 2v8.6a2 2 0 0 1-2 2h-8.2L6.3 21v-3.9H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z"/>
               <circle cx="9" cy="11" r="1.15" fill="currentColor" stroke="none"/>
@@ -133,70 +133,70 @@ addEventListener('keydown', function (e) {
     </div>
   </div>
 
-  <!-- 璧勬枡搴擄細宸﹀垎绫?+ 鍙冲唴瀹?-->
+  <!-- 资料库：左分类 + 右内容 -->
   <div id="library">
-    <div class="lhead"><span id="l-title">璧勬枡搴?/span><span class="lnote" id="l-note"></span></div>
+    <div class="lhead"><span id="l-title">资料库</span><span class="lnote" id="l-note"></span></div>
     <div class="lwrap">
       <div class="lcats" id="l-cats"></div>
       <div class="lcontent" id="l-content"></div>
     </div>
   </div>
 
-  <!-- 鎾斁鍒楄〃锛氬彧鏈変竴灞傦紝鐩存帴鏄綋鍓嶆鍦ㄦ挱鐨勯偅浠藉垪琛紙灏侀潰澶у崱妯帓锛?-->
+  <!-- 播放列表：只有一层，直接是当前正在播的那份列表（封面大卡横排） -->
   <div id="pl">
     <div class="pl-sheet" id="pl-sheet">
-      <div class="pl-hd"><span>鎾斁鍒楄〃</span><span class="pl-note" id="pl-note"></span></div>
+      <div class="pl-hd"><span>播放列表</span><span class="pl-note" id="pl-note"></span></div>
       <div class="pl-list" id="pl-list"></div>
-      <div class="pl-hint">鈫戔啌 閫夋嫨 路 Enter 鎵撳紑 路 Esc 鍏抽棴</div>
+      <div class="pl-hint">↑↓ 选择 · Enter 打开 · Esc 关闭</div>
     </div>
     <div class="pl-view" id="pl-view">
       <div class="pl-bg" id="pl-bg"></div>
-      <div class="pl-cap" id="pl-cap">POP 路 3 棣?/div>
+      <div class="pl-cap" id="pl-cap">POP · 3 首</div>
       <div class="pl-row" id="pl-row"></div>
-      <div class="pl-hint">鈫愨啋 閫夋嫨 路 Enter 鎾斁 路 Esc 鍏抽棴</div>
+      <div class="pl-hint">←→ 选择 · Enter 播放 · Esc 关闭</div>
     </div>
   </div>
 
-  <!-- 璐﹀彿锛氱數瑙嗗唴鐧诲綍 -->
+  <!-- 账号：电视内登录 -->
   <div id="account">
     <div class="asheet">
-      <div class="ahead">璐﹀彿</div>
+      <div class="ahead">账号</div>
       <div id="a-body"></div>
-      <div class="afoot">Esc 鍏抽棴</div>
+      <div class="afoot">Esc 关闭</div>
     </div>
   </div>
 
-  <!-- 闀挎寜纭锛氭搷浣滆彍鍗?-->
+  <!-- 长按确认：操作菜单 -->
   <div id="menu">
     <div class="sheet">
       <div class="mhead">
         <div class="mcover" id="m-cover"></div>
         <div>
-          <div class="mt" id="m-title">鈥?/div>
-          <div class="ms" id="m-sub">鈥?/div>
+          <div class="mt" id="m-title">—</div>
+          <div class="ms" id="m-sub">—</div>
         </div>
       </div>
       <div class="mitems" id="m-items"></div>
     </div>
   </div>
 
-  <!-- 寰呮挱娓呭崟 -->
+  <!-- 待播清单 -->
   <div id="queue">
     <div class="qbg" id="q-bg"></div>
     <div class="qveil"></div>
-    <div class="qhead" id="q-head">寰呮挱娓呭崟</div>
+    <div class="qhead" id="q-head">待播清单</div>
     <div class="qrow" id="q-row"></div>
-    <div class="qfoot" id="q-foot">鈫?鈫?閫夋嫨 路 Enter 鎾斁 路 鈫?/ Esc 杩斿洖</div>
+    <div class="qfoot" id="q-foot">← → 选择 · Enter 播放 · ↓ / Esc 返回</div>
   </div>
 
-  <!-- 閫€鍑虹‘璁?-->
+  <!-- 退出确认：只从播放列表（根页面）按返回时出现 -->
   <div id="quit">
     <div class="qc">
-      <div class="qt">閫€鍑?Apple Music锛?/div>
-      <div class="qs">闊充箰浼氬湪鍚庡彴鍋滄鎾斁</div>
+      <div class="qt">退出 Apple Music？</div>
+      <div class="qs">音乐会回到后台继续播放</div>
       <div class="qbtns">
-        <div class="qbtn focus" data-a="0">鍙栨秷</div>
-        <div class="qbtn" data-a="1">閫€鍑?/div>
+        <div class="qbtn focus" data-a="0">取消</div>
+        <div class="qbtn" data-a="1">退出</div>
       </div>
     </div>
   </div>
@@ -206,8 +206,8 @@ addEventListener('keydown', function (e) {
 </div>
 <script src="/focusfsm.js"></script>
 <script src="/scroll-engine.js"></script>
-<script src="/app.js?v=48"></script>
-<!-- 蹇冭烦锛氭瘡绉掑憡璇夊悗绔〉闈㈣繕鍦紱绐楀彛鍏虫帀鍚庡悗绔?3s 鍐呰嚜宸遍€€ -->
+<script src="/app.js?v=49"></script>
+<!-- 心跳：每秒告诉后端页面还在；窗口关掉后后端 3s 内自己退 -->
 <script>
 (function(){
   try { window.__aliveES = new EventSource('/json/alive'); } catch (e) {}

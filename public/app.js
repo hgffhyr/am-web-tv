@@ -299,7 +299,7 @@
     else if (m === "library") s = "Esc 返回上一级";
     else if (m === "detail") s = "Esc 返回";
     else if (m === "menu") s = "Esc 关闭菜单";
-    else if (m === "plist") s = "Esc 关闭播放列表";
+    else if (m === "plist") s = "← → 选择 · Enter 播放 · Esc 退出";
     else if (m === "quit") s = "← → 选择 · Enter 确认 · Esc 取消";
     else if (m === "search") s = "Esc 取消搜索";
     if (el.textContent !== s) el.textContent = s;
@@ -352,7 +352,7 @@
   }
 
   function paintFocus() {
-    if (state.mode === "plist") return;      // 播放列表自己画焦点
+    if (state.mode === "plist") { paintPL(); return; }   // 播放列表自己画焦点
     if (state.mode === "account") {          // 账号弹窗：焦点只在它自己的按钮上，不许落到背后的货架
       var abs = $$("#a-body .abtn");
       if (abs[ACC.i]) abs[ACC.i].classList.add("focus");
@@ -1076,13 +1076,27 @@
   }
   /* 顶部一行再按返回：先淡出给个视觉交代，再回 Aerial 桌面 */
   var homeLeaving = false;
+  /* 回桌面只是把 iframe 藏起来，页面本身还活着：必须把淡出状态撤回去，
+     否则 #stage.leaving（opacity:0）会一直挂着，再进来就是过完 logo 一片黑 */
+  function resetLeave() {
+    homeLeaving = false;
+    var st = $("#stage");
+    if (st) st.classList.remove("leaving");
+  }
   function goHomeSoft() {
     if (homeLeaving) return;
     homeLeaving = true;
     var st = $("#stage");
     if (st) st.classList.add("leaving");
-    setTimeout(function () { goHome(); }, 260);
+    setTimeout(function () {
+      goHome();
+      /* 桌面已经接住（或页面即将卸载）：这时撤掉淡出，下次进来是干净的一帧 */
+      setTimeout(resetLeave, 260);
+    }, 260);
   }
+  window.addEventListener("focus", resetLeave);
+  window.addEventListener("pageshow", resetLeave);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) resetLeave(); });
   function openPlayerOnly() {
     if (!audio.src && !queue.length) { toast("还没有播放内容"); return; }
     /* 上次那首还没出声（没取音源或暂停着）：进来就直接播，不用再按一次播放键 */
@@ -1564,6 +1578,7 @@
   function openQuit() {
     if (QUIT.open) return;
     QUIT.open = true; QUIT.i = 0; QUIT.closing = false;
+    QUIT.from = state.mode;              /* 从哪一层问的，取消就回哪一层 */
     clearTimeout(QUIT.timer);
     var el = $("#quit");
     el.classList.remove("out");
@@ -1584,9 +1599,17 @@
     QUIT.timer = setTimeout(function () {
       el.classList.remove("on", "out");
       QUIT.open = false; QUIT.closing = false;
-      state.mode = "grid";
-      focusPLTab();
-      if (exitMusic) goHome();
+      if (exitMusic) {
+        /* 退出：直接把这一层收掉再回桌面，下次进来是干净的主页 */
+        if ($("#pl").classList.contains("on")) closePL();
+        setTimeout(goHomeSoft, 60);
+      } else {
+        /* 取消：回到问之前那一层（播放列表 / 主页顶部行） */
+        state.mode = QUIT.from === "plist" ? "plist" : "grid";
+        if (state.mode === "grid") focusPLTab();
+      }
+      paint();
+      fsmAlign();
     }, 200);
   }
   function closePL() {
@@ -1648,7 +1671,9 @@
   function plKey(k) {
     if (plClosing) return;        // 收回动画期间不响应
     var m = PL.songs.length;
-    if (k === "Escape") { closePL(); return; }
+    /* 播放列表就是音乐应用的根页面：在这里按返回才问「是否退出」，
+       和 tvOS 一样，其它层级返回只逐层退出，不问 */
+    if (k === "Escape") { openQuit(); return; }
     if (k === "ArrowLeft") { PL.j = Math.max(0, PL.j - 1); paintPL(); return; }
     if (k === "ArrowRight") { PL.j = Math.min(Math.max(0, m - 1), PL.j + 1); paintPL(); return; }
     if (k === "Enter" && m) {
@@ -2228,9 +2253,10 @@
       // 搜索结果只是临时内容：先退回原来的主页，再谈别的
       if (searchActive) { closeSearch(); return; }
       // 返回：不管焦点在内容区还是菜单栏，都先落回「播放列表」这一项；
-      // 已经停在它上面了，直接回桌面（不再弹「退出 Apple Music」确认）
+      // 已经停在它上面了（或列表页开着），才问「是否退出」
+      if ($("#pl").classList.contains("on")) { openQuit(); return; }
       if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return; }
-      goHomeSoft();
+      openQuit();
       return;
     }
 
@@ -2512,8 +2538,13 @@
     onKey: function (a) {
       if (a === "back") {
         if (searchActive) { closeSearch(); return true; }
+        /* 只有两个位置按返回才问「是否退出」：
+           ① 打开着的播放列表（音乐应用自己的根列表）；
+           ② 主界面焦点正停在顶部「播放列表」这一项上。
+           其它位置（内容区卡片、详情、播放页、资料库…）都只是逐层退，不问。 */
+        if ($("#pl").classList.contains("on")) { openQuit(); return true; }
         if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return true; }
-        goHomeSoft();
+        openQuit();
         return true;
       }
       if (a === "ok") {
@@ -2829,6 +2860,8 @@
     }
     if (w === "music.queue") return ["music.grid", "music.player", "music.queue"];
     if (w === "music.player") return ["music.grid", "music.player"];
+    /* 播放列表是音乐应用自己的根列表，跟货架同级，不额外压一层 */
+    if (w === "music.plist") return ["music.grid"];
     return ["music.grid", w];      /* 详情/资料库/歌单/菜单：单层模态 */
   }
   /* 让状态机的栈和当前视图对齐（视图即真相，跟 UIKit 一样：页面换栈就换）。 */
