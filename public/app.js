@@ -925,13 +925,20 @@
       $("#p-lyrics").classList.remove("out");
       lyricsClosing = false;
       state.zone = "ctrl"; state.collapsed = false;
-      /* 返回落点和进去时对称：回到「全屏歌词键」那一格，不是 ⏭ */
+      /* 返回落点：回到「下一首」（⏭），不是停在歌词键上 */
       var backToQueue = $("#queue").classList.contains("on");
       state.qFocus = false;
       if (backToQueue) { state.mode = "queue"; state.qi = Math.max(0, qi); }
-      else { state.ctrl = 4; state.mode = "player"; }
+      else { state.mode = "player"; }
       paint();
       fsmAlign();
+      /* 落点最后定调：fsmAlign 收栈时 pop 会按底座旧点位回填（还停在歌词键上），
+         这里再把落点收回「下一首」并同步一次，视觉和状态机才一致 */
+      if (!backToQueue) {
+        state.ctrl = 3; state.qFocus = false;
+        if (window.FSM && FSM.sync) FSM.sync("next", "music.player");
+        paint();
+      }
       var i = curLyricIndex(); if (lyricLines[i]) scrollLyricTo(lyricLines[i]);
       armIdle();
     }, 250);
@@ -2677,7 +2684,12 @@
     var top = want[want.length - 1];
     /* 稳定态直接返回：不让每次按键都收栈重建（否则 onEnter 会反复触发） */
     var t0 = FSM.active();
-    if (t0 && t0.id === top && FSM.depth === want.length) return true;
+    if (t0 && t0.id === top && FSM.depth === want.length) {
+      /* 层次没变，但这一层内部的点位可能变了（比如从歌词退回控制栏、
+         落点从「歌词键」挪回「下一首」），跟着 state 同步一次 */
+      if (top === "music.player") FSM.sync(currentNodeId(top), top);
+      return true;
+    }
     /* 收栈到栈底。以前只在目标是货架时才收，从播放页退回货架时栈底若不是 grid
        （比如 home），sync 会把 grid 点位塞进别人的 scope，按键全被错误 scope 吃掉
        —— 那就是"从播放返回后按键无效" */

@@ -117,3 +117,7 @@
   - 这条行为写在状态机边 `"next:right"` 里：纯几何推导只会把焦点右移一格就结束、不会"进"，所以以前按右键只看到焦点挪过去、画面没反应
   - 返回落点对称：歌词 Esc → 回到歌词键那一格（`ctrl=4`），不是 ⏭
   - 实测（CDP `build/lyr2.js`）：`next` → 按 → 60ms 时 `node lyr` → 再 600ms `lyrics fullscreen / depth3 / z36` → Esc → `node lyr / depth2`
+- 2026-12-04 06:40
+  - 歌词退出落点改回「下一首」：`closeLyricsFull()` 里先 `paint()+fsmAlign()` 收栈，再把 `state.ctrl` 定调到 3 并 `FSM.sync("next")`，最后重画。原因：`fsmAlign` 收栈时 `pop()` 会按底座旧点位（歌词键）回填 `state.ctrl`，之前把赋值写在收栈之前会被它覆盖——实测 d1=3、d2=3、d3=4 就是这么来的
+  - 顺带修测试环境：改了 `public/app.js` 却仍按旧文件跑（浏览器强缓存）。新增 `build/reload-hard.js`：`Network.setCacheDisabled` + `clearBrowserCache` + 重新导航，之后所有复测都走它
+  - 实测（CDP `build/lyr3.js`）：`next` → `→` → 焦点 `lyr` → 自动 `lyrics fullscreen` → Esc → `node next / ctrlFocus 3 / depth2`
