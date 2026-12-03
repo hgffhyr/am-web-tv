@@ -151,6 +151,7 @@ class AMTV
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -438,7 +439,7 @@ class AMTV
                         IntPtr h = FindAerial();
                         if (h != IntPtr.Zero)
                         {
-                            if (cmd == "minimize") { ShowWindow(h, 6); resp = "minimized"; }
+                            if (cmd == "minimize") { ShowWindow(h, 6); resp = "minimized"; try { var b = Screen.PrimaryScreen.Bounds; SetCursorPos(b.Width / 2, b.Height / 2); } catch { } }
                             else if (cmd == "show") { RaiseWindow(h); resp = "focused"; }
                         }
                         byte[] outb = Encoding.UTF8.GetBytes(resp);
@@ -465,11 +466,16 @@ class AMTV
     static HookProc2 mouseProc;
     static IntPtr mouseHookId = IntPtr.Zero;
 
-    static bool AerialForeground()
+    // 只有"Aerial 窗口可见、没最小化、且确实在前台"才算占用状态。
+    // 回 Windows 桌面 / 最小化时一律放行鼠标与 Win 键。
+    static bool AerialActive()
     {
-        IntPtr fg = GetForegroundWindow();
-        if (fg == IntPtr.Zero) return false;
-        return fg == aerialHwnd || WindowTitle(fg).IndexOf("Aerial") >= 0;
+        IntPtr h = aerialHwnd;
+        if (h == IntPtr.Zero || !IsWindow(h)) h = FindAerial();
+        if (h == IntPtr.Zero) return false;
+        if (!IsWindowVisible(h)) return false;   // 最小化 / 被隐藏
+        if (IsIconic(h)) return false;           // 最小化
+        return GetForegroundWindow() == h;
     }
 
     static void ToggleDebug()
@@ -504,7 +510,7 @@ class AMTV
                     if (vk == 0x31 && altHeld && !isUp) { ToggleDebug(); return (IntPtr)1; }
 
                     bool interesting = vk == 0x7A || vk == 0x5B || vk == 0x5C;
-                    if (interesting && !debugMode && AerialForeground()) return (IntPtr)1;
+                    if (interesting && !debugMode && AerialActive()) return (IntPtr)1;
                 }
                 catch { }
             }
@@ -524,7 +530,7 @@ class AMTV
             {
                 try
                 {
-                    if (!debugMode && AerialForeground())
+                    if (!debugMode && AerialActive())
                     {
                         if ((int)w == 0x0200)   // WM_MOUSEMOVE
                         {

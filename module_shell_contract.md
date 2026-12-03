@@ -71,10 +71,15 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 4. 后台进程 `SetForegroundWindow` 常被系统忽略，`RaiseWindow()` 采用「恢复 → 置顶再取消置顶 → 附加前台线程 → Alt 兜底」四步
 5. 隐藏 Edge 全屏提示浮层靠窗口特征（class `Chrome_WidgetWin_1`、尺寸 <900×160、进程 msedge）；Edge 大版本更新若改浮层尺寸需调整阈值
 6. 全屏窗口不提供 Esc/F11 退出。默认模式下鼠标与 Win 键都被锁死，退出入口为 **Alt+F4**（关窗后由心跳/窗口监听收尾）、`/quit`，或先按 **Alt+1** 进调试模式再用开始菜单「退出 Aerial TV」
-7. 鼠标锁定靠 `WH_MOUSE_LL` 吞事件 + 把光标拽回 `(0,0)`；LL 钩子无法阻止光标本身移动，所以必须在钩子里调 `SetCursorPos` 回位（递归由「pt 已是 0,0 就只吞不回拉」自然终止）
+7. 锁定判定为 `AerialActive()`：Aerial 窗口存在 **且 `IsWindowVisible` 为真 且 非 `IsIconic` 且 就是前台窗口**；三个条件任一不满足（回 Windows 桌面、最小化、被别的窗口盖住）立即放行鼠标与 Win 键 吞事件 + 把光标拽回 `(0,0)`；LL 钩子无法阻止光标本身移动，所以必须在钩子里调 `SetCursorPos` 回位（递归由「pt 已是 0,0 就只吞不回拉」自然终止）
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-03 22:58
+  - 锁定条件收紧为 `AerialActive()`：窗口可见 + 未最小化 + 当前前台，三者同时满足才吞鼠标/按键
+  - 修复「回到 Windows 桌面后鼠标仍被锁」：原判定只看前台窗口标题，窗口被隐藏/最小化时仍命中；现在 `IsWindowVisible`/`IsIconic` 双重校验，桌面上一律放行
+  - `minimize` 控制命令执行后顺手把光标放回屏幕中心（`Bounds.Width/2, Height/2`），避免用户回到桌面看不见光标
+  - 实测：Aerial 前台→光标锁 `1919,1079`；最小化→光标回 `960,540`、模拟移动正常、按 Win 键弹出搜索面板
 - 2026-12-03 22:53
   - 静默光标位置从左上角改为主屏右下角：新增 `homeX/homeY`（`Screen.PrimaryScreen.Bounds.Right-1/Bottom-1`，`Main` 里 `UpdateHome()` 初始化，默认 1919×1079）
   - 三处回位点统一改用 `(homeX,homeY)`：`RaiseWindow()` 末尾、`ToggleDebug()` 关闭分支、鼠标钩子的移动回拉
