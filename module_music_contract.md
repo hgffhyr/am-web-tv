@@ -175,3 +175,8 @@
   - 清单弹出时长砍半：只保留原曲线的**中段**到末段。`qTileIn` 起点由 `scale .86 / translate 34px` 改为 `scale .93 / translate 16px`，动画时长 `.44s → .22s`，终态不变（1 / 0）。
   - 理由（用户要求）：原入场从"很小"开始，前半程位移与尺寸变化占了大部分时长，观感拖沓；截掉前半程后仍是"从小长到满格"，但总时长省一半。
   - 实测（`build/qshots.js`）：按下 ↑ 后 280ms 展开，`scale .949 @22ms → .989 @67ms → 1 @220ms`（finished），父级 opacity 同步淡入。
+- 2026-12-04 11:40
+  - 主页顶部「播放列表」进入 `#pl` 时有完整弹出：`.pl-card` 走 `qPlIn`（`scale .86 → 1` + `translate 0 44px → 0`，0.38s `--ease-page`）；level0 的列表行 `.plrow` 走 `qPlRow`（`scale .965` + `18px`，0.3s）。标题 `.pl-cap`/`.pl-hd` 由 `qHeadIn`（从上滑下）改为 `qRiseSm`（从下上浮），和卡片同方向。
+  - 仍只用独立 `scale`/`translate`：`.pl-card.focus` 的 `transform:scale(1.02)` 与 `#pl-row` 的 ScrollEngine 位移都不受影响。`.pl-card` 常态 `opacity:.86` 未在动画里覆盖，避免入场结束把焦点卡压成半透明。
+  - `openPL()` 在 `remove("out")` 后补 `void el.offsetWidth`，保证重进时动画重新起播。
+  - 实测（`build/plpop.js`）：点「播放列表」后 `.pl-card` `scale .86 → .93 @61ms → .977 @111ms → 1 @380ms`，21 个中间值，无跳帧。

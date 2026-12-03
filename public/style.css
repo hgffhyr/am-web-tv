@@ -576,8 +576,14 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
 #pl.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
 #pl.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards}
-#pl.on .pl-cap{animation:qHeadIn .34s var(--ease-page) backwards}
-#pl.on .pl-hd{animation:qHeadIn .3s var(--ease-page) backwards}
+/* 进入播放列表：整排大卡从略小弹出（tvOS 模态标准，和清单同一套）
+   只用独立 scale / translate：.pl-card 的 transform 留给焦点放大，.pl-row 的留给 ScrollEngine */
+#pl.on .pl-cap{animation:qRiseSm .34s var(--ease-page) both}
+#pl.on .pl-hd{animation:qRiseSm .3s var(--ease-page) both}
+#pl.on .pl-card{animation:qPlIn .38s var(--ease-page) both}
+#pl.on .plrow{animation:qPlRow .3s var(--ease-page) both}
+@keyframes qPlIn{from{scale:.86;translate:0 44px}to{scale:1;translate:0 0}}
+@keyframes qPlRow{from{scale:.965;translate:0 18px}to{scale:1;translate:0 0}}
 #pl .pl-hint{position:absolute;left:0;right:0;bottom:48px;text-align:center;font-size:14px;color:rgba(255,255,255,.4)}
 
 #pl .pl-sheet{

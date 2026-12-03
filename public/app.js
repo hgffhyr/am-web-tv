@@ -1499,6 +1499,7 @@
     var el = $("#pl");
     clearTimeout(plTimer); plClosing = false;
     el.classList.remove("out");
+    void el.offsetWidth;                        /* 让 display:none 先落地，入场动画才会重新起播 */
     el.classList.add("on");
     showQueuePL();            // 只有这一层：当前正在播的那份列表
   }
