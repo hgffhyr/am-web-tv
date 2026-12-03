@@ -97,6 +97,10 @@
   }
   /* 面板统一的进出场：开的时候清掉残留的 out，关的时候先挂 out 播淡出，
      200ms 后再把 on 摘掉（跟播放列表一个路子） */
+  /* 面板统一的进出场：全屏页面一律 cross-dissolve（.34s，Apple 曲线）。
+     进来时给 body 挂 sheet-open，把底下那层一起压暗、退后半步——两层同时
+     变化才是交叉淡化；只让新页淡入会显得"生硬地糊上来"。
+     退场定时器不能短于动画（340ms），否则 .on 被提前摘掉，画面直接断在半路 */
   var panelTimers = {};
   function panelIn(id) {
     var el = document.getElementById(id);
@@ -104,15 +108,23 @@
     clearTimeout(panelTimers[id]);
     el.classList.remove("out");
     el.classList.add("on");
+    document.body.classList.add("sheet-open");
   }
   function panelOut(id, ms) {
     var el = document.getElementById(id);
     if (!el || !el.classList.contains("on")) return;
     el.classList.add("out");
+    /* 退场必须和底层同步反向：立刻放开 sheet-open，两层同时淡化。
+       以前等 380ms 再放开，中间会有"先黑一下再亮回来"的顿挫 */
+    var others = ["detail", "player", "library", "account", "menu"].filter(function (x) {
+      var o = x !== id && document.getElementById(x);
+      return o && o.classList.contains("on");
+    });
+    if (!others.length) document.body.classList.remove("sheet-open");
     clearTimeout(panelTimers[id]);
     panelTimers[id] = setTimeout(function () {
       el.classList.remove("on", "out");
-    }, ms || 200);
+    }, Math.max(ms || 0, 380));
   }
   function fmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
   function artOf(obj) { return (obj && obj.artwork && obj.artwork.url) || ""; }

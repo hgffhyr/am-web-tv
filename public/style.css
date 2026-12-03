@@ -635,21 +635,25 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 @keyframes qPop{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:none}}
 @keyframes qPopOut{from{opacity:1;transform:none}to{opacity:0;transform:scale(.94) translateY(10px)}}
 
-/* ---------------- 面板统一进出场 ----------------
-   详情 / 播放页 / 资料库 / 账号 / 操作菜单：跟播放列表同一套手感，
-   整块从模糊+略微缩小里压进来，退出去时反向抽走 */
-@keyframes panelIn{
-  from{opacity:0;transform:scale(.968);filter:blur(10px)}
-  to{opacity:1;transform:none;filter:none}
+/* ---------------- 面板统一进出场（Apple cross-dissolve） ----------------
+   全屏页面切换是「交叉淡化」，不是缩放+模糊：新页 opacity 0→1，底下那层
+   同时压暗到 35% 并缩到 .985（tvOS 的层次感），退场严格对称。
+   时长/曲线只留两个令牌，任何新页面复用同一套，不许各写各的。 */
+:root{
+  --dur-page:.34s;                       /* 全屏页面切换 */
+  --ease-page:cubic-bezier(.32,.72,0,1); /* Apple 面板/上下场常用曲线 */
 }
-@keyframes panelOut{
-  from{opacity:1;transform:none;filter:none}
-  to{opacity:0;transform:scale(.972);filter:blur(8px)}
-}
+@keyframes panelIn{ from{opacity:0} to{opacity:1} }
+@keyframes panelOut{ from{opacity:1} to{opacity:0} }
 #detail.on,#player.on,#library.on,#account.on,#menu.on{
-  animation:panelIn .3s cubic-bezier(.4,.05,.2,1) both}
+  animation:panelIn var(--dur-page) var(--ease-page) both}
 #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out{
-  animation:panelOut .2s cubic-bezier(.4,0,.7,1) forwards;pointer-events:none}
+  animation:panelOut var(--dur-page) var(--ease-page) forwards;pointer-events:none}
+/* 页面层盖上来时，下面那层一起淡出到 35%：cross-dissolve 的另一半。
+   注意 #stage 的 transform 是 JS 写进去的等比缩放（1920 适配），
+   这里绝对不能碰 transform，否则整页尺寸会错 */
+#stage{transition:opacity var(--dur-page) var(--ease-page)}
+body.sheet-open #stage{opacity:.35}
 /* 面板里的块跟着一起上浮，最前面几张错峰 */
 #detail.on .d-head,#detail.on .d-list{animation:qHeadIn .3s cubic-bezier(.4,.05,.2,1) backwards}
 #library.on .l-cats,#account.on .ahead,#menu.on .mhead{animation:qHeadIn .28s cubic-bezier(.4,.05,.2,1) backwards}

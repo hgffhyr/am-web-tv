@@ -92,3 +92,9 @@
   - 页面切换点主动对齐栈，不再等下一次按键：`playAt()`、`openPlayerOnly()`、`closePlayer()` 全部四个出口（plist/library/detail/grid）在 `paint()` 之后调 `fsmAlign()`
   - 稳定态早退（`top.id === want && depth === 1/2` 直接返回），避免每次按键都收栈重建、`onEnter` 反复触发
   - 实测（CDP `build/back.js`）：Enter 进播放页 → `depth 2 / page nowplaying / node next`；Esc → `depth 1 / page main / node g2_0`（回到原卡片）；随后 `→→` 得 `g2_1→g2_2`、`↓` 得 `g3_0`，焦点类名与元素同步
+- 2026-12-04 04:40
+  - 全屏页面切换统一成 Apple 的 cross-dissolve：`--dur-page:.34s` + `--ease-page:cubic-bezier(.32,.72,0,1)` 两个令牌，`panelIn/panelOut` 只剩 opacity 关键帧，删掉原来的缩放+10px 模糊（那是 sheet 的手感，不是全屏换页）
+  - 交叉的另一半：`panelIn` 给 `body` 挂 `sheet-open`，`#stage` 同步淡到 0.35；`panelOut` **当场**放开（不再等 380ms），两层同向同时淡化，退场严格对称
+  - 退场定时器从 200ms 提到 ≥380ms（长于 340ms 动画），否则 `.on` 提前摘掉、画面断在半路
+  - `#stage` 只动 opacity，绝不动 transform（那是 JS 写的 1920 等比缩放，碰了整页尺寸就错）
+  - 实测（CDP `build/fx.js`，45ms 采样）：进入 `player 0→.38→.82→.94→1.00` 同时 `stage 1→.75→.47→.39→.35`；退出 `player 1→.55→.16→0` 同时 `stage .35→.64→.90→1.00`，双向都是连续渐变，无跳帧、无中间黑场
