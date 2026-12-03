@@ -715,6 +715,7 @@
       state.qFocus = false;
       state.collapsed = false; state.zone = "ctrl";
       panelIn("player");
+      hideCursor(true);     /* 播歌即进播放页：鼠标跟着一起收掉 */
       paint();
       armIdle();
     }
@@ -1028,6 +1029,7 @@
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
     panelIn("player");
+    hideCursor(true);       /* 进播放页：鼠标隐藏并停用，只认遥控器/键盘 */
     paint();
     armIdle();
     if (needPlay && audio.src && audio.paused) audio.play().catch(function () {});
@@ -1036,6 +1038,7 @@
     clearTimeout(idleTimer);
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = false;
     panelOut("player");
+    hideCursor(false);
     /* 一层一层退：资料库点开播的回资料库原位置，详情页开播的回详情页。
        退回之后就把入口清掉——不然下次从主页点「播放中」进来，返回还会被
        上一次的歌单/资料库吃掉，直接弹回播放列表。 */
@@ -2187,14 +2190,33 @@
   }
 
   /* ---------------- 鼠标辅助 ---------------- */
+  /* 沉浸态（进播放页）鼠标直接禁用 + 隐藏：这类页面本来是遥控器操作，
+     指针留在屏幕上既挡画面，又会因为手碰到鼠标把焦点抢走。
+     用一个 body class 同时管两件事：CSS 里 cursor:none，下面三个监听器直接 return。 */
+  var NO_CURSOR = "nocursor";
+  /* 嵌在 Aerial 桌面里（embed=1）就是"双击进应用"的形态：整页都不给鼠标，
+     只有单独在浏览器打开 /music 时才按播放页临时隐藏。 */
+  var EMBED = /[?&]embed=1/.test(location.search);
+  function mouseOff() { return document.body.classList.contains(NO_CURSOR); }
+  function hideCursor(on) {
+    if (EMBED) on = true;
+    if (on) {
+      document.body.classList.add(NO_CURSOR);
+    } else {
+      document.body.classList.remove(NO_CURSOR);
+      lastMX = -1; lastMY = -1; mouseMovedAt = 0;   /* 回来时别拿旧坐标误判成"鼠标刚动" */
+    }
+  }
   /* 只有「鼠标真的动了」才让悬停抢焦点；否则按方向键滚动时，
      鼠标底下划过的卡片会把焦点抢走，看起来像自己往右跳。 */
   var mouseMovedAt = 0, lastMX = -1, lastMY = -1;
   document.addEventListener("mousemove", function (e) {
+    if (mouseOff()) return;
     if (Math.abs(e.clientX - lastMX) > 2 || Math.abs(e.clientY - lastMY) > 2) mouseMovedAt = Date.now();
     lastMX = e.clientX; lastMY = e.clientY;
   });
   document.addEventListener("mouseover", function (e) {
+    if (mouseOff()) return;
     if (Date.now() - mouseMovedAt > 700) return;   // 指针没动，忽略这次经过
     if (state.mode === "detail") {
       var dtr = e.target.closest("#d-tracks .tr");
@@ -2209,6 +2231,7 @@
     }
   });
   document.addEventListener("click", function (e) {
+    if (mouseOff()) return;                        // 播放页里鼠标是关掉的
     var qb = e.target.closest("#quit .qbtn");
     if (qb && state.mode === "quit") { QUIT.i = +qb.dataset.a; paintQuit(); closeQuit(QUIT.i === 1); return; }
     if (e.target.closest("#tab-plist")) { openPL(); return; }
@@ -2677,6 +2700,7 @@
   /* 启动 */
   (async function boot() {
     fit();
+    if (EMBED) hideCursor(true);   /* 嵌在 Aerial 桌面里：从第一帧起就没有鼠标指针 */
 
     /* 按键音设置跟主页共用一套（sound / keyVol），AudioContext 先建好挂起 */
     try {
@@ -2745,6 +2769,7 @@
         state.mode = "player";
         setPlayerUI({ name: $(".info .t", first).textContent, artistName: $(".info .s", first).textContent, artwork: { url: artUrl } });
         panelIn("player");
+        hideCursor(true);
         paint();
       }
     } else if (view === "queue" && listShelf) {

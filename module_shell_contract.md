@@ -82,6 +82,10 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-04 00:55
+  - 双击进应用即收鼠标：`openMusic()` / `openTool()` 给 `document.body` 加 `nocursor`，`backHome()` 摘掉；`home.html` 内联样式加 `body.nocursor, body.nocursor *{cursor:none!important}`
+  - 覆盖范围：Aerial 桌面（auto）→ 双击进音乐/影视/设置（none，父页与 iframe 内都是）→ 返回桌面恢复 auto
+  - 音乐 iframe 内由 `app.js` 的 `embed=1` 分支从 boot 起常驻隐藏，见 `module_music_contract.md` 2026-12-04 00:55
 - 2026-12-04 00:15
   - 启动参数补性能项：`--disable-features=...CalculateNativeWinOcclusion`（窗口被判遮挡时不再降频）、`--disable-backgrounding-occluded-windows`、`--enable-gpu-rasterization --ignore-gpu-blocklist --enable-zero-copy`
   - 实测（CDP 9222，180Hz）：`/music` 网格连续上下 20 次、播放页展开态、Aerial 主页三段 rAF 均 p50 5.6ms / p95 5.7ms / >33ms 帧 0 / longtask 0，页面侧无可复现掉帧

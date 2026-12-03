@@ -47,6 +47,10 @@
   - 修复记录错乱：`saveLast()` 不再要求曲目必须有 `id`（无 id 的曲目以前会被跳过，导致记录停留在上一首）；`loadAudio().go()` 拿到真实音源后再存一次，记录里带上 `src`
   - `restoreLast()` 改为「先读 localStorage 秒开，再拉服务端覆盖」，以 `at` 较新者为准；恢复时把 `src` 挂到 `queue[0].previewUrl`，`loadAudio` 认得它
   - 实测：POST 中文曲名 → 落盘正确；清空 localStorage 后调用 `restoreLast()`，播放页歌名恢复为记录的那首、标签变「继续播放」
+- 2026-12-04 00:55
+  - 鼠标：进播放页即 `body.nocursor`（`cursor:none !important`），`mousemove/mouseover/click` 三个监听器在 nocursor 下直接 return——指针既看不见，也不会再抢焦点或误触
+  - `embed=1`（Aerial 桌面 iframe 内）从 boot 起就隐藏并常驻，退出播放页不解除；单独打开 `/music` 时才随播放页开/关
+  - 实测：网格 `cursor:auto` → 播放页 `nocursor + cursor:none` 且点击无效 → Esc 后恢复 `auto`；embed 下父页与 iframe 内均 `none`，回桌面恢复
 - 2026-12-04 00:45
   - 音乐页节点补两个标签：`lvl`（级数，第 0 行 tab 栏 = 1 级，往下每行 +1）与 `page`
   - 页面标识：`music.grid = main`、`music.player/queue/lyrics = nowplaying`、`music.lib.* / music.plist = library`、`music.detail = detail`、`music.menu = menu`、`music.quit = quit`；Aerial 主页各状态统一 `home`

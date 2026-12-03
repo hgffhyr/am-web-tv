@@ -702,3 +702,5 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .card.bump,.trow.bump,.pill .tab.bump,.qcard.bump,.pl-card.bump,.lcard.bump,#detail .btn.bump,#detail .tr.bump{
   animation:bumpRing .22s ease;
 }
+/* 沉浸态（播放页）鼠标隐藏：body.nocursor 由 app.js 加/去 */
+body.nocursor, body.nocursor *{ cursor: none !important; }
