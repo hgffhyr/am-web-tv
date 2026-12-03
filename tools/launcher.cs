@@ -344,6 +344,37 @@ class AMTV
         t.Start();
     }
 
+    // 用户点任务栏「关闭窗口」/Alt+F4 关掉 Aerial 之后，后台 node（8787 与 3000）不该继续挂着。
+    // 窗口连续 3 次（约 2.4s）找不到就整体退出：进程一退，Job 关闭，
+    // KILL_ON_JOB_CLOSE 会把 node 子进程一起带走。
+    static void StartWindowWatcher()
+    {
+        var t = new Thread(delegate()
+        {
+            Thread.Sleep(6000);          // 启动期窗口还没出来，别把自己判死
+            int miss = 0;
+            while (true)
+            {
+                Thread.Sleep(800);
+                if (FindAerial() == IntPtr.Zero)
+                {
+                    miss++;
+                    if (miss >= 3)
+                    {
+                        Log("aerial window closed -> stop services and exit");
+                        try { QuitAll(); } catch { }
+                        try { Application.Exit(); } catch { }
+                        Environment.Exit(0);
+                        return;
+                    }
+                }
+                else miss = 0;
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
     // 常驻控制口：网页点「Windows 桌面」时 server.js 直接敲这里，
     // 不用再起一个 powershell 进程（那个每次要多花 1 秒多）
     static void StartControlServer()
@@ -593,6 +624,7 @@ class AMTV
         StartControlServer();
         StartIconKeeper();
         InstallKeyHook();
+        StartWindowWatcher();
 
         if (webAlready)
         {

@@ -73,6 +73,11 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 6. 全屏窗口不提供 Esc/F11 退出，退出入口只有开始菜单「退出 Aerial TV」或 `/quit`
 
 ## 7. 版本记录
+- 2026-12-03 22:31
+  - 新增 `StartWindowWatcher()`：Aerial 窗口被关闭（任务栏「关闭窗口」/Alt+F4）后连续 3 次（约 2.4s）找不到窗口即整进程退出
+  - 退出时 Job 关闭，`KILL_ON_JOB_CLOSE` 连带停掉 node（8787 静态服务 + 3000 网易云 API），实测关窗后 3s 内两个端口都不再监听
+  - 启动后先等 6 秒再开始判定，避免启动期窗口未出现被误判
+  - 注意：关窗只杀本进程树的 msedge（`--user-data-dir=…\AM-TV\edge-profile`），用户日常 Edge 不受影响
 - 2026-12-03 22:25
   - 顶部不再出现任何操作提示：`home.html` 的 `#hint` 从顶部居中移到右下角（900ms、12u、62% 白），音乐页 `#toast` 同理
   - 新增错误态：文案命中 `失败|错误|没接入|不可用|不支持|没有` 时切 `.err`，改到底部居中、2500ms
