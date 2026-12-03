@@ -1792,6 +1792,7 @@ function fsmLeave(id){
 /* 主屏幕：磁贴自己带 data-focus，状态机直接按 DOM 收元素、按实际位置分行分列。
    往桌面加东西不用回来改这里 */
 FSM.define('home', {
+  page: 'home',
   grid: true,
   from: '#plateRow .tile, #grid .tile',
   focusClass: '',          // 焦点圈由 setFocus 自己画（它还负责滚动和底板淡出）
@@ -1817,6 +1818,7 @@ FSM.define('home', {
 
 /* 控制中心：两个圆钮 + 音量条 + 个性化入口，上下左右都按几何走 */
 FSM.define('cc', {
+  page: 'home',
   grid: true,
   from: '#cc [data-focus]',
   wrap: { x: true },
@@ -1847,6 +1849,7 @@ FSM.define('cc', {
 
 /* 个性化：一列行，上下换行，左右改值 */
 FSM.define('pers', {
+  page: 'home',
   from: '#persList [data-focus]',
   autoLayout: false,
   focusClass: '',
@@ -1864,6 +1867,7 @@ FSM.define('pers', {
 
 /* 长按菜单 */
 FSM.define('menu', {
+  page: 'home',
   wrap: true,
   from: '#menu .mItem[data-focus]',
   autoLayout: false,
@@ -1878,6 +1882,7 @@ FSM.define('menu', {
 
 /* 文件夹：4 列网格，边界不越界（原逻辑就是不跳） */
 FSM.define('folder', {
+  page: 'home',
   grid: true,
   from: '#fGrid [data-focus]',
   focusClass: 'focused',
@@ -1903,6 +1908,7 @@ FSM.define('folder', {
 
 /* 图标库：4 列、可环绕 */
 FSM.define('icons', {
+  page: 'home',
   grid: true,
   from: '#iconsGrid [data-focus]',
   wrap: true,
@@ -1933,6 +1939,7 @@ FSM.define('icons', {
 
 /* 二维码面板：没有可聚焦项，只接确认/返回 */
 FSM.define('phone', {
+  page: 'home',
   focusClass: '',
   onKey: (a) => {
     if (a === 'ok' || a === 'back'){ closePhone(); return true; }

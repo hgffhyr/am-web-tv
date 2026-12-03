@@ -27,9 +27,12 @@
 | `active()` | — | `{id,node,nodeId,data}` | 栈顶快照 |
 | `nodes(id)` | 状态名 | 节点数组 | 当前该状态收到的元素 |
 | `trace(n)` | 条数 | 记录数组 | 最近的跳转 `{t,scope,action,from,to,why}` |
-| `dump(id?)` | 状态名（可省） | JSON | 整张状态图：节点 + 推导出来的边 |
+| `dump(id?)` | 状态名（可省） | JSON | 整张状态图：`dump(id)[id].nodes`，节点含 `lvl/page/edge` |
+| `page()` | — | string | 当前页面标识（栈顶节点 `page` → spec `page`） |
 | `sync(nodeId, scopeId?)` | 节点 id | — | 外部改了焦点后对齐记录 |
 | `stack` / `depth` | — | 数组/数字 | 当前状态栈 |
+
+`trace(n)` 每条记录：`{t, scope, action, from, to, why, page, lvl, hop?}`——`page` 是所在页面，`lvl` 是落点级数，`hop` 只在跨级时出现（如 `"1>2"`）。
 
 ## 4. 状态定义（spec）
 
@@ -42,9 +45,10 @@ FSM.define('home', {
   wrap: false,         // true 或 {x:true,y:false}
   entry: 'first',      // first | remember | 具体节点 id
   focusClass: '',      // 有 el 的节点自动增删的 class，'' 表示由页面自己画
-  edges: {             // 显式跳转，按「节点id:动作」声明
+  edges: {             // 显式跳转，按「节点id:动作」或「页面:动作」声明
     '*:up': (cur) => { ... },   // 返回 true=已消费，字符串=跳过去，false=继续按几何算
-    'music:down': 'folder'      // 最直接的写法：写死目标 id
+    'music:down': 'folder',     // music 是节点 id：该节点按下 → folder
+    'main:right': 'g1_0'        // main 是页面：该页里按右 → g1_0（页面级边）
   },
   onEnter(node, prev) {...},   // 进入节点（同步页面状态 + 重绘）
   onKey(action, e, node) {...},// 没被导航消费的键；返回 true 表示已处理
@@ -70,6 +74,19 @@ onBlocked: function (a, cur) {
   sndEdge(); bumpEdge(cur.el); return true;
 }
 ```
+
+### 级数（lvl）与页面（page）标签
+
+节点除了 `id`，还可以带两个标签，状态机记录与调试视图直接使用：
+
+| 标签 | 写在哪 | 含义 | 例子 |
+|---|---|---|---|
+| `lvl` | 节点上 `{id,row,col,lvl:2}` | 第几级，1 起，屏幕上往下数 | 音乐主页第 0 行 tab = 1 级，货架第一行 = 2 级 |
+| `page` | spec 上 `page:'main'`，或节点上 `page:'detail'`（节点优先） | 属于哪个页面 | `home` / `main` / `nowplaying` / `library` / `detail` / `menu` / `quit` |
+
+- 记录：`FSM.trace()` 每条带 `page` 和 `lvl`；跨级时多一个 `hop:'1>2'`，就是「1 级跳到 2 级」的机器版
+- 页面跳转：`edges` 可写 `'main:down': 'xxx'`，含义「当前节点页面是 main 时按下键去 xxx」。查找顺序 `*:动作` → `节点id:动作` → `页面:动作`，越具体越先命中，页面级边不会盖掉已有的单点边
+- 查询：`FSM.page()` 取栈顶页面；`FSM.dump(id)[id].nodes` 每个节点带 `lvl/page/edge`
 
 也可以不用 `from`，直接给 `nodes: ()=>[{id, el, row, col}]`（音乐页就是这么写的，因为卡片是渲染出来的）。
 
@@ -131,6 +148,12 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
 
 ## 10. 版本记录
+- 2026-12-04 00:45
+  - 节点新增 `lvl`（第几级，1 起）与 `page`（页面标识）两个标签；`spec.page` 作为兜底
+  - `trace()` 记录补 `page` / `lvl`，跨级时带 `hop:'1>2'`，状态机里可直接读「1 级跳到 2 级」
+  - `edges` 支持页面级键 `'main:down'`，查找顺序 通配 → 节点 → 页面；新增 `FSM.page()`
+  - `dump()` 的节点补 `lvl/page/edge`，`edges` 里页面级声明也标 `declared`
+  - 实测：音乐主页 `g1_0→g2_0` trace 为 `page:main lvl:3 hop:"2>3"`；Aerial 主页 `page:home`；`__keylog` 快照新增 `pg/lvl`
 - 2026-12-04 00:35
   - `key()` 新增 `onBlocked(action, cur)`：导航算不出下一个节点（`why='blocked'`）且在 `onKey` 也没消费时调用，供业务做「顶到边界」的反馈。消费时 trace 里记为 `blocked`
   - 节点新增 `edge` 字段（`top bottom left right`），语义是"这个元素贴在哪条边上"，取代业务自己猜「是不是最后一行」

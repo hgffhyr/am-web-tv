@@ -47,6 +47,11 @@
   - 修复记录错乱：`saveLast()` 不再要求曲目必须有 `id`（无 id 的曲目以前会被跳过，导致记录停留在上一首）；`loadAudio().go()` 拿到真实音源后再存一次，记录里带上 `src`
   - `restoreLast()` 改为「先读 localStorage 秒开，再拉服务端覆盖」，以 `at` 较新者为准；恢复时把 `src` 挂到 `queue[0].previewUrl`，`loadAudio` 认得它
   - 实测：POST 中文曲名 → 落盘正确；清空 localStorage 后调用 `restoreLast()`，播放页歌名恢复为记录的那首、标签变「继续播放」
+- 2026-12-04 00:45
+  - 音乐页节点补两个标签：`lvl`（级数，第 0 行 tab 栏 = 1 级，往下每行 +1）与 `page`
+  - 页面标识：`music.grid = main`、`music.player/queue/lyrics = nowplaying`、`music.lib.* / music.plist = library`、`music.detail = detail`、`music.menu = menu`、`music.quit = quit`；Aerial 主页各状态统一 `home`
+  - 效果：`FSM.trace()` 里能看到 `page:'main'`、`lvl:3`、`hop:'2>3'`；`__keylog` 快照新增 `pg`/`lvl`。状态机记录不再只有 id，能直接说出「1 级跳到 2 级」
+  - 返回键语义不变：内容行 → 回 tab 行（跨级往上），已在 tab 行 → 回 Aerial 桌面
 - 2026-12-04 00:35
   - 音乐页新增按键音（与 Aerial 主页同一套 `blip`）：移动 1320Hz / 确认 880Hz / 返回 560Hz / **顶到边界 190Hz 闷响**。开关与音量读 `/json/settings` 的 `sound` / `keyVol`
   - 边界反馈：`music.grid` 的 `nodes()` 给每个点位带 `edge`（手工 `data-edge` 优先，否则按位置推 top/bottom/left/right）；`onBlocked` 命中时 `sndEdge()` + 元素 `.bump` 动画（0.22s 青边闪光）。实测最底部按 ↓ trace 为 `blocked`

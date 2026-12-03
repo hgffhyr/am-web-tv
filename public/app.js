@@ -2283,6 +2283,7 @@
   FSM.define("music.grid", {
     grid: true,
     focusClass: "",
+    page: "main",        /* 页面标签：音乐主页；edges 里写 'main:down' 就能做页面级跳转 */
     nodes: function () {
       var out = [], last = rows.length - 1;
       rows.forEach(function (row, ri) {
@@ -2299,7 +2300,9 @@
             if (ci === row.length - 1) tags.push("right");
             edge = tags.join(" ");
           }
-          out.push({ id: "g" + ri + "_" + ci, row: ri, col: ci, el: el, edge: edge });
+          /* 级数标签：第 0 行（tab 栏）是 1 级，往下每行 +1。
+             状态机记录里会写成 hop:"1>2"，一眼看出这次是几级跳到几级。 */
+          out.push({ id: "g" + ri + "_" + ci, row: ri, col: ci, el: el, edge: edge, lvl: ri + 1, page: "main" });
         });
       });
       return out;
@@ -2343,6 +2346,7 @@
 
   /* 播放页：控制栏 5 个按钮 + 右上角清单键；收起时任何方向键先叫回控制栏 */
   FSM.define("music.player", {
+    page: "nowplaying",
     focusClass: "",
     nodes: function () {
       if (state.collapsed) return [];
@@ -2388,6 +2392,7 @@
 
   /* 待播清单：上下任一键都是收起来（原行为），左右换选，确认重播 */
   FSM.define("music.queue", {
+    page: "nowplaying",
     focusClass: "",
     nodes: function () {
       return $$("#q-row .qcard").map(function (el, i) { return { id: "q" + i, row: 0, col: i, el: el }; });
@@ -2410,6 +2415,7 @@
 
   /* 全屏歌词：没有可选点位，上下翻句 */
   FSM.define("music.lyrics", {
+    page: "nowplaying",
     focusClass: "",
     onKey: function (a, e) {
       if (lyricsClosing) return true;
@@ -2427,6 +2433,7 @@
 
   /* 详情：上排两个动作按钮 + 下面整张曲目表（同一张网格） */
   FSM.define("music.detail", {
+    page: "detail",
     focusClass: "",
     nodes: function () {
       var out = $$("#d-acts .btn").map(function (el, i) { return { id: "act" + i, row: 0, col: i, el: el }; });
@@ -2462,6 +2469,7 @@
 
   /* 资料库左栏：分类列表 */
   FSM.define("music.lib.cat", {
+    page: "library",
     focusClass: "",
     nodes: function () {
       return $$("#l-cats .lcat").map(function (el, i) { return { id: "c" + i, row: i, col: 0, el: el }; });
@@ -2481,6 +2489,7 @@
 
   /* 资料库内容区：卡片 5 列，歌曲/最近是竖列表 */
   FSM.define("music.lib.content", {
+    page: "library",
     grid: true,
     focusClass: "",
     nodes: function () {
@@ -2507,6 +2516,7 @@
 
   /* 长按菜单 */
   FSM.define("music.menu", {
+    page: "menu",
     wrap: true,
     focusClass: "",
     nodes: function () {
@@ -2527,6 +2537,7 @@
   /* 播放列表页：层级多（列表 → 歌单 → 歌），先把按键整体转给 plKey，
      位置在下面的 route 里登记，等这一页单独重做时再拆成节点 */
   FSM.define("music.plist", {
+    page: "library",
     focusClass: "",
     onKey: function (a, e) {
       var table = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", ok: "Enter", back: "Escape" };
@@ -2537,6 +2548,7 @@
 
   /* 退出确认：左取消 / 右退出 */
   FSM.define("music.quit", {
+    page: "quit",
     wrap: true,
     focusClass: "",
     nodes: function () {
@@ -2620,6 +2632,8 @@
     return {
       mode: state.mode, row: state.row, col: state.col, wantCol: state.wantCol,
       node: (t && t.nodeId) || "", scope: (t && t.id) || "", depth: window.FSM ? FSM.depth : 0,
+      /* 页面 / 级数：和状态机记录里的 page、lvl 对得上，排查跨级跳动时直接看这两个 */
+      pg: (window.FSM && FSM.page) ? FSM.page() : "", lvl: (t && t.node && t.node.lvl) || "",
       fx: focusDiag(), hint: (document.getElementById("hint") || {}).textContent || "",
       ty: (document.getElementById("inner") || {}).dataset ? document.getElementById("inner").dataset.ty : "",
       pz: (document.getElementById("stage") || {}).className || ""

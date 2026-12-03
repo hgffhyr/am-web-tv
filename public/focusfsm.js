@@ -129,9 +129,27 @@
   }
 
   /* ---------- 记录 ---------- */
+  /* 节点自带的两个标签（都可选）：
+       node.lvl  第几级，1 起（音乐页：第 0 行 tab = 1 级，往下依次 +1）
+       node.page 属于哪个页面，如 main；没写就用 spec.page 兜底
+     记录里会带上，方便直接读「1 级跳到 2 级」「哪一页」。 */
+  function nodeMeta(scopeId, nodeId) {
+    if (nodeId == null) return null;
+    const n = nodeById(scopeId, nodeId);
+    if (!n) return null;
+    const s = scopes[scopeId];
+    return { lvl: n.lvl != null ? Number(n.lvl) : null, page: n.page || (s && s.page) || null };
+  }
+
   function rec(scopeId, action, from, to, extra) {
     const row = { t: Date.now(), scope: scopeId, action: action, from: from == null ? null : String(from), to: to == null ? null : String(to) };
     if (extra) row.why = extra;
+    const fm = nodeMeta(scopeId, from), tm = nodeMeta(scopeId, to);
+    const s0 = scopes[scopeId] || {};
+    const page = (tm && tm.page) || (fm && fm.page) || s0.page || null;
+    if (page) row.page = page;
+    if (tm && tm.lvl != null) row.lvl = tm.lvl;
+    if (fm && fm.lvl != null && tm && tm.lvl != null && fm.lvl !== tm.lvl) row.hop = fm.lvl + '>' + tm.lvl;
     traceBuf.push(row);
     if (traceBuf.length > TRACE_MAX) traceBuf.shift();
     for (const fn of listeners) { try { fn(row); } catch (e) {} }
@@ -208,9 +226,13 @@
     const list = nodeList(scopeId);
     if (!list.length) return { node: null, why: 'empty' };
 
-    // 1) 显式边优先：先看具体节点，再看通配
+    // 1) 显式边优先：具体节点 → 通配 → 页面（page 标签）
+    //    'nodeId:down' > '*:down' > 'main:down'：越具体的越先命中，
+    //    页面级边只在同状态里没有更具体的写法时生效，用来做跨页面跳转。
     const edges = s.edges || {};
     const keys = ['*:' + action, String(cur ? cur.id : '*') + ':' + action];
+    const curPage = (cur && cur.page) || s.page;
+    if (curPage) keys.push(curPage + ':' + action);
     for (const key of keys) {
       const e = edges[key];
       if (e == null) continue;
@@ -434,11 +456,11 @@
       const s = scopes[sid];
       if (!s) return;
       const list = nodeList(sid);
-      const nodes = list.map(n => ({ id: String(n.id), row: n.row, col: n.col, hasEl: !!n.el }));
+      const nodes = list.map(n => ({ id: String(n.id), row: n.row, col: n.col, lvl: n.lvl, page: n.page || s.page, edge: n.edge, hasEl: !!n.el }));
       const edges = {};
       ['up', 'down', 'left', 'right'].forEach(a => {
         list.forEach(n => {
-          if (s.edges && (s.edges['*:' + a] || s.edges[String(n.id) + ':' + a])) { edges[String(n.id) + ':' + a] = 'declared'; return; }
+          if (s.edges && (s.edges['*:' + a] || s.edges[String(n.id) + ':' + a] || ((n.page || s.page) && s.edges[(n.page || s.page) + ':' + a]))) { edges[String(n.id) + ':' + a] = 'declared'; return; }
           if (!s.grid && (a === 'left' || a === 'right')) return;
           const wrap = s.wrap === true ? { x: true, y: true } : (s.wrap || {});
           const w = (a === 'left' || a === 'right') ? !!wrap.x : !!wrap.y;
@@ -452,9 +474,18 @@
     return out;
   }
 
+  /* 当前页面标识（spec.page / 节点 page 优先），用于页面级跳转与调试 */
+  function page() {
+    const t = top();
+    if (!t) return null;
+    const s = get(t.id);
+    const n = t.nodeId != null ? nodeById(t.id, t.nodeId) : null;
+    return (n && n.page) || (s && s.page) || null;
+  }
+
   window.FSM = {
     define, get, push, pop, replace, move, key, active, sync, goto, link,
-    nodes: nodeList, trace, onTrace, dump,
+    nodes: nodeList, trace, onTrace, dump, page,
     get stack() { return stack.map(x => ({ id: x.id, node: x.nodeId })); },
     get depth() { return stack.length; },
     reset() { while (stack.length) pop(); traceBuf.length = 0; },
