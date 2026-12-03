@@ -110,7 +110,11 @@
     if (s.from) list = collectNodes(s);
     else list = typeof s.nodes === 'function' ? s.nodes() : (s.nodes || []);
     list = list || [];
-    return list.filter(n => n && !(typeof n.hidden === 'function' ? n.hidden() : n.hidden));
+    /* 不可用项（node.disabled）不参与焦点链：tvOS 的 disabled 就是"看得见、
+       按不到"——置灰留在原位，方向键直接跳过去 */
+    const alive = n => n && !(typeof n.hidden === 'function' ? n.hidden() : n.hidden)
+      && !(typeof n.disabled === 'function' ? n.disabled() : n.disabled);
+    return list.filter(alive);
   }
 
   function nodeById(id, nid) {

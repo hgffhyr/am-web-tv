@@ -718,3 +718,13 @@ html.nocursor, html.nocursor *, body.nocursor, body.nocursor *{ cursor: none !im
   transform:scale(.965)!important;
   filter:brightness(.88);
 }
+/* ---------------- 不可用项（tvOS disabled） ----------------
+   置灰但留在原位：方向键跳过它，不显示焦点环、不响应按下态。
+   透明度 + 去饱和一起降，才像"这台机器上没有这项能力"而不是"加载中" */
+.is-disabled{
+  opacity:.3 !important;
+  filter:grayscale(1) saturate(0) !important;
+  pointer-events:none;
+  transition:opacity var(--dur-page) var(--ease-page),filter var(--dur-page) var(--ease-page);
+}
+.is-disabled.focus,.is-disabled.pressed{transform:none !important;box-shadow:none !important;background:inherit}

@@ -308,6 +308,7 @@
   function paint() {
     clearFocus();
     paintFocus();
+    markDisabled();
     syncWave();
     syncHint();
     // 播放页：开背景动画，同时把首页停掉省 GPU
@@ -337,6 +338,17 @@
     box.innerHTML = paused
       ? '<path d="M7.6 4.8 18.4 12 7.6 19.2z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>'
       : '<rect x="7" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/><rect x="13.4" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/>';
+  }
+
+  /* 不可用项置灰（tvOS disabled 的视觉面）：元素留在原位、不透明度和饱和度
+     一起降下去；能不能按由状态机 nodes() 的 disabled 决定，这里只管画 */
+  function markDisabled() {
+    var ly = $('#p-ctrl div[data-c="4"]');
+    if (ly) ly.classList.toggle("is-disabled", !(LYR && LYR.length));
+    var noTracks = !(window.__detail && (window.__detail.tracks || []).length);
+    $$("#d-acts .btn").forEach(function (b) { b.classList.toggle("is-disabled", noTracks); });
+    var qb = $("#p-queue");
+    if (qb) qb.classList.toggle("is-disabled", !queue.length);
   }
 
   function paintFocus() {
@@ -633,6 +645,7 @@
       }).join("");
     }
     lyricLines = $$("div", box);
+    markDisabled();   /* 歌词到货/确认没有：歌词键的置灰状态跟着刷一次 */
     box.style.transform = "translateY(0)";
   }
 
@@ -2411,11 +2424,12 @@
     grid: true,
     nodes: function () {
       if (state.collapsed) return [];
-      if (state.qFocus) return [{ id: "qbtn", row: 0, col: 4 }];
+      if (state.qFocus) return [{ id: "qbtn", row: 0, col: 4, disabled: !queue.length }];
       return [
         { id: "like", row: 0, col: 0 }, { id: "prev", row: 0, col: 1 },
         { id: "play", row: 0, col: 2 }, { id: "next", row: 0, col: 3 },
-        { id: "lyr",  row: 0, col: 4 }
+        /* 这首歌没有歌词：歌词键置灰且不进焦点链（tvOS 的 disabled） */
+        { id: "lyr",  row: 0, col: 4, disabled: !(LYR && LYR.length) }
       ];
     },
     onEnter: function (n) {
@@ -2505,7 +2519,9 @@
     page: "detail",
     focusClass: "",
     nodes: function () {
-      var out = $$("#d-acts .btn").map(function (el, i) { return { id: "act" + i, row: 0, col: i, el: el }; });
+      /* 这张专辑/歌单没有曲目：两个动作键置灰、跳过焦点 */
+      var empty = !(window.__detail && (window.__detail.tracks || []).length);
+      var out = $$("#d-acts .btn").map(function (el, i) { return { id: "act" + i, row: 0, col: i, el: el, disabled: empty }; });
       $$("#d-tracks .tr").forEach(function (el, i) {
         out.push({ id: "tr" + i, row: 1 + i, col: 0, el: el });
       });

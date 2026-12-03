@@ -121,3 +121,8 @@
   - 歌词退出落点改回「下一首」：`closeLyricsFull()` 里先 `paint()+fsmAlign()` 收栈，再把 `state.ctrl` 定调到 3 并 `FSM.sync("next")`，最后重画。原因：`fsmAlign` 收栈时 `pop()` 会按底座旧点位（歌词键）回填 `state.ctrl`，之前把赋值写在收栈之前会被它覆盖——实测 d1=3、d2=3、d3=4 就是这么来的
   - 顺带修测试环境：改了 `public/app.js` 却仍按旧文件跑（浏览器强缓存）。新增 `build/reload-hard.js`：`Network.setCacheDisabled` + `clearBrowserCache` + 重新导航，之后所有复测都走它
   - 实测（CDP `build/lyr3.js`）：`next` → `→` → 焦点 `lyr` → 自动 `lyrics fullscreen` → Esc → `node next / ctrlFocus 3 / depth2`
+- 2026-12-04 07:10
+  - 补 tvOS 的 disabled 语义（`module_focus_contract.md` 依赖）：`focusfsm.js` 的 `nodeList()` 过滤 `node.disabled`（含函数形式）。不可用项**看得见、按不到**：方向键直接跳过，几何推导也不会落到它上面
+  - 视觉面 `markDisabled()`：`.is-disabled{opacity:.3;filter:grayscale(1)}`，且屏蔽 `.focus/.pressed` 的放大与白环。目前标注三处——播放页歌词键（这首歌没有歌词时）、详情页两个动作键（曲目为空时）、播放页清单键（队列为空时）
+  - `renderLyrics()` 末尾补 `markDisabled()`：歌词异步到货后必须重算置灰，否则会一直停着进入时的"没有歌词"状态
+  - 实测（CDP `build/dis.js`）：38 行歌词的曲目上歌词键 `className` 为空（不误灰），`nodes()` 返回 5 个可聚焦项；按 → 直接走「焦点跳键 + 自动全屏」链路
