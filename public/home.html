@@ -491,7 +491,7 @@
     transition:opacity .2s ease, visibility 0s linear .2s; }
   #appHost.on{ opacity:1; visibility:visible; pointer-events:auto;
     transition:opacity .2s ease, visibility 0s linear 0s; }
-  body.nocursor, body.nocursor *{ cursor: none !important; }
+  html.nocursor, html.nocursor *, body.nocursor, body.nocursor *{ cursor: none !important; }
   #appHost iframe{ width:100%; height:100%; border:0; display:block; background:#000; }  /* 实拍壁纸偏亮，给左上角时钟和底部图标条压一点底 */
   #appHost #toolFrame{ position:absolute; inset:0; z-index:3; }   /* 设置类页面盖在音乐之上 */
   .wall::after{ content:""; position:absolute; inset:0; pointer-events:none;
@@ -2279,7 +2279,7 @@ function openMusic(){
   const fr = document.getElementById('appFrame');
   if (!fr.getAttribute('src')) fr.src = '/music?embed=1';
   host.classList.add('on');
-  document.body.classList.add('nocursor');
+  document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   lastApp = 'Apple Music';
   showHint('返回键回桌面 · 音乐在后台继续播放');
   setTimeout(() => fr.focus(), 80);
@@ -2384,7 +2384,7 @@ function openTool(url, name){
   }
   f.src = url;
   host.classList.add('on');
-  document.body.classList.add('nocursor');
+  document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   showHint(name + ' · 返回键回桌面');
   setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
 }
@@ -2410,7 +2410,7 @@ function backHome(){
   // 视图直接摘掉即可：壁纸一直在底下，不存在换图/黑一下
   closeView();
   host.classList.remove('on');
-  document.body.classList.remove('nocursor');
+  document.body.classList.remove('nocursor'); document.documentElement.classList.remove('nocursor');
   const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));
   setFocus(mi >= 0 ? mi : 0);
   showHint('回到桌面');

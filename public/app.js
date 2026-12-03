@@ -2200,10 +2200,12 @@
   function mouseOff() { return document.body.classList.contains(NO_CURSOR); }
   function hideCursor(on) {
     if (EMBED) on = true;
+    /* html 和 body 都要挂：body 不满屏时，指针落在 html 的空白区就会漏出一个箭头 */
+    var de = document.documentElement;
     if (on) {
-      document.body.classList.add(NO_CURSOR);
+      document.body.classList.add(NO_CURSOR); de.classList.add(NO_CURSOR);
     } else {
-      document.body.classList.remove(NO_CURSOR);
+      document.body.classList.remove(NO_CURSOR); de.classList.remove(NO_CURSOR);
       lastMX = -1; lastMY = -1; mouseMovedAt = 0;   /* 回来时别拿旧坐标误判成"鼠标刚动" */
     }
   }
