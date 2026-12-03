@@ -171,3 +171,7 @@
   - 退场对称：`#queue.out .qcard` 走 `qTileOut`（0.26s，scale→.94 + opacity→0），父级 `panelOut` 仍 0.34s。`.qhead`/`.qfoot` 由 `qHeadIn`（从上滑下）改为 `qRiseSm`（从下 14px 上浮 + 淡入），和磁贴同方向。
   - `openQueue()` 里 `remove("out")` 之后补 `void q.offsetWidth` 强制回流：让 `display:none` 先落地，同名入场动画才会重新起播，否则沿用上次的终态。
   - 实测（CDP `build/qshots.js` / `build/qreplay.js`）：按 ↑ 后 ~280ms 展开，动画从 `scale .8726 @17ms` → `.9176 @61ms` → `.9749 @122ms` → 1 @440ms；容器 opacity 同步 0.12 → 0.58 → 0.90 → 1。`build/qdiag.js` 开关链路正常。
+- 2026-12-04 11:22
+  - 清单弹出时长砍半：只保留原曲线的**中段**到末段。`qTileIn` 起点由 `scale .86 / translate 34px` 改为 `scale .93 / translate 16px`，动画时长 `.44s → .22s`，终态不变（1 / 0）。
+  - 理由（用户要求）：原入场从"很小"开始，前半程位移与尺寸变化占了大部分时长，观感拖沓；截掉前半程后仍是"从小长到满格"，但总时长省一半。
+  - 实测（`build/qshots.js`）：按下 ↑ 后 280ms 展开，`scale .949 @22ms → .989 @67ms → 1 @220ms`（finished），父级 opacity 同步淡入。
