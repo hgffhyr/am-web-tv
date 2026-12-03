@@ -1513,7 +1513,7 @@
       state.row = 0; state.col = plTabIndex(); state.wantCol = state.col;
       resetGridScroll();          // 退出来主页也回到初始位置，不留在下面那截
       paint();
-    }, 240);
+    }, 400);   /* 退场动画 340ms，这里必须等它演完再摘 .on，否则黑一下断在半路 */
   }
   function setPLLevel(n) {
     PL.level = n;

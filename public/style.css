@@ -353,7 +353,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* ---------- 资料库：左分类 + 右内容 ---------- */
 #library{position:absolute;inset:0;z-index:18;display:none;
   background:linear-gradient(180deg,#17171a,#101012 70%,#0c0c0e)}
-#library.on{display:block;animation:fade .2s ease}
+#library.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
 #library .lhead{padding:64px 96px 0;display:flex;align-items:baseline;gap:16px}
 #library .lhead #l-title{font-size:38px;font-weight:700;letter-spacing:-.4px}
 #library .lhead .lnote{font-size:15px;color:var(--dim)}
@@ -557,8 +557,8 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* ---------- 播放列表（顶部入口 → 歌单目录 → 歌单里的歌） ---------- */
 #pl{position:absolute;inset:0;z-index:20;display:none}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
-#pl.on{display:block;animation:queueIn .3s cubic-bezier(.4,.05,.2,1) backwards}
-#pl.out{animation:queueOut .24s cubic-bezier(.4,0,.6,1) forwards}
+#pl.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
+#pl.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards}
 #pl.on .pl-hd,#pl.on .pl-cap{animation:qHeadIn .32s cubic-bezier(.4,.05,.2,1) backwards}
 #pl.on .plrow,#pl.on .pl-card{animation:qCardIn .34s cubic-bezier(.4,.05,.2,1) backwards}
 #pl.on .plrow:nth-child(1),#pl.on .pl-card:nth-child(1){animation-delay:0s}
@@ -641,19 +641,19 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
    时长/曲线只留两个令牌，任何新页面复用同一套，不许各写各的。 */
 :root{
   --dur-page:.34s;                       /* 全屏页面切换 */
-  --ease-page:cubic-bezier(.32,.72,0,1); /* Apple 面板/上下场常用曲线 */
+  --ease-page:cubic-bezier(.32,.72,0,1);     /* 入场：减速滑入 */
+  --ease-page-out:cubic-bezier(.42,0,1,1);   /* 退场：UIKit easeIn，和入场对称 */
 }
 @keyframes panelIn{ from{opacity:0} to{opacity:1} }
 @keyframes panelOut{ from{opacity:1} to{opacity:0} }
 #detail.on,#player.on,#library.on,#account.on,#menu.on{
   animation:panelIn var(--dur-page) var(--ease-page) both}
 #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out{
-  animation:panelOut var(--dur-page) var(--ease-page) forwards;pointer-events:none}
-/* 页面层盖上来时，下面那层一起淡出到 35%：cross-dissolve 的另一半。
-   注意 #stage 的 transform 是 JS 写进去的等比缩放（1920 适配），
-   这里绝对不能碰 transform，否则整页尺寸会错 */
-#stage{transition:opacity var(--dur-page) var(--ease-page)}
-body.sheet-open #stage{opacity:.35}
+  animation:panelOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
+/* 全屏页面（播放页 / 资料库 / 歌单 / 详情）本身不透明、完全盖住底层，
+   所以底层绝不压暗：这些页面和货架同属 #stage 子树，压 #stage 等于把页面
+   自己也拉暗——之前播放页/资料库/歌单发黑就是这个原因。交叉只发生在覆盖层。
+   注意 #stage 的 transform 是 JS 写的等比缩放（1920 适配），不能碰 */
 /* 面板里的块跟着一起上浮，最前面几张错峰 */
 #detail.on .d-head,#detail.on .d-list{animation:qHeadIn .3s cubic-bezier(.4,.05,.2,1) backwards}
 #library.on .l-cats,#account.on .ahead,#menu.on .mhead{animation:qHeadIn .28s cubic-bezier(.4,.05,.2,1) backwards}
