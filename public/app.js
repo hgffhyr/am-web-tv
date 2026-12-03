@@ -542,10 +542,25 @@
     if (s) s.setTarget(-want);
   }
 
+  /* 待播清单的横向移动：和主货架/歌单同一个 Apple 临界阻尼弹簧。
+     原来每次按键直接写 transform，靠 CSS transition .28s 追，连按会重新起跑 */
+  var qScroll = null;
+  function queueScroller() {
+    var rowEl = $("#q-row");
+    if (!rowEl || !window.ScrollEngine) return null;
+    if (!qScroll) {
+      qScroll = ScrollEngine.forEl(rowEl, { axis: "x", response: 0.42, damping: 1 });
+      qScroll.setEl(rowEl);
+      qScroll.sync();
+    }
+    return qScroll;
+  }
   function keepQueueVisible(el) {
     var rowEl = $("#q-row");
     var target = el.offsetLeft - (rowEl.clientWidth - el.offsetWidth) / 2;
-    rowEl.style.transform = "translateY(-50%) translateX(" + (-target) + "px)";
+    var s = queueScroller();
+    if (s) { s.setTarget(-target); return; }
+    rowEl.style.transform = "translateX(" + (-target) + "px)";
   }
 
   /* ---------------- 顶部导航 ---------------- */
@@ -1244,6 +1259,12 @@
     q.classList.remove("out");
     q.classList.add("on");
     paint();
+    /* 刚打开直接落在正在播的那张，不要从第一张横着刷过去 */
+    var qs0 = queueScroller(), qc0 = $$("#q-row .qcard")[state.qi];
+    if (qs0 && qc0) {
+      var row0 = $("#q-row");
+      qs0.jumpTo(-(qc0.offsetLeft - (row0.clientWidth - qc0.offsetWidth) / 2));
+    }
   }
   function closeQueue() {
     if (queueClosing) return;
@@ -1261,7 +1282,7 @@
       paint();
       fsmAlign();                               // 清单关了，栈当场退回播放页
       armIdle();
-    }, 250);
+    }, 360);   /* 退场用 --dur-page 340ms，摘 .on 必须等它演完 */
   }
 
   /* ---------------- 元素 -> 数据 ---------------- */

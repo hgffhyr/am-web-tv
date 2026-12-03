@@ -139,3 +139,11 @@
   - 曲目行焦点从 `transition:none`（瞬间硬切白底）改为 0.18s 过渡；新增令牌 `--dur-focus:.18s` / `--ease-focus:cubic-bezier(.32,.72,0,1)`，详情页按钮一起复用
   - 结构变更：`index.html` 的 `#d-tracks` 内新增 `<div class="trk-inner" id="d-inner">`；渲染目标从 `#d-tracks` 改到 `#d-inner`（选择器 `#d-tracks .tr` 不变）。`style.css?v=38`、`app.js?v=41`
   - 实测（CDP `build/detscroll.js`）：连按 26 次采 290 帧 / 127 个不同位置，`#d-inner` 由 0 平滑到 −1532（正好到底）；焦点 35 行完整可见、底边与容器底重合
+- 2026-12-04 08:45
+  - 待播清单（播放页按 ↑ 出来的 `#queue`）动效对齐 tvOS：
+    1) 入场/退场原来是 `queueIn/queueOut`——`scale(.962)` + `blur(8px)`，正是用户早就否决过的"缩放+模糊换页"。改为复用 `panelIn/panelOut` 令牌，纯 opacity 交叉；`closeQueue()` 收尾定时器 250→360ms（等 340ms 演完）
+    2) 删掉 `.qcard` 逐条 `qCardIn`（28px 上浮 + 30ms 错峰），只保留标题/底部提示各一次轻微 `qHeadIn`
+    3) 左右切卡的整排位移原来靠 `transform` 赋值 + CSS `transition .28s` 追，连按会重新起跑；改为 `ScrollEngine.forEl(#q-row,{axis:'x',response:.42})`。`#q-row` 的竖向居中从 `translateY(-50%)` 改为 `top:0;bottom:0;align-items:center`，把 transform 整条让给引擎
+  - `openQueue()` 打开时 `jumpTo` 到正在播的那张（原来会从第一张横着刷过来）
+  - `.qcard` 焦点过渡并入 `--dur-focus` / `--ease-focus`
+  - 实测（CDP `build/qmove.js`）：打开后焦点卡中心 960/1920；连按 5 次右采 290 帧 / 154 个不同位置平滑收敛；关闭时 opacity 1→0、transform 全程 none（确认没有缩放/模糊）

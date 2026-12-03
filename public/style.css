@@ -484,23 +484,11 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 
 /* ---------- 待播清单 ---------- */
 #queue{position:absolute;inset:0;z-index:35;display:none;overflow:hidden}
-#queue.on{display:block;animation:queueIn .3s cubic-bezier(.4,.05,.2,1) backwards}
-#queue.out{animation:queueOut .24s cubic-bezier(.4,0,.6,1) forwards}
-#queue.on .qhead{animation:qHeadIn .32s cubic-bezier(.4,.05,.2,1) backwards}
-#queue.on .qcard{animation:qCardIn .34s cubic-bezier(.4,.05,.2,1) backwards}
-#queue.on .qcard:nth-child(1){animation-delay:0s}
-#queue.on .qcard:nth-child(2){animation-delay:.03s}
-#queue.on .qcard:nth-child(3){animation-delay:.06s}
-#queue.on .qcard:nth-child(4){animation-delay:.09s}
-#queue.on .qcard:nth-child(5){animation-delay:.12s}
-#queue.on .qcard:nth-child(n+6){animation-delay:.12s}
-#queue.on .qfoot{animation:qHeadIn .32s cubic-bezier(.4,.05,.2,1) .1s backwards}
-@keyframes queueIn{
-  from{opacity:0;transform:scale(.962);filter:blur(8px)}
-  to{opacity:1;transform:none;filter:blur(0)}}
-@keyframes queueOut{
-  from{opacity:1;transform:none;filter:blur(0)}
-  to{opacity:0;transform:scale(.978);filter:blur(7px)}}
+/* 待播清单：和播放页同一套交叉淡化令牌，不再缩放+模糊（用户明确否决过那种换页） */
+#queue.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
+#queue.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
+#queue.on .qhead{animation:qHeadIn .3s var(--ease-page) backwards}
+#queue.on .qfoot{animation:qHeadIn .3s var(--ease-page) .06s backwards}
 @keyframes qCardIn{
   from{opacity:0;transform:translateY(28px) scale(.965)}
   to{opacity:1;transform:none}}
@@ -511,11 +499,12 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #queue .qhead{position:absolute;left:0;right:0;top:70px;text-align:center;font-size:20px;letter-spacing:.2em;
   color:rgba(255,255,255,.45);text-transform:uppercase}
 #queue .qrow{
-  position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
-  display:flex;gap:56px;align-items:flex-start;padding:0 140px;
-  transition:transform .28s cubic-bezier(.4,.05,.2,1);
+  position:absolute;left:0;right:0;top:0;bottom:0;
+  display:flex;gap:56px;align-items:center;padding:0 140px;
+  will-change:transform;   /* 横向位移由 ScrollEngine 写，竖向居中交给 flex，两不相干 */
 }
-#queue .qcard{flex:0 0 auto;width:330px;text-align:center;transition:transform .2s ease}
+#queue .qcard{flex:0 0 auto;width:330px;text-align:center;
+  transition:transform var(--dur-focus) var(--ease-focus),opacity var(--dur-focus) var(--ease-focus)}
 #queue .qcard .a{width:330px;height:330px;border-radius:18px;overflow:hidden;background:#232327;
   box-shadow:0 24px 60px rgba(0,0,0,.55)}
 #queue .qcard .a img{width:100%;height:100%;object-fit:cover;display:block}
