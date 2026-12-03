@@ -15,7 +15,7 @@
 param(
     [switch]$SelfTest,
     [string]$Repo,
-    [ValidateSet('', 'diag', 'fix')][string]$AutoAction = ''
+    [ValidateSet('', 'diag', 'fix', 'tunnel')][string]$AutoAction = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -113,7 +113,7 @@ $form.Controls.Add($btnBrowse)
 $btnDiag = New-Object System.Windows.Forms.Button
 $btnDiag.Text = '开始诊断'
 $btnDiag.Location = New-Object System.Drawing.Point(18, 112)
-$btnDiag.Size = New-Object System.Drawing.Size(150, 34)
+$btnDiag.Size = New-Object System.Drawing.Size(140, 34)
 $btnDiag.BackColor = $C_ACCENT
 $btnDiag.ForeColor = [Drawing.Color]::White
 $btnDiag.FlatStyle = 'Flat'
@@ -122,24 +122,33 @@ $form.Controls.Add($btnDiag)
 
 $btnFix = New-Object System.Windows.Forms.Button
 $btnFix.Text = '一键修复'
-$btnFix.Location = New-Object System.Drawing.Point(176, 112)
-$btnFix.Size = New-Object System.Drawing.Size(150, 34)
+$btnFix.Location = New-Object System.Drawing.Point(166, 112)
+$btnFix.Size = New-Object System.Drawing.Size(140, 34)
 $btnFix.FlatStyle = 'System'
 $form.Controls.Add($btnFix)
 
 $btnUndo = New-Object System.Windows.Forms.Button
 $btnUndo.Text = '撤销所有改动'
-$btnUndo.Location = New-Object System.Drawing.Point(334, 112)
-$btnUndo.Size = New-Object System.Drawing.Size(150, 34)
+$btnUndo.Location = New-Object System.Drawing.Point(314, 112)
+$btnUndo.Size = New-Object System.Drawing.Size(140, 34)
 $btnUndo.FlatStyle = 'System'
 $form.Controls.Add($btnUndo)
 
 $btnOpenDir = New-Object System.Windows.Forms.Button
 $btnOpenDir.Text = '打开工具目录'
-$btnOpenDir.Location = New-Object System.Drawing.Point(492, 112)
-$btnOpenDir.Size = New-Object System.Drawing.Size(150, 34)
+$btnOpenDir.Location = New-Object System.Drawing.Point(462, 112)
+$btnOpenDir.Size = New-Object System.Drawing.Size(130, 34)
 $btnOpenDir.FlatStyle = 'System'
 $form.Controls.Add($btnOpenDir)
+$btnTunnel = New-Object System.Windows.Forms.Button
+$btnTunnel.Text = '开启 GitHub 通道'
+$btnTunnel.Location = New-Object System.Drawing.Point(600, 112)
+$btnTunnel.Size = New-Object System.Drawing.Size(224, 34)
+$btnTunnel.FlatStyle = 'Flat'
+$btnTunnel.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(190, 195, 205)
+$btnTunnel.BackColor = [Drawing.Color]::FromArgb(232, 244, 236)
+$btnTunnel.ForeColor = $C_TEXT
+$form.Controls.Add($btnTunnel)
 
 # 代理行
 $lblProxy = New-Object System.Windows.Forms.Label
@@ -244,12 +253,90 @@ function Set-Busy {
     param([bool]$Busy)
     $script:Busy = $Busy
     $enabled = -not $Busy
-    foreach ($b in @($btnDiag, $btnFix, $btnUndo, $btnApplyProxy, $btnClearProxy, $btnBrowse, $btnOpenDir)) {
+    foreach ($b in @($btnDiag, $btnFix, $btnUndo, $btnApplyProxy, $btnClearProxy, $btnBrowse, $btnOpenDir, $btnTunnel)) {
         $b.Enabled = $enabled
     }
     $form.Cursor = if ($Busy) { [System.Windows.Forms.Cursors]::WaitCursor } else { [System.Windows.Forms.Cursors]::Default }
 }
 
+# ---------------------------------------------------------------- GitHub 通道
+$script:TunnelPort = 7899
+
+function Find-TunnelExe {
+    $cands = @(
+        (Join-Path $PSScriptRoot 'github-tunnel\GitHubTunnel.exe'),
+        (Join-Path $PSScriptRoot '..\github-tunnel\GitHubTunnel.exe')
+    )
+    foreach ($c in $cands) { if (Test-Path -LiteralPath $c) { return (Resolve-Path -LiteralPath $c).Path } }
+    return $null
+}
+
+function Find-GitExe {
+    foreach ($c in @(
+        (Join-Path $env:USERPROFILE 'Tools\MinGit\cmd\git.exe'),
+        "$env:ProgramFiles\Git\cmd\git.exe",
+        "${env:ProgramFiles(x86)}\Git\cmd\git.exe",
+        "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe"
+    )) { if (Test-Path -LiteralPath $c) { return $c } }
+    $g = Get-Command git.exe -ErrorAction SilentlyContinue
+    if ($g) { return $g.Source }
+    return $null
+}
+
+function Set-RepoProxy {
+    param([string]$RepoPath, [string]$ProxyUrl)
+    $g = Find-GitExe
+    if (-not $g) { return $false }
+    if ($ProxyUrl -eq 'off') {
+        & $g -C $RepoPath config --local --unset-all http.proxy 2>$null
+        & $g -C $RepoPath config --local --unset-all https.proxy 2>$null
+        return $true
+    }
+    & $g -C $RepoPath config --local --replace-all http.proxy $ProxyUrl
+    & $g -C $RepoPath config --local --replace-all https.proxy $ProxyUrl
+    return ($LASTEXITCODE -eq 0)
+}
+function Get-TunnelStatus {
+    try {
+        return Invoke-RestMethod -Uri "http://127.0.0.1:$($script:TunnelPort)/_status" -TimeoutSec 2
+    }
+    catch { return $null }
+}
+
+function Start-Tunnel {
+    if (Get-TunnelStatus) { return $true }
+    $exe = Find-TunnelExe
+    if (-not $exe) { Add-LogLine '  [FAIL] 找不到 GitHubTunnel.exe'; return $false }
+    Start-Process -FilePath $exe -WindowStyle Hidden | Out-Null
+    for ($i = 0; $i -lt 25; $i++) {
+        Start-Sleep -Milliseconds 250
+        if (Get-TunnelStatus) { return $true }
+    }
+    return $false
+}
+
+function Stop-Tunnel {
+    $exe = Find-TunnelExe
+    foreach ($p in @(Get-Process GitHubTunnel -ErrorAction SilentlyContinue)) {
+        try { $p.Kill() } catch { }
+    }
+    Start-Sleep -Milliseconds 600
+    return (-not (Get-TunnelStatus))
+}
+
+function Update-TunnelButton {
+    $st = Get-TunnelStatus
+    if ($st) {
+        $btnTunnel.Text = "关闭 GitHub 通道  :$($script:TunnelPort)"
+        $btnTunnel.BackColor = [Drawing.Color]::FromArgb(222, 240, 228)
+        $btnTunnel.ForeColor = [Drawing.Color]::FromArgb(0, 122, 61)
+    }
+    else {
+        $btnTunnel.Text = '开启 GitHub 通道'
+        $btnTunnel.BackColor = [Drawing.Color]::FromArgb(232, 244, 236)
+        $btnTunnel.ForeColor = $C_TEXT
+    }
+}
 # ---------------------------------------------------------------- 异步执行
 function Start-Doctor {
     param([string[]]$ArgList, [string]$ActionName)
@@ -416,6 +503,62 @@ $btnApplyProxy.add_Click({
 $btnClearProxy.add_Click({
     Start-Doctor -ArgList @('-Repo', $txtRepo.Text.Trim(), '-SetProxy', 'off') -ActionName '清除代理'
 })
+$btnTunnel.add_Click({
+    $repoPath = $txtRepo.Text.Trim()
+    $st = Get-TunnelStatus
+    if ($st) {
+        $r = [System.Windows.Forms.MessageBox]::Show(
+            "关闭通道会同时清除当前仓库的代理配置，git 将回到直连。`n`n继续？",
+            '关闭 GitHub 通道', 'YesNo', 'Question')
+        if ($r -eq [System.Windows.Forms.DialogResult]::Yes) {
+            if (Stop-Tunnel) {
+                Update-TunnelButton
+                if ($repoPath) {
+                    Set-RepoProxy -RepoPath $repoPath -ProxyUrl 'off' | Out-Null
+                    Add-LogLine '  [OK] 通道已停止，已清除当前仓库代理'
+                }
+                else {
+                    Add-LogLine '  [OK] 通道已停止'
+                }
+                else {
+                    Add-LogLine '  [OK] GitHub 通道已停止'
+                }
+            }
+            else {
+                Add-LogLine '  [FAIL] 通道停止失败，可能有其它进程占用端口'
+            }
+        }
+    }
+    else {
+        if (-not (Find-TunnelExe)) {
+            Add-LogLine '  [FAIL] 找不到 github-tunnel\GitHubTunnel.exe'
+            Add-LogLine '         请把 github-tunnel 文件夹与本程序放在同一目录'
+            return
+        }
+        $ok = Start-Tunnel
+        Update-TunnelButton
+        if (-not $ok) {
+            Add-LogLine '  [FAIL] 通道启动失败（端口被占用或程序被拦截）'
+            return
+        }
+        $proxyUrl = "http://127.0.0.1:$($script:TunnelPort)"
+        if ($repoPath) {
+            if (Set-RepoProxy -RepoPath $repoPath -ProxyUrl $proxyUrl) {
+                Add-LogLine "  [OK] 通道已启动：$proxyUrl"
+                Add-LogLine "  [OK] 已写入当前仓库 http.proxy / https.proxy"
+                Start-Doctor -ArgList @('-Repo', $repoPath) -ActionName "通道验证 ($proxyUrl)"
+            }
+            else {
+                Add-LogLine "  [OK] 通道已启动：$proxyUrl"
+                Add-LogLine '  [FAIL] 写入 git 代理失败，请检查 git 是否可用'
+            }
+        }
+        else {
+            Add-LogLine "  [OK] 通道已启动：$proxyUrl"
+            Add-LogLine '         选择仓库目录后可自动写入 git 代理'
+        }
+    }
+})
 $btnOpenDir.add_Click({
     $p = if ($script:DoctorPath) { Split-Path -Parent $script:DoctorPath } else { $PSScriptRoot }
     Start-Process explorer.exe $p
@@ -462,18 +605,22 @@ else {
     Add-LogLine "  引擎：$($script:DoctorPath)"
 }
 
-if ($AutoAction) {
-    $form.add_Shown({
-        $repoArg = $txtRepo.Text.Trim()
-        if (-not $repoArg) { return }
-        if ($AutoAction -eq 'fix') {
-            Start-Doctor -ArgList @('-Repo', $repoArg, '-Fix') -ActionName '一键修复'
-        }
-        else {
-            Start-Doctor -ArgList @('-Repo', $repoArg) -ActionName '诊断'
-        }
-    })
-}
+$form.add_Shown({
+    Update-TunnelButton
+    if (-not $AutoAction) { return }
+    $repoArg = $txtRepo.Text.Trim()
+    if ($AutoAction -eq 'tunnel') {
+        $btnTunnel.PerformClick()
+        return
+    }
+    if (-not $repoArg) { return }
+    if ($AutoAction -eq 'fix') {
+        Start-Doctor -ArgList @('-Repo', $repoArg, '-Fix') -ActionName '一键修复'
+    }
+    else {
+        Start-Doctor -ArgList @('-Repo', $repoArg) -ActionName '诊断'
+    }
+})
 
 if ($SelfTest) {
     $null = $form.CreateControl()

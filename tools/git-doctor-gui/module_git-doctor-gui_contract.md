@@ -30,6 +30,7 @@ tools/git-doctor/README.md                     引擎说明
 ```
 public/**            TV 应用前端资源
 tools/launcher.cs    启动器源码
+tools/github-tunnel/ GitHub 通道，按其自有契约 module_github-tunnel_contract.md 只读引用
 tools/*.ps1          音量、WLAN、窗口控制等既有脚本
 package.json 等根级配置
 ```
@@ -79,6 +80,24 @@ package.json 等根级配置
 | `Apply-HostsFix` | `-Net <object>` | `bool`，需 UAC |
 | `Apply-SshFix` | `-WorkDir`、`-RemoteUrl` | `object`，字段 `AuthOk/PublicKey/Created/RemoteUrl/SshOutput` |
 
+### 3.5 GitHub 通道联动（依赖 `tools/github-tunnel/`）
+
+按钮「开启 GitHub 通道」按以下顺序执行，任一环节失败即在日志给出原因并停止，不吞异常：
+
+1. `Start-Process <exe> -WindowStyle Hidden` 拉起 `GitHubTunnel.exe`（路径：同目录 `../github-tunnel/GitHubTunnel.exe`，桌面部署时为 `github-tunnel\GitHubTunnel.exe`）；
+2. 轮询 `http://127.0.0.1:7899/_status`，最多 25 次 × 250ms，等到 `ok=true`；
+3. 直接写仓库 `http.proxy` / `https.proxy` 为 `http://127.0.0.1:7899`（`Set-RepoProxy`，不走引擎，避免再跑一遍 25 秒诊断）；
+4. 触发一次诊断做连通性验证。
+
+再次点击（按钮变为「关闭 GitHub 通道 :7899」）执行：`Stop-Tunnel` 结束进程 → 清除仓库代理配置。
+
+| 函数 | 入参 | 返回 |
+| --- | --- | --- |
+| `Find-GitExe` | 无 | `string`，按 PATH / `%USERPROFILE%\Tools` / Program Files 顺序查找 |
+| `Set-RepoProxy` | `-Repo`、`-ProxyUrl`（空串表示清除） | `bool` |
+| `Start-Tunnel` | `-ExePath` | `bool` |
+| `Stop-Tunnel` | 无 | `bool` |
+
 ## 4. 全局变量
 
 本模块**不定义也不读写**项目级全局变量。仅使用进程内脚本作用域变量：
@@ -102,6 +121,7 @@ package.json 等根级配置
 | git.exe | Git for Windows / MinGit | 执行 git 命令 | 是 |
 | `curl.exe` | Windows 10 1803+ 自带 | GitHub 证书校验 | 否，缺失时跳过证书校验 |
 | OpenSSH `ssh` / `ssh-keygen` | Windows 可选功能 | SSH 443 通道 | 否，仅 Ssh 模式需要 |
+| `GitHubTunnel.exe` | 本仓库 `tools/github-tunnel/`，契约 v1.0 | 「开启 GitHub 通道」按钮 | 否，缺失时按钮报错并提示路径 |
 
 无第三方模块、无 npm 包、无 Python 依赖。
 
@@ -138,3 +158,4 @@ package.json 等根级配置
 | 时间 | 修改内容 |
 | --- | --- |
 | 2026-12-03 | 初版。WinForms 界面封装 git-doctor 引擎；异步 runspace + 队列实现实时彩色日志；按钮：开始诊断 / 一键修复 / 撤销所有改动 / 应用代理 / 清除代理 / 打开工具目录；F5、F6 快捷键；记住上次仓库路径；`-SelfTest`、`-AutoAction` 两个校验入口。修复数组 splatting 导致 `-Repo` 值错绑到 `-Mode` 的问题，改为哈希表传参。 |
+| 2026-12-03 | 增加 GitHub 通道联动（见 3.5）：新增「开启 / 关闭 GitHub 通道」按钮、`Start-Tunnel` / `Stop-Tunnel` / `Set-RepoProxy` / `Find-GitExe`；`-AutoAction` 增加 `tunnel` 取值用于无人值守回归；依赖 `tools/github-tunnel/`（契约 v1.0）。桌面部署目录新增 `github-tunnel\` 子目录。 |
