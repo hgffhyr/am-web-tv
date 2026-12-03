@@ -1771,6 +1771,21 @@
 
   /* 用布局坐标算，不用 getBoundingClientRect：动画进行中 rect 是滞后的，
      连续按键时会越算越偏，最后一行直接滚出可视区 */
+  /* 资料库内容的竖向位移：也是同一个 Apple 弹簧。
+     原来靠 dataset.ty 记一个"意图值"+ CSS transition .26s 追，
+     按键连发时 CSS 还在半路，写进去的 y 已经和屏幕对不上，就会一顿一顿 */
+  var libScroll = null, libScrollEl = null;
+  function libScroller(wrap) {
+    if (!wrap || !window.ScrollEngine) return null;
+    if (!libScroll || libScrollEl !== wrap) {
+      if (libScroll && libScrollEl !== wrap) libScroll.stop();   // 换分类后旧容器已脱离文档
+      libScroll = ScrollEngine.forEl(wrap, { axis: "y", response: 0.42, damping: 1 });
+      libScroll.setEl(wrap);
+      libScrollEl = wrap;
+      libScroll.sync();
+    }
+    return libScroll;
+  }
   function libKeepVisible(el) {
     var box = $("#l-content");
     var wrap = el.parentElement;
@@ -1779,7 +1794,8 @@
     var vh = box.clientHeight;
     var rel = el.offsetTop - wrap.offsetTop;      // 元素在列表/网格里的位置
     var h = el.offsetHeight;
-    var y = parseFloat(wrap.dataset.ty || "0");
+    var s = libScroller(wrap);
+    var y = s ? s.pos() : parseFloat(wrap.dataset.ty || "0");
     /* 底部让出渐隐区（84px），否则焦点行会被黑色渐变压暗 */
     var bottomInset = isList ? 84 : 10;
 
@@ -1792,7 +1808,8 @@
     if (y < minY) y = minY;
     if (y > 0) y = 0;
 
-    wrap.style.transform = "translate(0," + y + "px)";
+    if (s) { s.setTarget(y); }
+    else { wrap.style.transform = "translate(0," + y + "px)"; }
     wrap.dataset.ty = y;
   }
 

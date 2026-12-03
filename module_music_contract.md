@@ -147,3 +147,10 @@
   - `openQueue()` 打开时 `jumpTo` 到正在播的那张（原来会从第一张横着刷过来）
   - `.qcard` 焦点过渡并入 `--dur-focus` / `--ease-focus`
   - 实测（CDP `build/qmove.js`）：打开后焦点卡中心 960/1920；连按 5 次右采 290 帧 / 154 个不同位置平滑收敛；关闭时 opacity 1→0、transform 全程 none（确认没有缩放/模糊）
+- 2026-12-04 09:20
+  - 资料库（`#library`：专辑 / 歌曲 / 最近喜欢 三个分类）动效对齐 tvOS：
+    1) 去掉 `#library.on .lcard/.lrow` 的逐条 `qCardIn` 级联（28px 上浮 + 30ms 错峰）。卡片随整页 crossfade 一起出现
+    2) 换分类（左栏切「专辑 / 歌曲 / 最近喜欢」）原来是 `innerHTML` 瞬间替换。现在 `.lgrid`/`.llist` 带 `libIn`（0.24s 纯 opacity，`--ease-page` 曲线）；**只动 opacity，因为这两个容器的 transform 归 ScrollEngine，动画不能碰**
+    3) 内容竖向位移从「`dataset.ty` 记意图值 + CSS `transition:transform .26s` 追」改为 `ScrollEngine.forEl(wrap,{axis:'y',response:.42})`；`libKeepVisible()` 读 `pos()` 而不是 `dataset.ty`（连按时屏幕上的真实位置才算得对）。换分类后容器是新建的，`libScroller()` 检测到元素变化会 `stop()` 旧的再绑定新的
+    4) 焦点过渡并令牌：`.lcat` / `.lrow` / `.lcard` / `.lcard .a` 全部 `--dur-focus` + `--ease-focus`。`.lcard` 原来的 `transform .18s` 只写在 `.focus` 里，取消焦点时是瞬间缩回，现在常驻
+  - 实测（CDP `build/libmove.js`）：切分类 opacity 1→0→0.18→0.41→0.68→…→1；专辑网格连按采 247 帧 / 204 个不同位移；歌曲列表 255 帧 / 94 个不同位移。`build/lyr3.js`、`build/fx.js`、`build/plmove.js` 回归通过

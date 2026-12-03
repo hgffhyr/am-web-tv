@@ -367,7 +367,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #library .lcats{width:280px;flex:0 0 auto;display:flex;flex-direction:column;gap:4px}
 #library .lcat{
   height:60px;display:flex;align-items:center;padding:0 22px;border-radius:14px;
-  font-size:21px;color:rgba(255,255,255,.62);transition:background .16s,color .16s,transform .16s;
+  font-size:21px;color:rgba(255,255,255,.62);
+  transition:background var(--dur-focus) var(--ease-focus),color var(--dur-focus) var(--ease-focus),
+    transform var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus) var(--ease-focus);
 }
 #library .lcat.on{color:#fff;background:rgba(255,255,255,.07);font-weight:600}
 #library .lcat.focus{background:#fff;color:#17171a;transform:scale(1.02);box-shadow:0 0 0 3px rgba(255,255,255,.5)}
@@ -381,22 +383,28 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 }
 #library .lgrid{
   display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));gap:32px 28px;
-  transition:transform .26s cubic-bezier(.4,.05,.2,1);
+  transition:none;        /* 位移交给 ScrollEngine，纵向位置连续 */
 }
-#library .lcard{min-width:0}
+/* 换分类（专辑/艺人/喜欢的歌…）时内容整块淡进来，不是瞬间替换。
+   只动 opacity：.lgrid/.llist 的 transform 归 ScrollEngine，动画不能碰 */
+@keyframes libIn{ from{opacity:0} to{opacity:1} }
+#library .lgrid,#library .llist{animation:libIn .24s var(--ease-page) both}
+#library .lcard{min-width:0;transition:transform var(--dur-focus) var(--ease-focus)}
 #library .lcard .a{width:100%;aspect-ratio:1;border-radius:16px;overflow:hidden;background:#232327;
-  box-shadow:0 12px 30px rgba(0,0,0,.45)}
+  box-shadow:0 12px 30px rgba(0,0,0,.45);
+  transition:box-shadow var(--dur-focus) var(--ease-focus)}
 #library .lcard .a img{width:100%;height:100%;object-fit:cover;display:block}
 #library .lcard .t{font-size:16px;font-weight:600;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #library .lcard .s{font-size:13px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #library .lcard.focus .a{box-shadow:0 0 0 4px #fff,0 20px 44px rgba(0,0,0,.6)}
-#library .lcard.focus{transform:scale(1.05);transition:transform .18s}
+#library .lcard.focus{transform:scale(1.05)}
 
 #library .llist{display:flex;flex-direction:column;gap:6px;
   padding-bottom:88px;   /* 给底部渐隐留位置，最后一行也要能滚上来露脸 */
-  transition:transform .26s cubic-bezier(.4,.05,.2,1)}
+  transition:none}
 #library .lrow{display:flex;align-items:center;gap:18px;height:74px;padding:0 18px;border-radius:14px;
-  transition:background .16s,box-shadow .16s}
+  transition:background var(--dur-focus) var(--ease-focus),color var(--dur-focus) var(--ease-focus),
+    box-shadow var(--dur-focus) var(--ease-focus)}
 #library .lrow .no{width:30px;text-align:right;font-size:15px;color:var(--dim);font-variant-numeric:tabular-nums}
 #library .lrow .a{width:52px;height:52px;border-radius:10px;overflow:hidden;background:#2a2a2f;flex:0 0 auto}
 #library .lrow .a img{width:100%;height:100%;object-fit:cover;display:block}
@@ -647,14 +655,16 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
    所以底层绝不压暗：这些页面和货架同属 #stage 子树，压 #stage 等于把页面
    自己也拉暗——之前播放页/资料库/歌单发黑就是这个原因。交叉只发生在覆盖层。
    注意 #stage 的 transform 是 JS 写的等比缩放（1920 适配），不能碰 */
-/* 面板里的块跟着一起上浮，最前面几张错峰 */
-#detail.on .d-head,#detail.on .d-list{animation:qHeadIn .3s cubic-bezier(.4,.05,.2,1) backwards}
-#library.on .l-cats,#account.on .ahead,#menu.on .mhead{animation:qHeadIn .28s cubic-bezier(.4,.05,.2,1) backwards}
-#library.on .lcard,#library.on .lrow,#menu.on .mi{animation:qCardIn .3s cubic-bezier(.4,.05,.2,1) backwards}
-#library.on .lcard:nth-child(2),#menu.on .mi:nth-child(2){animation-delay:.03s}
-#library.on .lcard:nth-child(3),#menu.on .mi:nth-child(3){animation-delay:.06s}
-#library.on .lcard:nth-child(4),#menu.on .mi:nth-child(4){animation-delay:.09s}
-#library.on .lcard:nth-child(n+5){animation-delay:.12s}
+/* 面板里的块跟着一起上浮，最前面几张错峰。
+   资料库的卡片/行不再单独入场——它们由 .lgrid/.llist 的整块淡化带进来，
+   逐条 matchMedia 级联在 tvOS 上是没有的 */
+#detail.on .d-head,#detail.on .d-list{animation:qHeadIn .3s var(--ease-page) backwards}
+#library.on .lhead,#account.on .ahead,#menu.on .mhead{animation:qHeadIn .3s var(--ease-page) backwards}
+#menu.on .mi{animation:qCardIn .3s var(--ease-page) backwards}
+#menu.on .mi:nth-child(2){animation-delay:.03s}
+#menu.on .mi:nth-child(3){animation-delay:.06s}
+#menu.on .mi:nth-child(4){animation-delay:.09s}
+#menu.on .mi:nth-child(n+5){animation-delay:.12s}
 @media (prefers-reduced-motion: reduce){
   #detail.on,#player.on,#library.on,#account.on,#menu.on,
   #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out,
