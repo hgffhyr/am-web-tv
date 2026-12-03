@@ -704,3 +704,12 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 }
 /* 沉浸态（播放页）鼠标隐藏：body.nocursor 由 app.js 加/去 */
 html.nocursor, html.nocursor *, body.nocursor, body.nocursor *{ cursor: none !important; }
+
+/* ── 按下态（tvOS highlighted）：按下缩一点、压暗，150ms 弹回 ── */
+.card,.trow,.pill,.tab{
+  transition:transform .22s cubic-bezier(.34,.8,.25,1),filter .22s ease,box-shadow .22s ease;
+}
+.card.pressed,.trow.pressed,.pill.pressed,.tab.pressed{
+  transform:scale(.965)!important;
+  filter:brightness(.88);
+}

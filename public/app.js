@@ -1204,10 +1204,12 @@
   function activateFocused() {
     if (state.row === 0) {
       var topEl = (rows[0] || [])[state.col];
-      if (topEl && topEl.id === "tab-plist") { openPL(); return; }
-      if (state.col < 4 && !topEl) { switchTab(state.col); return; }
-      if (state.col < 4 && topEl && topEl.closest("#tabs")) { switchTab(state.col); return; }
-      if (topEl) topEl.click();
+      if (!topEl) { if (state.col < 4) switchTab(state.col); return; }
+      if (topEl.id === "tab-plist") { openPL(); return; }
+      if (topEl.id === "tab-playing") { openPlayerOnly(); return; }
+      if (topEl.id === "tab-account") { openAccount(); return; }
+      if (state.col < 4 && topEl.closest("#tabs")) { switchTab(state.col); return; }
+      topEl.click();
       return;
     }
     var el = rows[state.row] && rows[state.row][state.col];
@@ -1250,10 +1252,21 @@
       if (el && state.row > 0) openMenu(el);
     }, 550);
   }
+  /* 按下反馈（tvOS 的 UIControl.State.highlighted）：按下瞬间缩一下、压暗，马上弹回。
+     激活本身已经在 keydown 里由状态机执行，这里只负责这一下视觉脉冲。 */
+  function pressPulse() {
+    var el = document.querySelector("#inner .focus") || document.querySelector(".focus");
+    if (!el) return;
+    el.classList.add("pressed");
+    clearTimeout(pressPulse._t);
+    pressPulse._t = setTimeout(function () { el.classList.remove("pressed"); }, 150);
+  }
+
   document.addEventListener("keyup", function (e) {
-    if (e.key !== "Enter" || state.mode !== "grid") return;
+    /* keyup 不再负责激活：激活统一在 keydown 的状态机 ok 分支里，
+       免得两条路径抢着执行、或者 keyup 丢了就整页按不动。 */
+    if (e.key !== "Enter") return;
     clearTimeout(pressTimer);
-    if (!longFired) activateFocused();
     longFired = false;
   });
 
@@ -1891,7 +1904,7 @@
         if (window.FSM && FSM.key(act, e)) {
           e.preventDefault();
           var afterNode = scId ? currentNodeId(scId) : null;
-          if (act === "ok") sndSelect();
+          if (act === "ok") { sndSelect(); pressPulse(); }
           else if (act === "back") sndBack();
           else if (beforeNode !== afterNode) sndMove();
           return;
@@ -2330,14 +2343,9 @@
         return true;
       }
       if (a === "ok") {
-        if (state.row === 0) {
-          var topBtn = (rows[0] || [])[state.col];
-          if (topBtn && topBtn.id === "tab-plist") openPL();
-          else if (state.col < 4) switchTab(state.col);
-          else if (topBtn) topBtn.click();
-          return true;
-        }
-        startLongPress();
+        /* 激活只有这一条路：不管焦点在 tab 还是卡片，都走 activateFocused。
+           以前这里 row>0 只开长按计时、真正激活挂在 keyup 上，keyup 一丢就"按了没反应"。 */
+        activateFocused();
         return true;
       }
       return false;
@@ -2348,6 +2356,9 @@
   FSM.define("music.player", {
     page: "nowplaying",
     focusClass: "",
+    /* 控制栏是一行横排的点位，必须按网格算左右；不加这个只有上下能动，
+       播放页就会出现"左右键按不动、Enter 一直落在同一个键上" */
+    grid: true,
     nodes: function () {
       if (state.collapsed) return [];
       if (state.qFocus) return [{ id: "qbtn", row: 0, col: 4 }];
