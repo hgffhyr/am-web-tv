@@ -353,6 +353,11 @@
 
   function paintFocus() {
     if (state.mode === "plist") return;      // 播放列表自己画焦点
+    if (state.mode === "account") {          // 账号弹窗：焦点只在它自己的按钮上，不许落到背后的货架
+      var abs = $$("#a-body .abtn");
+      if (abs[ACC.i]) abs[ACC.i].classList.add("focus");
+      return;
+    }
     if (state.mode === "menu") {
       var mis = $$("#m-items .mi");
       if (mis[state.mi]) mis[state.mi].classList.add("focus");
@@ -1832,24 +1837,30 @@
   }
 
   /* ---------------- 账号（电视内登录，不跳转） ---------------- */
-  var ACC = { poll: null, key: "" };
+  var ACC = { poll: null, key: "", i: 1 };
 
   function openAccount() {
     state.mode = "account";
+    ACC.i = 1;                       /* 默认落在主按钮「回首页刷新」，跟 tvOS 一样 */
     panelIn("account");
-    renderAccount();
+    renderAccount().then(function () {
+      if (state.mode !== "account") return;
+      paint();
+      fsmAlign();                    /* 把状态机压上 account 层，焦点才会真的停在按钮上 */
+    });
   }
   function closeAccount() {
     clearInterval(ACC.poll);
     panelOut("account");
     state.mode = "grid";
     paint();
+    fsmAlign();                      /* 收栈回货架，否则下一次方向键还留在账号层 */
   }
 
   async function renderAccount() {
     try {
       var st = await (await fetch("/json/nm/state")).json();
-      if (!st.loggedIn) { renderNMQR(); return; }
+      if (!st.loggedIn) { await renderNMQR(); return; }
       $("#a-body").innerHTML =
         '<div class="astate"><div class="adot ok">✓</div><div>' +
         '<div class="at">' + esc(st.nickname || "已登录") + '</div>' +
@@ -1862,7 +1873,9 @@
         toast("已退出");
         closeAccount();
       };
-      $("#nm-home").onclick = function () { closeAccount(); location.reload(); };
+      /* 回首页刷新：直接换成干净的 /music，别 reload 当前地址——带 ?view=account 刷新会又把弹窗打开。
+         replace 而不是 assign，历史里也不留这一层，退不回来。 */
+      $("#nm-home").onclick = function () { closeAccount(); location.replace("/music"); };
     } catch (e) { toast("账号服务连接失败"); }
   }
 
@@ -2718,6 +2731,32 @@
     }
   });
 
+  /* 账号弹窗：两枚按钮一行（退出登录 / 回首页刷新），左右切、Enter 执行、Esc 关闭。
+     以前这里没有 scope，fsmAlign 会把栈按回货架，方向键和 Enter 全打在背后的卡片上，
+     弹窗里的按钮又只有 onclick —— 键盘/遥控器点不到，就是"两个按钮不能点 + 能操作背后元素"。 */
+  FSM.define("music.account", {
+    page: "account",
+    grid: true,
+    wrap: false,
+    focusClass: "focus",
+    nodes: function () {
+      return $$("#a-body .abtn").map(function (el, i) { return { id: "a" + i, row: 0, col: i, el: el }; });
+    },
+    onEnter: function (n) {
+      if (!n) return;
+      ACC.i = n.id === "a1" ? 1 : 0;
+    },
+    onKey: function (a) {
+      if (a === "ok") {
+        var el = $$("#a-body .abtn")[ACC.i];
+        if (el && el.onclick) el.onclick();
+        return true;
+      }
+      if (a === "back") { closeAccount(); return true; }
+      return false;
+    }
+  });
+
   /* 退出确认：左取消 / 右退出 */
   FSM.define("music.quit", {
     page: "quit",
@@ -2744,12 +2783,12 @@
        所以 zone 优先于 mode 判断 */
     if (state.zone === "lyrics" && state.mode !== "grid") return "music.lyrics";
     if (state.mode === "player") return state.zone === "lyrics" ? "music.lyrics" : "music.player";
-    if (state.mode === "library") return LIB.zone === "cat" ? "music.lib.cat" : "music.lib.content";
-    if (state.mode === "grid") return "music.grid";
+    if (state.mode === "library") return LIB.zone === "cat" ? "music.lib.cat" : "music.lib.content";    if (state.mode === "grid") return "music.grid";
     if (state.mode === "detail") return "music.detail";
     if (state.mode === "queue") return "music.queue";
     if (state.mode === "menu") return "music.menu";
     if (state.mode === "plist") return "music.plist";
+    if (state.mode === "account") return "music.account";
     if (state.mode === "quit") return "music.quit";
     return "";
   }
@@ -2762,6 +2801,7 @@
     if (scopeId === "music.lib.cat") return "c" + LIB.cat;
     if (scopeId === "music.lib.content") return "i" + libIndex();
     if (scopeId === "music.quit") return QUIT.i ? "yes" : "no";
+    if (scopeId === "music.account") return "a" + (ACC.i ? 1 : 0);
     return null;
   }
   /* 当前视图在状态机里应该是几层：栈底货架，往上逐层压。

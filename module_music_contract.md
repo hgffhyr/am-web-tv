@@ -180,3 +180,13 @@
   - 仍只用独立 `scale`/`translate`：`.pl-card.focus` 的 `transform:scale(1.02)` 与 `#pl-row` 的 ScrollEngine 位移都不受影响。`.pl-card` 常态 `opacity:.86` 未在动画里覆盖，避免入场结束把焦点卡压成半透明。
   - `openPL()` 在 `remove("out")` 后补 `void el.offsetWidth`，保证重进时动画重新起播。
   - 实测（`build/plpop.js`）：点「播放列表」后 `.pl-card` `scale .86 → .93 @61ms → .977 @111ms → 1 @380ms`，21 个中间值，无跳帧。
+- 2026-12-04 11:58
+  - 修账号弹窗（`#account`）两个 bug：①「退出登录 / 回首页刷新」用键盘/遥控器点不到；②弹窗打开时方向键和 Enter 会打在背后的货架上。
+  - 根因同一个：`currentScopeId()` 没有 `account` 分支，`wantStack()` 于是把栈按回 `["music.grid"]`，`fsmAlign()` 每按一次键都把栈收成货架，`FSM.key()` 全部作用在背景网格上；弹窗按钮只有鼠标 `onclick`，压根没进状态机。
+  - 修法：`currentScopeId()` 增 `music.account`（`wantStack` 走「单层模态」分支）；新增 `FSM.define("music.account")`，节点从 `#a-body .abtn` 取（`a0` 退出登录、`a1` 回首页刷新），`grid:true` 一行两列，`focusClass:"focus"`，`onEnter` 同步 `ACC.i`，`onKey` 的 ok 直接调用对应按钮的 `onclick`、back 关闭弹窗。
+  - `paintFocus()` 增 `account` 分支：焦点只画在 `.abtn` 上，不再落到背景卡片。`openAccount()` 渲染完调 `fsmAlign()`（默认落在主按钮 `a1`），`closeAccount()` 关闭后也调 `fsmAlign()` 把栈收回货架，否则下一次方向键还停在账号层。
+  - `ACC` 增加 `i`；`renderAccount()` 的未登录分支改为 `await renderNMQR()`，保证二维码渲染完再对齐栈。
+  - 实测（CDP `build/acc.js`）：打开 `stack=[grid, account]`、焦点 `nm-home:F`；← → `a0`/`a1` 来回切、↓ 不动；栈里 `music.grid` 的 node 始终 `g1_0`（背景没被操作）；Esc 后栈只剩 grid、焦点回到背景卡片，再按 → 正常 `g1_0 → g1_1`。
+- 2026-12-04 12:06
+  - 「回首页刷新」不再 `location.reload()`：reload 会沿用当前地址，从 `?view=account` 这类入口进来时刷新后账号弹窗会重新打开。改为 `location.replace("/music")`，落地在干净的播放页，历史里也不留这一层。
+  - 实测（`build/accgo.js`）：`?view=account` 下按 Enter，`before /music?view=account… acc=on` → `after /music acc=（空）`，按钮已销毁、焦点回到主页第一张卡。
