@@ -104,3 +104,11 @@
   - 退场单独一条令牌 `--ease-page-out: cubic-bezier(.42,0,1,1)`（UIKit easeIn）：原来退场复用入场曲线，前 90ms 掉到 16%，看着是"闪没"而不是"淡出"
   - `closePL()` 的收尾定时器 240ms → 400ms（动画 340ms，早了会断在半路）
   - 实测（CDP `build/fx.js`）：`#stage` 恒 1.000；进入 `player 0→.38→.82→.92→.97→1.00`；退出 `1→.96→.88→.76→.60→.38→.11→0`，全程 340ms 连续
+- 2026-12-04 05:45
+  - 全屏歌词改成「叠层」而不是「跳层」：歌词键（⏭ 右侧那格，`state.ctrl===4`）现在与 ↑ 进清单走同一条路——先落到键位 → 弹待播清单（`openQueue`）→ 320ms 后清单之上叠全屏歌词。返回严格倒放：歌词 Esc → 清单 → 播放页
+  - `currentScopeId()` 改为 zone 优先（`zone==="lyrics"` 且非 grid 时就是 `music.lyrics`），这样歌词叠在 `queue` 上也能正确归属
+  - `fsmAlign()` 升级为「按层建栈」：`wantStack()` 返回 `[grid, player, queue, lyrics]` 这样的完整路径，稳定态比较 `depth` 与栈顶，切换时才重建。Apple 的模态语义：一层压一层，返回逐层弹
+  - `music.player.onEnter` 在 `zone==="lyrics"` 时直接返回：以前 push 底座会把 zone 抢回 `ctrl`，歌词一闪就没
+  - `#player.lyrics-on{z-index:36}`：歌词层要压在待播清单（z35）之上
+  - `closeQueue()` 补 `fsmAlign()`，清单关掉时栈当场退回播放页
+  - 实测（CDP `build/lyr.js`）：`player depth2/next` → `→` 到 `lyr` → Enter 得 `depth4 / queue on / lyrics fullscreen / z36` → Esc 得 `depth3 / queue on / node q0` → Esc 得 `depth2 / node lyr`，无报错

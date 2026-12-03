@@ -887,6 +887,24 @@
     paint();
   }
 
+  /* 全屏歌词键（⏭ 右边那格）：和 ↑ 进清单是同一条路 ——
+     先落到键位、弹出待播清单，再从清单上叠全屏歌词。
+     返回时严格倒放：歌词 → 清单 → 播放页控制栏。 */
+  var lyrStepTimer = null;
+  function focusQueueThenLyrics() {
+    state.collapsed = false; state.zone = "ctrl"; state.qFocus = false; state.ctrl = 4;
+    clearTimeout(idleTimer);
+    paint();
+    clearTimeout(lyrStepTimer);
+    lyrStepTimer = setTimeout(function () {
+      if (state.mode !== "player") return;
+      openQueue();                                  // 第一步：进清单（同一套弹出动画）
+      lyrStepTimer = setTimeout(function () {
+        if (state.mode === "queue") openLyricsFull(); // 第二步：清单之上叠歌词
+      }, 320);
+    }, 120);
+  }
+
   /* 全屏歌词：站在 ⏭ 上按 → 进入 / 歌词里按 ← 回到 ⏭；进出都带动画 */
   var lyricsClosing = false;
   function openLyricsFull() {
@@ -895,6 +913,7 @@
     state.zone = "lyrics"; state.collapsed = false; state.qFocus = false;
     clearTimeout(idleTimer);
     paint();
+    fsmAlign();     /* 歌词是独立一层，进栈当场切 */
     var i = curLyricIndex(); if (lyricLines[i]) scrollLyricTo(lyricLines[i]);
     toast("↑ 上一句 · ↓ 下一句 · Enter 播放 · ← 返回");
   }
@@ -908,8 +927,13 @@
       $("#p-lyrics").classList.remove("out");
       lyricsClosing = false;
       state.zone = "ctrl"; state.collapsed = false;
-      state.ctrl = 3; state.qFocus = false;     // 回到「下一首」
+      /* 返回严格倒放：从清单进来的，退回清单；直接进来的，退回控制栏的「下一首」 */
+      var backToQueue = $("#queue").classList.contains("on");
+      state.qFocus = false;
+      if (backToQueue) { state.mode = "queue"; state.qi = Math.max(0, qi); }
+      else { state.ctrl = 3; state.mode = "player"; }
       paint();
+      fsmAlign();
       var i = curLyricIndex(); if (lyricLines[i]) scrollLyricTo(lyricLines[i]);
       armIdle();
     }, 250);
@@ -1200,6 +1224,7 @@
       state.collapsed = false;
       state.qFocus = false; state.ctrl = 3;     // 回到「下一首」
       paint();
+      fsmAlign();                               // 清单关了，栈当场退回播放页
       armIdle();
     }, 250);
   }
@@ -2034,7 +2059,9 @@
 
       if (k === "ArrowLeft") { state.ctrl = Math.max(0, state.ctrl - 1); paint(); }
       else if (k === "ArrowRight") {
-        if (state.ctrl >= 3) { openLyricsFull(); }   // 站在 ⏭ 上再往右 = 全屏歌词
+        /* 站在 ⏭ 上再往右 = 全屏歌词；和 ↑ 进清单走同一条路：
+           先弹出待播清单，再从清单上叠歌词（返回也是倒着退） */
+        if (state.ctrl >= 3) { focusQueueThenLyrics(); }
         else { state.ctrl++; paint(); }
       }
       else if (k === "ArrowUp" || k === "q") { focusQueueAndOpen(); }
@@ -2043,7 +2070,7 @@
         else if (state.ctrl === 1) step(-1);
         else if (state.ctrl === 2) togglePlay();
         else if (state.ctrl === 3) step(1);
-        else openLyricsFull();
+        else focusQueueThenLyrics();
       }
       return;
     }
@@ -2388,6 +2415,10 @@
     },
     onEnter: function (n) {
       if (!n) return;
+      /* 全屏歌词是压在播放页上的一层：这时候 player 只是栈里的底座，
+         不能把 zone 抢回控制栏，否则歌词会被"收"回去（以前按歌词键之后
+         歌词一闪就没了，就是这里被 onEnter 重置） */
+      if (state.zone === "lyrics") return;
       if (n.id === "qbtn") { state.qFocus = true; }
       else {
         state.qFocus = false;
@@ -2414,7 +2445,7 @@
       else if (state.ctrl === 1) step(-1);
       else if (state.ctrl === 2) togglePlay();
       else if (state.ctrl === 3) step(1);
-      else openLyricsFull();
+      else focusQueueThenLyrics();   /* 全屏歌词键：先走清单那一层，再叠上歌词 */
       return true;
     }
   });
@@ -2597,6 +2628,9 @@
 
   /* mode → 状态，以及该状态下当前应该落在哪个点位 */
   function currentScopeId() {
+    /* 全屏歌词可以是叠在待播清单之上的一层（歌词键的路径：播放页 → 清单 → 歌词），
+       所以 zone 优先于 mode 判断 */
+    if (state.zone === "lyrics" && state.mode !== "grid") return "music.lyrics";
     if (state.mode === "player") return state.zone === "lyrics" ? "music.lyrics" : "music.player";
     if (state.mode === "library") return LIB.zone === "cat" ? "music.lib.cat" : "music.lib.content";
     if (state.mode === "grid") return "music.grid";
@@ -2618,20 +2652,33 @@
     if (scopeId === "music.quit") return QUIT.i ? "yes" : "no";
     return null;
   }
-  /* 让状态机的栈和当前 mode 对齐（视图即真相，跟 UIKit 一样：页面换栈就换）。
-     - 栈底永远是 music.grid：所有别的页面都是压在货架上的模态层
-     - 栈顶只留当前这一层，回退不会留下"UI 关了、栈还在"的脏层
-     返回 false 表示这个 mode 还没纳入状态机 */
+  /* 当前视图在状态机里应该是几层：栈底货架，往上逐层压。
+     Apple 的模态层就是这个语义：player 压在货架上，queue 压在 player 上，
+     lyrics 再压在 queue 上；返回就一层层弹，不会一步跳回最底。 */
+  function wantStack() {
+    var w = currentScopeId();
+    if (!w || w === "music.grid") return ["music.grid"];
+    var qOn = $("#queue") && $("#queue").classList.contains("on");
+    if (w === "music.lyrics") {
+      return qOn
+        ? ["music.grid", "music.player", "music.queue", "music.lyrics"]
+        : ["music.grid", "music.player", "music.lyrics"];
+    }
+    if (w === "music.queue") return ["music.grid", "music.player", "music.queue"];
+    if (w === "music.player") return ["music.grid", "music.player"];
+    return ["music.grid", w];      /* 详情/资料库/歌单/菜单：单层模态 */
+  }
+  /* 让状态机的栈和当前视图对齐（视图即真相，跟 UIKit 一样：页面换栈就换）。 */
   function fsmAlign() {
     if (!window.FSM) return false;
-    var want = currentScopeId();
-    if (!want) return false;
+    var want = wantStack();
+    var top = want[want.length - 1];
     /* 稳定态直接返回：不让每次按键都收栈重建（否则 onEnter 会反复触发） */
     var t0 = FSM.active();
-    if (t0 && t0.id === want && FSM.depth === (want === "music.grid" ? 1 : 2)) return true;
-    /* 收栈到单层。以前这里只在 want 是 grid 时才收，从播放页退回货架时
-       栈底若不是 grid（比如 home），sync 会把 grid 的点位塞进别人的 scope，
-       结果按键全被错误的 scope 吃掉 —— 这就是"从播放返回后按键无效" */
+    if (t0 && t0.id === top && FSM.depth === want.length) return true;
+    /* 收栈到栈底。以前只在目标是货架时才收，从播放页退回货架时栈底若不是 grid
+       （比如 home），sync 会把 grid 点位塞进别人的 scope，按键全被错误 scope 吃掉
+       —— 那就是"从播放返回后按键无效" */
     while (FSM.depth > 1) FSM.pop();
     var base = FSM.active();
     if (!base || base.id !== "music.grid") {
@@ -2641,9 +2688,9 @@
       // 老分支（输入框、库、搜索这些）会直接改 state.row/col，这里统一对齐一次
       FSM.sync(currentNodeId("music.grid"), "music.grid");
     }
-    /* 当前在货架上：栈底就是它，结束 */
-    if (want === "music.grid") return true;
-    FSM.push(want, { node: currentNodeId(want) });
+    for (var i = 1; i < want.length; i++) {
+      FSM.push(want[i], { node: currentNodeId(want[i]) });
+    }
     return true;
   }
 
