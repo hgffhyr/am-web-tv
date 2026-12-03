@@ -513,6 +513,20 @@
   window.addEventListener("resize", realignSoon);
   window.__realign = realignSoon;
 
+  /* 详情页曲目列表的滚动：不再直接写 scrollTop（那是一次 64px 的硬跳，
+     长按连发就是一路"咔咔咔"），改成和主货架同一个 Apple 临界阻尼弹簧：
+     #d-inner 整体 translateY，容器 overflow:hidden，只改目标、位置连续 */
+  var dScroll = null;
+  function detailScroller() {
+    var inner = $("#d-inner");
+    if (!inner) return null;
+    if (!dScroll && window.ScrollEngine) {
+      dScroll = ScrollEngine.forEl(inner, { axis: "y", response: 0.42, damping: 1 });
+      dScroll.setEl(inner);
+      dScroll.sync();
+    }
+    return dScroll;
+  }
   function scrollTrackList() {
     var box = $("#d-tracks"), el = $$("#d-tracks .tr")[state.tr];
     if (!box || !el) return;
@@ -524,7 +538,8 @@
     var max = Math.max(0, box.scrollHeight - box.clientHeight);
     var want = state.tr * rowH - (visRows - 4) * rowH;   // 焦点行停在倒数第三行
     want = Math.max(0, Math.min(want, max));
-    if (Math.abs(box.scrollTop - want) > 1) box.scrollTop = want;
+    var s = detailScroller();
+    if (s) s.setTarget(-want);
   }
 
   function keepQueueVisible(el) {
@@ -560,7 +575,7 @@
     panelIn("detail");
     $("#d-title").textContent = fallback.name || "";
     $("#d-sub").textContent = fallback.artist || "";
-    $("#d-tracks").innerHTML = "";
+    $("#d-inner").innerHTML = "";
     var art0 = fallback.art || "";
     $("#d-cover").innerHTML = art0 ? '<img decoding="async" src="' + proxy(art0) + '" alt="">' : "";
     $("#d-bg").style.backgroundImage = art0 ? 'url("' + proxy(art0) + '")' : "none";
@@ -583,11 +598,13 @@
       (a.genreNames && a.genreNames[0] ? " · " + a.genreNames[0] : "");
     var kindLabel = /^(pl|al|sg):/.test(String(id)) ? (String(id).slice(0, 2) === "al" ? "专辑" : String(id).slice(0, 2) === "sg" ? "单曲" : "歌单") : "专辑";
     $("#d-kicker").textContent = (a.trackCount ? a.trackCount + " 首 · " : "") + kindLabel;
-    $("#d-tracks").innerHTML = (d.tracks || []).map(function (t, i) {
+    $("#d-inner").innerHTML = (d.tracks || []).map(function (t, i) {
       var ta = t.attributes || {};
       return '<div class="tr" data-i="' + i + '" data-id="' + esc(t.id) + '"><i>' + (i + 1) + '</i><span>' + esc(ta.name) + '</span></div>';
     }).join("");
     window.__detail = d; window.__detailId = id;
+    /* 新的一份歌单从顶部开始，不要继承上一份的滚动位置 */
+    var ds0 = detailScroller(); if (ds0) ds0.jumpTo(0);
     paint();
   }
   function closeDetail() {

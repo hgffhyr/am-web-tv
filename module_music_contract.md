@@ -133,3 +133,9 @@
   - `openPL()` 打开时 `jumpTo` 到"正在播的那首"，不从第一张横着刷过去
   - 卡片聚焦态过渡并入 `--dur-page` / `--ease-page` 令牌，非焦点卡 opacity .82→.86
   - 实测（CDP `build/plmove.js`）：一次右移采 127 帧 / 84 个不同位置，0 → −576 单调收敛，无跳变；`build/lyr3.js`、`build/fx.js` 回归通过
+- 2026-12-04 08:10
+  - 歌单详情页（`#detail`）竖向滚动改为弹簧：原来 `scrollTrackList()` 直接写 `box.scrollTop = want`，一次就是 64px 的硬跳，长按连发等于"咔咔咔"。现在 `#d-tracks` 只做 `overflow:hidden` 的取景框，曲目挂在新增的 `#d-inner` 上，位移由 `ScrollEngine.forEl(#d-inner,{axis:'y',response:.42})` 驱动；`scrollTrackList()` 只 `setTarget(-want)`，`openDetail()` 末尾 `jumpTo(0)`
+  - 顺带解决系统滚动条：`overflow:auto` 去掉后，Windows 那条白色滚动条不再出现在歌单右侧
+  - 曲目行焦点从 `transition:none`（瞬间硬切白底）改为 0.18s 过渡；新增令牌 `--dur-focus:.18s` / `--ease-focus:cubic-bezier(.32,.72,0,1)`，详情页按钮一起复用
+  - 结构变更：`index.html` 的 `#d-tracks` 内新增 `<div class="trk-inner" id="d-inner">`；渲染目标从 `#d-tracks` 改到 `#d-inner`（选择器 `#d-tracks .tr` 不变）。`style.css?v=38`、`app.js?v=41`
+  - 实测（CDP `build/detscroll.js`）：连按 26 次采 290 帧 / 127 个不同位置，`#d-inner` 由 0 平滑到 −1532（正好到底）；焦点 35 行完整可见、底边与容器底重合

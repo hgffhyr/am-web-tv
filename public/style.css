@@ -220,12 +220,17 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #detail .sub{font-size:20px;color:var(--muted)}
 #detail .acts{display:flex;gap:14px;margin:26px 0 8px}
 #detail .btn{height:54px;padding:0 28px;border-radius:27px;display:flex;align-items:center;gap:10px;
-  font-size:17px;font-weight:600;background:rgba(255,255,255,.12);transition:transform .16s,box-shadow .16s,background .16s}
+  font-size:17px;font-weight:600;background:rgba(255,255,255,.12);
+  transition:transform var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus) var(--ease-focus),background var(--dur-focus) var(--ease-focus)}
 #detail .btn.primary{background:#fa2d48}
 #detail .btn.focus{transform:scale(1.05);box-shadow:0 0 0 3px #fff}
-#detail .tracks{flex:1;overflow:auto;margin-top:18px;padding-right:12px}
+/* 曲目列表：滚动交给弹簧（#d-inner 平移），容器本身不再溢出滚动，
+   所以也不会有系统那条白色滚动条 */
+#detail .tracks{flex:1;overflow:hidden;margin-top:18px;padding-right:12px}
+#detail .trk-inner{will-change:transform}
 #detail .tr{display:flex;align-items:center;gap:18px;height:64px;padding:0 18px;border-radius:14px;
-  font-size:18px;color:rgba(255,255,255,.86);transition:none}
+  font-size:18px;color:rgba(255,255,255,.86);
+  transition:background var(--dur-focus) var(--ease-focus),color var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus) var(--ease-focus)}
 #detail .tr i{font-style:normal;width:32px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
 #detail .tr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #detail .tr.focus{background:#fff;color:#17171a;box-shadow:0 0 0 3px #fff}
@@ -640,6 +645,8 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   --dur-page:.34s;                       /* 全屏页面切换 */
   --ease-page:cubic-bezier(.32,.72,0,1);     /* 入场：减速滑入 */
   --ease-page-out:cubic-bezier(.42,0,1,1);   /* 退场：UIKit easeIn，和入场对称 */
+  --dur-focus:.18s;                      /* 焦点态变化（tvOS 上约 0.15–0.2s） */
+  --ease-focus:cubic-bezier(.32,.72,0,1);    /* 同一条减速曲线 */
 }
 @keyframes panelIn{ from{opacity:0} to{opacity:1} }
 @keyframes panelOut{ from{opacity:1} to{opacity:0} }
