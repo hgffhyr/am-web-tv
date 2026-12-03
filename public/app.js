@@ -2488,10 +2488,14 @@
       state.row = n.row; state.col = n.col; state.wantCol = n.col;
       paint();
     },
-    /* 内容区任意一行往上，落点固定是顶部「播放列表」这个 tab（不按列对齐落到别的 tab 上） */
+    /* 只有「推荐歌单」这一栏（#inner 里第一个 shelf）往上落点是顶部「播放列表」tab；
+       其它货架保持几何推导（crossRowFirst 落到 tab 行第一项）。按 DOM 归属判断，不写死行号 */
     edges: {
       "*:up": function (cur) {
-        if (!cur || Number(cur.row) < 1) return false;
+        if (!cur || !cur.el || !cur.el.closest) return false;
+        var shelfEl = cur.el.closest(".shelf");
+        var first = $("#inner") && $("#inner").firstElementChild;
+        if (!shelfEl || !first || shelfEl !== first) return false;
         return "g0_" + plTabIndex();
       }
     },
