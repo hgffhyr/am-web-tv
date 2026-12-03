@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -848,6 +848,7 @@ const DEFAULTS = {
   names: true,        // 显示 App 名称
   focusStyle: 'ring', // ring / glass / soft
   sound: true,        // 按键声音
+  keyVol: 75,         // 按键音音量：0 / 25 / 50 / 75 / 100（0 = 静音）
   saverSec: 60,       // 屏保：0 关闭 / 30 / 60 / 180
   saverSource: 'photos', // aerial / photos
   wallMode: 'builtin',   // builtin / jpg / url / video / color
@@ -1174,13 +1175,14 @@ function warmAudio(){
   } catch (e) { actx = null; }
 }
 function blip(freq, dur){
-  if (!SETTINGS.sound) return;
+  const vol = Number(SETTINGS.keyVol);
+  if (!SETTINGS.sound || !(vol > 0)) return;
   try{
     if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = 'sine'; o.frequency.value = freq;
-    g.gain.setValueAtTime(.05, actx.currentTime);
+    g.gain.setValueAtTime(.05 * (vol / 100), actx.currentTime);
     g.gain.exponentialRampToValueAtTime(.0008, actx.currentTime + (dur || .07));
     o.connect(g); g.connect(actx.destination);
     o.start(); o.stop(actx.currentTime + (dur || .07));
@@ -1391,11 +1393,13 @@ const persList = document.getElementById('persList');
 let persOpen = false, persIdx = 0;
 const PERS_ROWS = [
   { key:'wall', label:'壁纸', opts:['当前照片','每日一图','动态航拍'] },
+  { key:'keyVol', label:'按键音效', opts:['关闭','25%','50%','75%','100%'] },
   { key:'saverSec', label:'屏幕保护', opts:['关闭','30 秒','1 分钟','3 分钟'] },
   { key:'saverSource', label:'屏保内容', opts:['航拍视频','照片轮换'] },
   { key:'phone', label:'用手机整理', opts:['打开二维码'] }
 ];
 const PERS_VALS = {
+  keyVol:[0,25,50,75,100],
   saverSec:[0,30,60,180], saverSource:['aerial','photos']
 };
 let persWall = 0;
@@ -1403,6 +1407,12 @@ function persValue(row){
   if (row.key === 'wall'){
     const hit = WALLS.find(w => w.src === SETTINGS.wallSrc);
     return hit ? hit.name : (row.opts[0] || '默认');
+  }
+  if (row.key === 'keyVol'){
+    const v = Number(SETTINGS.keyVol);
+    if (!(v > 0) || SETTINGS.sound === false) return '关闭';
+    const step = [0,25,50,75,100].reduce((a,b)=>Math.abs(b-v)<Math.abs(a-v)?b:a, 0);
+    return step + '%';
   }
   if (row.key === 'phone') return '›';
   const arr = PERS_VALS[row.key];

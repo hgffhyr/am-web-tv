@@ -75,6 +75,12 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-03 23:02
+  - 个性化面板新增「按键音效」行，档位 0/25/50/75/100，0 显示为「关闭」；默认 `keyVol: 75`
+  - `blip()` 的增益由固定 `.05` 改为 `.05 × keyVol/100`，`keyVol<=0` 或 `sound=false` 直接不发声；按 ←/→ 切换档位时当场响一声做试听
+  - `server.js` 的 `DEFAULTS` 补 `keyVol: 75`，`pickSettings()` 补白名单 `keyVol = clampI(0..100)`，否则页面回写设置时该字段会被过滤掉、刷新后被服务端旧值覆盖
+  - 新增设置字段属对外约定：`SETTINGS.keyVol` 数值 0–100，其他模块要读按键音音量请用这个字段，不要另起名字
+  - 自测（headless Edge + CDP）：行序 `wall,keyVol,saverSec,saverSource,phone`；显示 `75% / 25% / 关闭` 正确；增益换算 `[0, .013, .025, .038, .05]`；截图 `build/pers-keyvol.png`
 - 2026-12-03 22:58
   - 锁定条件收紧为 `AerialActive()`：窗口可见 + 未最小化 + 当前前台，三者同时满足才吞鼠标/按键
   - 修复「回到 Windows 桌面后鼠标仍被锁」：原判定只看前台窗口标题，窗口被隐藏/最小化时仍命中；现在 `IsWindowVisible`/`IsIconic` 双重校验，桌面上一律放行

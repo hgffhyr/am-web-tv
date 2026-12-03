@@ -93,7 +93,7 @@ try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
 const DEFAULTS = {
   cols: 5, rows: 1, gap: 34, scale: 1,      // 网格：每排 4/5/6、底板 1/2 排、间距、缩放
   clockBig: false, clockBottom: false, names: true,
-  focusStyle: "ring", sound: true,
+  focusStyle: "ring", sound: true, keyVol: 75,   // 按键音效音量（0-100，档位 0/25/50/75/100）
   saverSec: 60, saverSource: "photos",       // 屏保：0关闭/30/60/180，aerial/photos/clock
   wallMode: "builtin", wallSrc: "/wall.png",
   wallColor: "#0a1420", wallDim: 0.18, wallDrift: true
@@ -121,6 +121,7 @@ function pickSettings(b) {
   if (has("clockBottom")) o.clockBottom = !!b.clockBottom;
   if (has("names")) o.names = !!b.names;
   if (has("sound")) o.sound = !!b.sound;
+  if (has("keyVol")) o.keyVol = clampI(b.keyVol, 0, 100, SETTINGS.keyVol);
   if (has("focusStyle")) o.focusStyle = ["ring", "glass", "soft"].indexOf(b.focusStyle) >= 0 ? b.focusStyle : SETTINGS.focusStyle;
   if (has("saverSec")) o.saverSec = [0, 30, 60, 180].indexOf(Number(b.saverSec)) >= 0 ? Number(b.saverSec) : SETTINGS.saverSec;
   if (has("saverSource")) o.saverSource = ["aerial", "photos", "clock"].indexOf(b.saverSource) >= 0 ? b.saverSource : SETTINGS.saverSource;
