@@ -1792,12 +1792,28 @@
     var isList = wrap.classList.contains("llist");
     var padTop = parseFloat(getComputedStyle(box).paddingTop) || 0;
     var vh = box.clientHeight;
-    var rel = el.offsetTop - wrap.offsetTop;      // 元素在列表/网格里的位置
-    var h = el.offsetHeight;
     var s = libScroller(wrap);
     var y = s ? s.pos() : parseFloat(wrap.dataset.ty || "0");
-    /* 底部让出渐隐区（84px），否则焦点行会被黑色渐变压暗 */
-    var bottomInset = isList ? 84 : 10;
+
+    if (isList) {
+      /* 列表：和歌单详情（#d-tracks）完全同一套算法——焦点行固定在倒数第三行，
+         每挪一格内容都跟着走，而不是"顶到底边才整块跳一下"。用户要的就是两者一致 */
+      var kids = wrap.children;
+      var pitch = kids[1] ? (kids[1].offsetTop - kids[0].offsetTop) : (el.offsetHeight + 6);
+      var visRows = Math.max(4, Math.floor((vh - padTop - 84) / pitch));
+      var idx = 0;
+      for (var i = 0; i < kids.length; i++) if (kids[i] === el) { idx = i; break; }
+      var want = idx * pitch - (visRows - 4) * pitch;
+      var minYl = Math.min(0, vh - (padTop + wrap.scrollHeight));
+      want = Math.max(minYl, Math.min(0, -want));
+      if (s) s.setTarget(want); else wrap.style.transform = "translate(0," + want + "px)";
+      wrap.dataset.ty = want;
+      return;
+    }
+
+    var rel = el.offsetTop - wrap.offsetTop;      // 元素在网格里的位置
+    var h = el.offsetHeight;
+    var bottomInset = 10;
 
     var topNow = padTop + rel + y;
     if (topNow < padTop) y += padTop - topNow;

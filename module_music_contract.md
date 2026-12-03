@@ -154,3 +154,8 @@
     3) 内容竖向位移从「`dataset.ty` 记意图值 + CSS `transition:transform .26s` 追」改为 `ScrollEngine.forEl(wrap,{axis:'y',response:.42})`；`libKeepVisible()` 读 `pos()` 而不是 `dataset.ty`（连按时屏幕上的真实位置才算得对）。换分类后容器是新建的，`libScroller()` 检测到元素变化会 `stop()` 旧的再绑定新的
     4) 焦点过渡并令牌：`.lcat` / `.lrow` / `.lcard` / `.lcard .a` 全部 `--dur-focus` + `--ease-focus`。`.lcard` 原来的 `transform .18s` 只写在 `.focus` 里，取消焦点时是瞬间缩回，现在常驻
   - 实测（CDP `build/libmove.js`）：切分类 opacity 1→0→0.18→0.41→0.68→…→1；专辑网格连按采 247 帧 / 204 个不同位移；歌曲列表 255 帧 / 94 个不同位移。`build/lyr3.js`、`build/fx.js`、`build/plmove.js` 回归通过
+- 2026-12-04 09:55
+  - 资料库列表（「歌曲」「最近喜欢」这类）的上下滚动策略改成和歌单详情（`#d-tracks`）**完全同一套**：焦点行固定停在可视区倒数第三行，每挪一格内容都跟着走。
+    之前是 keep-visible（顶到底边才整块滚一行），所以前几格内容纹丝不动、然后突然跳一下，和详情页手感不一样。
+  - 实现：`libKeepVisible()` 里 `isList` 分支按 `idx × pitch` 算 `want`（`pitch` 取相邻两行的 `offsetTop` 差，含 gap），clamp 到 `[minY, 0]` 后 `setTarget`。网格（专辑）仍走原来的 keep-visible，因为一次移动就是一整行卡片
+  - 实测（CDP `build/libfocus.js` / `build/libup.js`）：132 首下前后移动，焦点行屏幕位置恒在 416~490（可视区倒数第三行），`y` 连续变化（−2160 → −560 → 0），上下都跟手
