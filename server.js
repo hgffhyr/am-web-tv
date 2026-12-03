@@ -1508,6 +1508,26 @@ const server = http.createServer(async (req, res) => {
       return json(res, NOW_PLAYING);
     }
 
+    /* ---- 按键/焦点调试日志（JSON Lines，追加到 logs/keys.log） ---- */
+    if (u.pathname === "/log/keys") {
+      if (req.method === "POST") {
+        const body = await readBody(req);
+        const arr = Array.isArray(body) ? body : (body ? [body] : []);
+        const dir = path.join(__dirname, "logs");
+        try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+        const lines = arr.slice(0, 200).map(o => {
+          try { return JSON.stringify(Object.assign({ at: new Date().toISOString() }, o)); } catch (e) { return ""; }
+        }).filter(Boolean).join("\n");
+        try {
+          if (lines) fs.appendFileSync(path.join(dir, "keys.log"), lines + "\n");
+        } catch (e) {
+          return json(res, { ok: false, err: String(e && e.message) });
+        }
+        return json(res, { ok: true, n: arr.length });
+      }
+      return json(res, { ok: true });
+    }
+
     /* ---- 变更推送（SSE） ---- */
     if (u.pathname === "/events" || u.pathname === PHONE_PREFIX + "/events") {
       return openSSE(res);

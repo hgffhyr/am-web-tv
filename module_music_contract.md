@@ -47,6 +47,13 @@
   - 修复记录错乱：`saveLast()` 不再要求曲目必须有 `id`（无 id 的曲目以前会被跳过，导致记录停留在上一首）；`loadAudio().go()` 拿到真实音源后再存一次，记录里带上 `src`
   - `restoreLast()` 改为「先读 localStorage 秒开，再拉服务端覆盖」，以 `at` 较新者为准；恢复时把 `src` 挂到 `queue[0].previewUrl`，`loadAudio` 认得它
   - 实测：POST 中文曲名 → 落盘正确；清空 localStorage 后调用 `restoreLast()`，播放页歌名恢复为记录的那首、标签变「继续播放」
+- 2026-12-04 00:35
+  - 音乐页新增按键音（与 Aerial 主页同一套 `blip`）：移动 1320Hz / 确认 880Hz / 返回 560Hz / **顶到边界 190Hz 闷响**。开关与音量读 `/json/settings` 的 `sound` / `keyVol`
+  - 边界反馈：`music.grid` 的 `nodes()` 给每个点位带 `edge`（手工 `data-edge` 优先，否则按位置推 top/bottom/left/right）；`onBlocked` 命中时 `sndEdge()` + 元素 `.bump` 动画（0.22s 青边闪光）。实测最底部按 ↓ trace 为 `blocked`
+  - 焦点兜底：`guardFocusLater` 重写为 `fixFocusBox(quick)`，纵向 + **横向**都按实测矩形校正。原来横向完全没有兜底、纵向要等 230ms 且连按会被一次次清掉 → 连按时焦点一路走出屏幕（日志里 `fx: OUT@1090,1852`），看着就像"按 ↓ 没反应"
+  - 新增按键日志：`keydown` 记录 `{k,code,def,dt,b,a,fsm}`，`b/a` 含 mode/row/col/node/`fx`(焦点元素 rect 与可见性)/hint/stage class；批量 POST `/log/keys` → 服务端追加 `logs/keys.log`；控制台 `__keylog(20)` 直接看最近 20 条
+  - `paintFocus` 自愈：`state.row` 越界夹回、`row[idx]` 为空回到行首，不再静默 `return` 导致「没有任何焦点」
+  - 顶部 tab 焦点加青色外环（`.pill .tab.focus`），与 `.tab.on`（播放中/当前 tab 的白底）区分开——以前两者长得一样，用户会把"选中"当成"焦点"
 - 2026-12-04 00:10
   - 修「按 Esc 回不到桌面」：`music.grid` 的 back 分支从 `openQuit()` 改成 `goHomeSoft()`（整页淡出 240ms → `goHome()` → `/?focus=music`）。实测：内容行 Esc → 焦点回 `tab-plist`；再 Esc → `/` 主页，状态机切到 `home`
   - 新增右下角常驻按键提示 `#hint`（`syncHint()`，在 `paint()` 与 `paintQuit()` 里刷新），文案随 `state.mode` 变，例：`Esc 回到顶部 · 再按回桌面` / `Esc 回桌面` / `Esc 收起播放页`。空字符串时 `#hint:empty{display:none}` 不占位

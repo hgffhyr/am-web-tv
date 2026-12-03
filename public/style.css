@@ -37,10 +37,11 @@ body{
   white-space:nowrap;
 }
 .pill .tab.on{background:#fff;color:#17171a;font-weight:600}
-/* 焦点统一用实心白胶囊（和搜索 tab 一致），深色底上也一眼看得出被选中 */
+/* 焦点统一用实心白胶囊 + 一圈青边：.on（当前 tab，比如播放中的那个）也是白底，
+   只靠白底分不出"选中"和"焦点"，必须多一圈色环 */
 .pill .tab.focus{background:#fff;color:#17171a;transform:scale(1.05);
-  box-shadow:0 0 0 3px #fff,0 14px 30px rgba(0,0,0,.45)}
-.pill .tab.on.focus{color:#17171a;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 10px 26px rgba(0,0,0,.5)}
+  box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(52,193,174,.92),0 14px 30px rgba(0,0,0,.45)}
+.pill .tab.on.focus{color:#17171a;box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(52,193,174,.92),0 10px 26px rgba(0,0,0,.5)}
 .pill .tab .mag{font-size:24px;line-height:1}
 .pill.right .tab{padding:0 30px}
 
@@ -691,3 +692,13 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #gate .gnote{font-size:14px;color:rgba(255,255,255,.32);margin-top:26px;letter-spacing:.02em}
 #gate.pulse .gq{animation:gatePulse 1.6s ease-in-out infinite}
 @keyframes gatePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.015)}}
+
+/* ---------- 顶到边界：闪一圈青边，配合低频"咚" ---------- */
+@keyframes bumpRing{
+  0%{box-shadow:0 0 0 4px #fff,0 0 0 4px rgba(52,193,174,0)}
+  40%{box-shadow:0 0 0 4px #fff,0 0 0 18px rgba(52,193,174,.5)}
+  100%{box-shadow:0 0 0 4px #fff,0 0 0 4px rgba(52,193,174,0)}
+}
+.card.bump,.trow.bump,.pill .tab.bump,.qcard.bump,.pl-card.bump,.lcard.bump,#detail .btn.bump,#detail .tr.bump{
+  animation:bumpRing .22s ease;
+}

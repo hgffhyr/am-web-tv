@@ -48,9 +48,27 @@ FSM.define('home', {
   },
   onEnter(node, prev) {...},   // 进入节点（同步页面状态 + 重绘）
   onKey(action, e, node) {...},// 没被导航消费的键；返回 true 表示已处理
+  onBlocked(action, node) {},  // 该方向没路了才调用（见下）
   onPush(node, data, prev) {}, // 进入这个状态
   onPop(data) {},              // 退出这个状态
 });
+```
+
+### 边界（edge）标签
+
+节点可带 `edge: 'top bottom left right'`（空格分隔任意组合），表示这个元素贴在哪几条边上。
+方向键在那个方向上没有下一个节点时，`key()` 会调 `onBlocked(action, cur)`，业务在里面做反馈（音效 / 抖动），返回 `true` 表示这次按键已消费（不会再落到老分支）。
+
+- 显式：元素写 `<div class="card" data-edge="bottom">`，`nodes()` 里读 `el.dataset.edge` 即可
+- 隐式：`music.grid` 的 `nodes()` 没读到 `data-edge` 就按位置自动推——第一行 `top`、最后一行 `bottom`、行首 `left`、行尾 `right`
+- 没有 `onBlocked` 的状态保持原行为（静默不消费）
+
+```js
+onBlocked: function (a, cur) {
+  var dir = { up:'top', down:'bottom', left:'left', right:'right' }[a];
+  if (!dir || (cur.edge || '').indexOf(dir) < 0) return false;
+  sndEdge(); bumpEdge(cur.el); return true;
+}
 ```
 
 也可以不用 `from`，直接给 `nodes: ()=>[{id, el, row, col}]`（音乐页就是这么写的，因为卡片是渲染出来的）。
@@ -113,6 +131,10 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
 
 ## 10. 版本记录
+- 2026-12-04 00:35
+  - `key()` 新增 `onBlocked(action, cur)`：导航算不出下一个节点（`why='blocked'`）且在 `onKey` 也没消费时调用，供业务做「顶到边界」的反馈。消费时 trace 里记为 `blocked`
+  - 节点新增 `edge` 字段（`top bottom left right`），语义是"这个元素贴在哪条边上"，取代业务自己猜「是不是最后一行」
+  - 实测：`music.grid` 停在 `g5_0` 连按 ↓，trace 为 `music.grid down g5_0>g5_0 blocked`，页面响低频音 + 元素闪一圈青边
 - 2026-12-03 23:40
   - 新建 `public/focusfsm.js`：状态栈 + 网格/列表导航 + 显式边 + trace + dump + goto/link
   - 桌面 5 个面板（cc/pers/menu/folder/icons）与 7 个 home 视图全部登记为状态，删掉原有的 `ccKey/persKey/menuKey/folderKey/iconsKey` 五段手写按键分支

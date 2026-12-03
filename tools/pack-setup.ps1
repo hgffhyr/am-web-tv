@@ -11,6 +11,9 @@ $payload = Join-Path $root 'build\payload.gz'
 Copy-Item (Join-Path $root 'build\AM-TV.exe') (Join-Path $pack 'AM-TV.exe') -Force
 Copy-Item (Join-Path $root 'app.ico') (Join-Path $pack 'app.ico') -Force
 Copy-Item (Join-Path $root 'build\splash.png') (Join-Path $pack 'splash.png') -Force
+# 后端也必须在装包里（以前漏了，改了 server.js 装出来还是旧逻辑）
+Copy-Item (Join-Path $root 'server.js') (Join-Path $pack 'server.js') -Force
+Copy-Item (Join-Path $root 'video.js') (Join-Path $pack 'video.js') -Force
 foreach ($dll in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {
   Copy-Item (Join-Path $root "build\lib\$dll") (Join-Path $pack $dll) -Force
 }
@@ -25,6 +28,13 @@ Get-ChildItem $root -File -Filter 'module_*_contract.md' | ForEach-Object {
 robocopy (Join-Path $root 'public') (Join-Path $pack 'public') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy public failed: $LASTEXITCODE" }
 $global:LASTEXITCODE = 0
+
+# 校验：源和 pack 里的关键文件必须一致，否则装出来就是旧逻辑
+foreach ($k in @('server.js', 'public\app.js', 'public\style.css')) {
+  $a = Get-Item (Join-Path $root $k) -ErrorAction SilentlyContinue
+  $b = Get-Item (Join-Path $pack $k) -ErrorAction SilentlyContinue
+  if ($a -and $b -and $a.Length -ne $b.Length) { throw "pack 同步失败: $k ($($a.Length) vs $($b.Length))" }
+}
 
 # --- 2) 同步 WebView2 固定版运行时 ---
 $rt = Get-ChildItem (Join-Path $root 'build\wv2rt') -Directory -ErrorAction SilentlyContinue |

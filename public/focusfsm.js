@@ -417,6 +417,12 @@
       const r = s.onKey(action, e, cur);
       if (r) { rec(t.id, action, cur ? cur.id : null, cur ? cur.id : null, 'onKey'); return true; }
     }
+    // 该方向没路可走：交给业务做「顶到边界」的反馈（音效、抖动）。
+    // 边界本身写在节点上（edge:'top bottom left right'），不再靠业务猜。
+    if (s.onBlocked) {
+      const r = s.onBlocked(action, cur);
+      if (r) { rec(t.id, action, cur ? cur.id : null, cur ? cur.id : null, 'blocked'); return true; }
+    }
     return false;
   }
 

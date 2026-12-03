@@ -40,6 +40,44 @@
 
   /* ---------------- 工具 ---------------- */
   function proxy(u) { return "/img?u=" + encodeURIComponent(u || ""); }
+  /* ---------------- 按键音（和 Aerial 主页同一套 blip） ---------------- */
+  var ACTX = null, SND = { on: true, vol: 75 };
+  function sndWarm() {
+    if (ACTX || !SND.on) return;
+    try {
+      ACTX = new (window.AudioContext || window.webkitAudioContext)();
+      if (ACTX.state === "running") ACTX.suspend().catch(function () {});
+    } catch (e) { ACTX = null; }
+  }
+  function blip(freq, dur, amp) {
+    if (!SND.on || !(SND.vol > 0)) return;
+    try {
+      if (!ACTX) ACTX = new (window.AudioContext || window.webkitAudioContext)();
+      if (ACTX.state === "suspended") ACTX.resume().catch(function () {});
+      var o = ACTX.createOscillator(), g = ACTX.createGain();
+      o.type = "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime((amp || 0.125) * (SND.vol / 100), ACTX.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0008, ACTX.currentTime + (dur || 0.07));
+      o.connect(g); g.connect(ACTX.destination);
+      o.start(); o.stop(ACTX.currentTime + (dur || 0.07));
+    } catch (e) {}
+  }
+  var sndMove = function () { blip(1320, .05); };
+  var sndSelect = function () { blip(880, .11); };
+  var sndBack = function () { blip(560, .1); };
+  /* 顶到边界：低频闷响，比移动音低一大截，一听就知道"到底了" */
+  var sndEdge = function () { blip(190, .13, .17); };
+
+  /* 边界反馈：元素上闪一圈青边，跟音效同时发生 */
+  function bumpEdge(el) {
+    if (!el || !el.classList) return;
+    el.classList.remove("bump");
+    void el.offsetWidth;
+    el.classList.add("bump");
+    clearTimeout(bumpEdge._t);
+    bumpEdge._t = setTimeout(function () { el.classList.remove("bump"); }, 220);
+  }
+
   function toast(msg) {
     var t = $("#toast");
     if (!t) return;
@@ -324,10 +362,12 @@
       return;
     }
     var row = rows[state.row];
+    if (!row) { state.row = Math.max(0, Math.min(state.row, rows.length - 1)); row = rows[state.row]; }
     if (!row) return;
     var idx = Math.min(state.col, row.length - 1);
     if (idx !== state.col) state.col = idx;
     var el = row[idx];
+    if (!el) { el = row[0]; if (el) state.col = 0; }
     if (!el) return;
     el.classList.add("focus");
     if (state.row > 0) keepVisible(el);
@@ -412,24 +452,25 @@
   /* 兜底：等 transform 的 190ms 过渡走完，再用真实矩形校一次。
      某些窗口尺寸/缩放下算出来的目标位置有偏差，焦点会一小步一小步往下漂、
      最后掉出可视区；这里按实测矩形把它拉回来。 */
-  var guardTimer = null;
-  function guardFocusLater() {
-    clearTimeout(guardTimer);
-    guardTimer = setTimeout(function () {
-      if (state.mode !== "grid" || state.row === 0) return;
-      var el = document.querySelector("#inner .focus");
-      var box = scroller.getBoundingClientRect();
-      if (!el || !box.height) return;
-      var r = el.getBoundingClientRect();
-      var scale = (box.height / (scroller.clientHeight || 1)) || 1;
-      var y = parseFloat(inner.dataset.ty || "0");
-      var topLimit = box.top + PAD_TOP * scale;
-      var botLimit = box.bottom - PAD_BOTTOM * scale;
-      var dy = 0;
-      if (r.bottom > botLimit) dy = (botLimit - r.bottom) / scale;
-      if (r.top + dy * scale < topLimit) dy = (topLimit - r.top) / scale;
-      /* 小偏差不管：几十像素的补偿会让画面先滚到位、再抖一下，看着像"奇怪的跳动" */
-      if (Math.abs(dy) < 110) return;
+  var guardTimer = null, guardTick = null;
+
+  /* 按实测矩形把焦点拉回可视区：纵向（整页）+ 横向（单行）。
+     quick=true 只在明显出界时才动，用于连按期间的探测。 */
+  function fixFocusBox(quick) {
+    if (state.mode !== "grid") return;
+    var el = document.querySelector("#inner .focus");
+    var box = scroller.getBoundingClientRect();
+    if (!el || !box.height) return;
+    var r = el.getBoundingClientRect();
+    var scale = (box.height / (scroller.clientHeight || 1)) || 1;
+
+    var y = parseFloat(inner.dataset.ty || "0");
+    var topLimit = box.top + (state.row === 0 ? 0 : PAD_TOP * scale);
+    var botLimit = box.bottom - PAD_BOTTOM * scale;
+    var dy = 0;
+    if (r.bottom > botLimit) dy = (botLimit - r.bottom) / scale;
+    if (r.top + dy * scale < topLimit) dy = (topLimit - r.top) / scale;
+    if (Math.abs(dy) > (quick ? 3 : 1.5)) {
       var ny = y + dy;
       if (ny > 0) ny = 0;
       var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
@@ -438,10 +479,42 @@
         inner.classList.add("jump");          // 补偿一次性到位，别再滑一段
         inner.style.transform = "translateY(" + ny + "px)";
         inner.dataset.ty = ny;
-        clearTimeout(guardFocusLater._jt);
-        guardFocusLater._jt = setTimeout(function () { inner.classList.remove("jump"); }, 80);
+        clearTimeout(fixFocusBox._jt);
+        fixFocusBox._jt = setTimeout(function () { inner.classList.remove("jump"); }, 80);
       }
-    }, 230);
+    }
+
+    /* 横向：每行自己平移。以前完全没兜底，某行算错就整排焦点跑到屏幕外，
+       看着像"按了下键没反应" */
+    var rowEl = el.parentElement;
+    if (!rowEl || !rowEl.classList.contains("row")) return;
+    var tx = parseFloat(rowEl.dataset.tx || "0");
+    var leftLimit = box.left + 96 * scale;
+    var rightLimit = box.right - TAIL * scale;
+    var dx = 0;
+    if (r.left < leftLimit) dx = (leftLimit - r.left) / scale;
+    else if (r.right > rightLimit) dx = (rightLimit - r.right) / scale;
+    if (Math.abs(dx) < (quick ? 3 : 1.5)) return;
+    var ntx = tx + dx;
+    if (ntx > 0) ntx = 0;
+    rowEl.dataset.tx = ntx;
+    rowEl.style.transform = "translateX(" + ntx + "px)";
+  }
+
+  /* 兜底：等 transform 的 190ms 过渡走完，再用真实矩形校一次。
+     某些窗口尺寸/缩放下算出来的目标位置有偏差，焦点会一小步一小步往下漂、
+     最后掉出可视区；这里按实测矩形把它拉回来。 */
+  function guardFocusLater() {
+    clearTimeout(guardTimer);
+    guardTimer = setTimeout(function () { fixFocusBox(false); }, 230);
+    /* 连按时按键间隔 < 230ms，上面那个定时器被一次次清掉、永远轮不到，
+       焦点就一路走出屏幕。这里每 60ms 探一次，出界立刻拉回。 */
+    clearInterval(guardTick);
+    var n = 0;
+    guardTick = setInterval(function () {
+      fixFocusBox(true);
+      if (++n >= 5) clearInterval(guardTick);
+    }, 60);
   }
 
   function scrollTrackList() {
@@ -1836,7 +1909,17 @@
        状态机不认的键继续往下走老分支（输入框、账号表单这类先保持原样）。 */
     if (fsmAlign()) {
       var act = KEY_ACT[k];
-      if (act && window.FSM && FSM.key(act, e)) { e.preventDefault(); return; }
+      if (act) {
+        var scId = currentScopeId(), beforeNode = scId ? currentNodeId(scId) : null;
+        if (window.FSM && FSM.key(act, e)) {
+          e.preventDefault();
+          var afterNode = scId ? currentNodeId(scId) : null;
+          if (act === "ok") sndSelect();
+          else if (act === "back") sndBack();
+          else if (beforeNode !== afterNode) sndMove();
+          return;
+        }
+      }
     }
     if (state.mode === "quit") {
       e.preventDefault();
@@ -2201,9 +2284,23 @@
     grid: true,
     focusClass: "",
     nodes: function () {
-      var out = [];
+      var out = [], last = rows.length - 1;
       rows.forEach(function (row, ri) {
-        row.forEach(function (el, ci) { out.push({ id: "g" + ri + "_" + ci, row: ri, col: ci, el: el }); });
+        row.forEach(function (el, ci) {
+          /* 边界标签：优先用元素上写的 data-edge="bottom"（可空格分隔多个），
+             没写就按位置推——第一行是 top、最后一行是 bottom、行首 left、行尾 right。
+             有了这个，方向键走不动时才知道该不该"咚"一下。 */
+          var edge = (el && el.dataset && el.dataset.edge) || "";
+          if (!edge) {
+            var tags = [];
+            if (ri === 0) tags.push("top");
+            if (ri === last) tags.push("bottom");
+            if (ci === 0) tags.push("left");
+            if (ci === row.length - 1) tags.push("right");
+            edge = tags.join(" ");
+          }
+          out.push({ id: "g" + ri + "_" + ci, row: ri, col: ci, el: el, edge: edge });
+        });
       });
       return out;
     },
@@ -2211,6 +2308,16 @@
       if (!n) return;
       state.row = n.row; state.col = n.col; state.wantCol = n.col;
       paint();
+    },
+    /* 走不动就是到边界了：响一声闷的 + 闪一圈边 */
+    onBlocked: function (a, cur) {
+      var dir = { up: "top", down: "bottom", left: "left", right: "right" }[a];
+      if (!dir) return false;
+      var tags = (cur && cur.edge) || "";
+      if (tags.indexOf(dir) < 0) return false;
+      sndEdge();
+      bumpEdge(cur && cur.el);
+      return true;
     },
     onKey: function (a) {
       if (a === "back") {
@@ -2488,9 +2595,81 @@
     return true;
   }
 
+  /* ---------------- 按键日志（调试用） ----------------
+     每个 keydown 记一条：按之前/之后的状态、状态机栈、状态机的处理理由。
+     批量 POST 到 /log/keys，服务端追加进 logs/keys.log（JSON Lines）。
+     控制台随时可取：__keylog(20) 看最近 20 条。 */
+  var KLOG = { buf: [], timer: null, recent: [] };
+  /* 当前焦点元素"画没画出来、看不看得见"——排查"按了没反应"全靠这个字段 */
+  function focusDiag() {
+    var f = document.querySelector(".focus");
+    if (!f) return "none";
+    var n = f, hid = "";
+    while (n && n !== document.body) {
+      var cs = getComputedStyle(n);
+      if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) { hid = "hidden:" + (n.id || n.className); break; }
+      n = n.parentElement;
+    }
+    var r = f.getBoundingClientRect();
+    var inView = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    return (f.id || f.className) + (hid ? "|" + hid : (inView ? "|in" : "|OUT")) +
+      "@" + Math.round(r.top) + "," + Math.round(r.left) + "," + Math.round(r.width) + "x" + Math.round(r.height);
+  }
+  function klogSnap() {
+    var t = (window.FSM && FSM.active) ? FSM.active() : null;
+    return {
+      mode: state.mode, row: state.row, col: state.col, wantCol: state.wantCol,
+      node: (t && t.nodeId) || "", scope: (t && t.id) || "", depth: window.FSM ? FSM.depth : 0,
+      fx: focusDiag(), hint: (document.getElementById("hint") || {}).textContent || "",
+      ty: (document.getElementById("inner") || {}).dataset ? document.getElementById("inner").dataset.ty : "",
+      pz: (document.getElementById("stage") || {}).className || ""
+    };
+  }
+  function klogFlush() {
+    KLOG.timer = null;
+    var b = KLOG.buf.splice(0, KLOG.buf.length);
+    if (!b.length) return;
+    try {
+      fetch("/log/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(b),
+        keepalive: true
+      });
+    } catch (e) {}
+  }
+  function klogPush(o) {
+    KLOG.recent.push(o);
+    if (KLOG.recent.length > 200) KLOG.recent.shift();
+    KLOG.buf.push(o);
+    if (KLOG.buf.length > 200) KLOG.buf.shift();
+    if (!KLOG.timer) KLOG.timer = setTimeout(klogFlush, 500);
+  }
+  window.__keylog = function (n) { return KLOG.recent.slice(-(n || 20)); };
+
+  document.addEventListener("keydown", function (e) {
+    var before = klogSnap(), t0 = performance.now();
+    setTimeout(function () {
+      var tr = (window.FSM && FSM.trace) ? (FSM.trace(1) || [])[0] : null;
+      klogPush({
+        k: e.key, code: e.keyCode, def: !!e.defaultPrevented,
+        dt: Math.round((performance.now() - t0) * 10) / 10,
+        b: before, a: klogSnap(),
+        fsm: tr ? (tr.scope + ' ' + tr.action + ' ' + (tr.from || '-') + '>' + (tr.to || '-') + ' ' + (tr.why || '')) : ''
+      });
+    }, 0);
+  }, false);
+
   /* 启动 */
   (async function boot() {
     fit();
+
+    /* 按键音设置跟主页共用一套（sound / keyVol），AudioContext 先建好挂起 */
+    try {
+      var st0 = await (await fetch("/json/settings")).json();
+      if (st0) { SND.on = st0.sound !== false; if (st0.keyVol != null) SND.vol = Number(st0.keyVol); }
+    } catch (e) {}
+    sndWarm();
 
     /* 启动屏：0.5 秒就淡出（原来 2 秒，进来太慢）；带 ?view= 的调试入口直接跳过 */
     (function splash() {
