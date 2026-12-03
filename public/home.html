@@ -1182,7 +1182,7 @@ function blip(freq, dur){
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = 'sine'; o.frequency.value = freq;
-    g.gain.setValueAtTime(.05 * (vol / 100), actx.currentTime);
+    g.gain.setValueAtTime(.125 * (vol / 100), actx.currentTime);   // 满档 0.125，比旧版 ×2.5
     g.gain.exponentialRampToValueAtTime(.0008, actx.currentTime + (dur || .07));
     o.connect(g); g.connect(actx.destination);
     o.start(); o.stop(actx.currentTime + (dur || .07));

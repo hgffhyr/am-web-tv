@@ -310,24 +310,31 @@ class AMTV
     // 只能在这一层把它藏起来。返回藏掉的个数。
     static int HideEdgeBubbles()
     {
+        IntPtr main = FindAerial();
         int hid = 0;
         EnumProc2 cb = delegate(IntPtr h, IntPtr p)
         {
+            if (h == main) return true;
             if (!IsWindowVisible(h)) return true;
             var cls = new System.Text.StringBuilder(64);
             GetClassNameW(h, cls, 64);
-            if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+            string c = cls.ToString();
+            // 气泡/浮层都是 Chrome_WidgetWin_0 或 _1 的小窗口，class 前缀判定比固定 _1 稳
+            if (c.IndexOf("Chrome_WidgetWin", StringComparison.Ordinal) != 0) return true;
             RECT r;
             if (!GetWindowRect(h, out r)) return true;
             int w = r.Right - r.Left, ht = r.Bottom - r.Top;
-            if (w <= 0 || ht <= 0 || w > 900 || ht > 160) return true;
+            if (w <= 0 || ht <= 0) return true;
+            if (w > 1200 || ht > 240) return true;      // 主窗口远大于这个尺寸
             uint pid;
             GetWindowThreadProcessId(h, out pid);
             try { if (Process.GetProcessById((int)pid).ProcessName.ToLower() != "msedge") return true; }
             catch { return true; }
+            // 先藏再挪走：Chromium 会隔一会儿自己 ShowWindow 把它弹回来，挪到屏幕外更保险
             ShowWindow(h, 0);
+            SetWindowPos(h, IntPtr.Zero, -12000, -12000, 0, 0, 0x0001 | 0x0004 | 0x0010);
             hid++;
-            Log("hid edge bubble " + w + "x" + ht);
+            Log("hid edge bubble " + w + "x" + ht + " at " + r.Left + "," + r.Top);
             return true;
         };
         EnumWindows(cb, IntPtr.Zero);
@@ -340,9 +347,15 @@ class AMTV
     {
         var t = new Thread(delegate()
         {
-            for (int i = 0; i < 28; i++)
+            // 启动后 18 秒内持续盯着：Edge 的气泡消失后还可能再弹，只扫 5 秒会漏
+            for (int i = 0; i < 40; i++)
             {
-                Thread.Sleep(180);
+                Thread.Sleep(150);
+                try { HideEdgeBubbles(); } catch { }
+            }
+            for (int i = 0; i < 30; i++)
+            {
+                Thread.Sleep(400);
                 try { HideEdgeBubbles(); } catch { }
             }
             int[] waits = new int[] { 0, 900, 1800, 4000, 8000 };
