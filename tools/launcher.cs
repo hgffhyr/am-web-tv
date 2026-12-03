@@ -1,7 +1,9 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -126,6 +128,319 @@ class AMTV
         try { Directory.CreateDirectory(d); } catch { }
         return d;
     }
+    // ================= 任务栏图标 + 全屏锁定（F11 / Win 键） =================
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc2 cb, IntPtr p);
+    delegate bool EnumProc2(IntPtr h, IntPtr p);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadImage(IntPtr h, string n, uint t, int cx, int cy, uint f);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc2 f, IntPtr hmod, uint tid);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
+    delegate IntPtr HookProc2(int code, IntPtr w, IntPtr l);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr extra;
+    }
+
+    static HookProc2 hookProc;
+    static IntPtr hookId = IntPtr.Zero;
+    static IntPtr aerialHwnd = IntPtr.Zero;
+
+    static string WindowTitle(IntPtr h)
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder(256);
+            GetWindowTextW(h, sb, 256);
+            return sb.ToString();
+        }
+        catch { return ""; }
+    }
+
+    // app 模式的窗口标题就是页面 title（Aerial 桌面 · Web 复刻）；
+    // 普通 Edge 标签页会带 " - 个人 - Microsoft Edge"，用这个区分开
+    static IntPtr FindAerial()
+    {
+        // 用局部变量：图标线程和控制口线程会同时找窗口，写共享字段会互相踩。
+        // 收进任务栏/被隐藏时窗口不可见，所以再留一个"不可见也算"的兜底，
+        // 否则从桌面点图标回来会认不出已经存在的窗口。
+        IntPtr vis = IntPtr.Zero, any = IntPtr.Zero;
+        EnumProc2 cb = delegate(IntPtr h, IntPtr p)
+        {
+            string t = WindowTitle(h);
+            if (t.Length == 0) return true;
+            if (t.IndexOf("Aerial") >= 0 && t.IndexOf("Microsoft") < 0)
+            {
+                if (IsWindowVisible(h)) { vis = h; return false; }
+                if (any == IntPtr.Zero) any = h;
+            }
+            return true;
+        };
+        EnumWindows(cb, IntPtr.Zero);
+        IntPtr found = vis != IntPtr.Zero ? vis : any;
+        if (found != IntPtr.Zero) aerialHwnd = found;
+        return found;
+    }
+
+    // 把窗口拉回前台。单纯的 SetForegroundWindow 在"后台进程"身份下经常被系统忽略，
+    // 表现就是点了图标、窗口恢复了但还被别的窗口压着（看起来像没反应）。
+    // 手段：先恢复，再瞬间置顶/取消置顶把自己抬到最前，最后才申请前台。
+    static void RaiseWindow(IntPtr h)
+    {
+        if (h == IntPtr.Zero) return;
+        try
+        {
+            if (IsIconic(h)) ShowWindow(h, 9);   // SW_RESTORE
+            else ShowWindow(h, 5);               // SW_SHOW
+            SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x0003);  // HWND_TOPMOST, NOSIZE|NOMOVE
+            SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x0003);  // HWND_NOTOPMOST
+
+            // 后台进程调 SetForegroundWindow 常被系统忽略，先挂到前台线程再抢
+            IntPtr fg = GetForegroundWindow();
+            uint fgPid;
+            uint tidFg = GetWindowThreadProcessId(fg, out fgPid);
+            uint tidCur = GetCurrentThreadId();
+            if (tidFg != 0 && tidFg != tidCur)
+            {
+                AttachThreadInput(tidCur, tidFg, true);
+                BringWindowToTop(h);
+                SetForegroundWindow(h);
+                AttachThreadInput(tidCur, tidFg, false);
+            }
+            else
+            {
+                BringWindowToTop(h);
+                SetForegroundWindow(h);
+            }
+            // 还不行就敲一下 Alt（模拟用户输入，系统会给一次前台许可）
+            if (GetForegroundWindow() != h)
+            {
+                keybd_event(0x12, 0, 0, UIntPtr.Zero);
+                keybd_event(0x12, 0, 2, UIntPtr.Zero);
+                SetForegroundWindow(h);
+                Log("raise: fallback alt");
+            }
+            Log("raise window done, fg_ok=" + (GetForegroundWindow() == h));
+        }
+        catch (Exception ex) { Log("raise fail: " + ex.Message); }
+    }
+
+    static void ApplyAerialIcon(IntPtr h)
+    {
+        try
+        {
+            string ico = Path.Combine(baseDir, "app.ico");
+            if (h == IntPtr.Zero || !File.Exists(ico)) return;
+            IntPtr big = LoadImage(IntPtr.Zero, ico, 1, 32, 32, 0x10);
+            IntPtr small = LoadImage(IntPtr.Zero, ico, 1, 16, 16, 0x10);
+            if (big != IntPtr.Zero) SendMessage(h, 0x0080, (IntPtr)1, big);   // WM_SETICON ICON_BIG
+            if (small != IntPtr.Zero) SendMessage(h, 0x0080, (IntPtr)0, small); // ICON_SMALL
+            Log("aerial icon applied");
+        }
+        catch (Exception ex) { Log("icon fail: " + ex.Message); }
+    }
+
+    // 去掉标题栏和边框，把窗口铺满整屏。
+    // 这一步是为了不再出现 Edge 的「若要退出全屏，请移动鼠标到顶部或长按 Esc」气泡：
+    // 那种气泡只在浏览器自己的全屏（--start-fullscreen）下出现。
+    static void MakeBorderless(IntPtr h)
+    {
+        try
+        {
+            if (h == IntPtr.Zero) return;
+            const int GWL_STYLE = -16;
+            const int WS_CAPTION = 0x00C00000;
+            const int WS_THICKFRAME = 0x00040000;
+            const int WS_SYSMENU = 0x00080000;
+            int st = GetWindowLong(h, GWL_STYLE);
+            int want = st & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU);
+            if (want != st) SetWindowLong(h, GWL_STYLE, want);
+            var r = Screen.PrimaryScreen.Bounds;
+            SetWindowPos(h, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x0020 | 0x0040); // FRAMECHANGED | SHOWWINDOW
+        }
+        catch (Exception ex) { Log("borderless fail: " + ex.Message); }
+    }
+
+    // Edge 进全屏时会弹一个「若要退出全屏，请将鼠标移动到屏幕顶部或长按 Esc」的浮层。
+    // 查过：它是 Edge 自己的顶层小窗口（Chrome_WidgetWin_1，约 470x57），页面里管不到，
+    // 只能在这一层把它藏起来。返回藏掉的个数。
+    static int HideEdgeBubbles()
+    {
+        int hid = 0;
+        EnumProc2 cb = delegate(IntPtr h, IntPtr p)
+        {
+            if (!IsWindowVisible(h)) return true;
+            var cls = new System.Text.StringBuilder(64);
+            GetClassNameW(h, cls, 64);
+            if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+            RECT r;
+            if (!GetWindowRect(h, out r)) return true;
+            int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+            if (w <= 0 || ht <= 0 || w > 900 || ht > 160) return true;
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            try { if (Process.GetProcessById((int)pid).ProcessName.ToLower() != "msedge") return true; }
+            catch { return true; }
+            ShowWindow(h, 0);
+            hid++;
+            Log("hid edge bubble " + w + "x" + ht);
+            return true;
+        };
+        EnumWindows(cb, IntPtr.Zero);
+        return hid;
+    }
+
+    // 启动后头 5 秒盯着：气泡大约 0.6s 冒出来，4s 自己消失，这期间每 180ms 扫一次；
+    // 后面再隔几档补任务栏图标（Edge 会自己刷回去）
+    static void StartIconKeeper()
+    {
+        var t = new Thread(delegate()
+        {
+            for (int i = 0; i < 28; i++)
+            {
+                Thread.Sleep(180);
+                try { HideEdgeBubbles(); } catch { }
+            }
+            int[] waits = new int[] { 0, 900, 1800, 4000, 8000 };
+            foreach (int w in waits)
+            {
+                Thread.Sleep(w);
+                try
+                {
+                    HideEdgeBubbles();
+                    IntPtr h = FindAerial();
+                    if (h != IntPtr.Zero) ApplyAerialIcon(h);
+                }
+                catch { }
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    // 常驻控制口：网页点「Windows 桌面」时 server.js 直接敲这里，
+    // 不用再起一个 powershell 进程（那个每次要多花 1 秒多）
+    static void StartControlServer()
+    {
+        var t = new Thread(delegate()
+        {
+            TcpListener lis;
+            try
+            {
+                lis = new TcpListener(IPAddress.Loopback, 8788);
+                lis.Start();
+            }
+            catch (Exception ex) { Log("control port fail: " + ex.Message); return; }
+            Log("control port 8788 listening");
+            while (true)
+            {
+                try
+                {
+                    using (var c = lis.AcceptTcpClient())
+                    {
+                        c.ReceiveTimeout = 2000;
+                        var s = c.GetStream();
+                        var buf = new byte[128];
+                        int n = s.Read(buf, 0, buf.Length);
+                        string cmd = Encoding.UTF8.GetString(buf, 0, n).Trim().ToLower();
+                        string resp = "nowindow";
+                        IntPtr h = FindAerial();
+                        if (h != IntPtr.Zero)
+                        {
+                            if (cmd == "minimize") { ShowWindow(h, 6); resp = "minimized"; }
+                            else if (cmd == "show") { RaiseWindow(h); resp = "focused"; }
+                        }
+                        byte[] outb = Encoding.UTF8.GetBytes(resp);
+                        s.Write(outb, 0, outb.Length);
+                    }
+                }
+                catch { Thread.Sleep(80); }
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    // AM-TV 运行期间：Ctrl+Alt+Tab（任务视图）全局吞掉；
+    // F11、Win 键在 Aerial 窗口前台时吞掉
+    static bool ctrlHeld = false;
+    static bool altHeld = false;
+
+    static void InstallKeyHook()
+    {
+        hookProc = delegate(int code, IntPtr w, IntPtr l)
+        {
+            if (code >= 0)
+            {
+                try
+                {
+                    KBDLLHOOKSTRUCT k = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(l, typeof(KBDLLHOOKSTRUCT));
+                    int vk = (int)k.vkCode;
+                    bool isUp = (k.flags & 0x80) != 0;   // LLKHF_KEYUP
+
+                    // 自己跟踪修饰键状态，比 GetAsyncKeyState 更可靠
+                    if (vk == 0x11 || vk == 0xA2 || vk == 0xA3) ctrlHeld = !isUp;
+                    else if (vk == 0x12 || vk == 0xA4 || vk == 0xA5) altHeld = !isUp;
+
+                    // Ctrl+Alt+Tab：按下和抬起都吞掉，否则系统仍会弹任务视图
+                    if (vk == 0x09 && ctrlHeld && altHeld) return (IntPtr)1;
+
+                    bool interesting = vk == 0x7A || vk == 0x5B || vk == 0x5C;
+                    if (interesting)
+                    {
+                        IntPtr fg = GetForegroundWindow();
+                        if (fg != IntPtr.Zero && (fg == aerialHwnd || WindowTitle(fg).IndexOf("Aerial") >= 0))
+                            return (IntPtr)1;
+                    }
+                }
+                catch { }
+            }
+            return CallNextHookEx(hookId, code, w, l);
+        };
+        hookId = SetWindowsHookEx(13, hookProc, GetModuleHandle(null), 0);  // WH_KEYBOARD_LL
+        Log("key hook installed, id=" + hookId);
+    }
+
+    static void QuitAll()
+    {
+        Log("quit requested");
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("AM-TV"))
+            {
+                if (p.Id == Process.GetCurrentProcess().Id) continue;
+                try { p.Kill(); } catch { }
+            }
+        }
+        catch { }
+    }
+
     // 打开 Aerial 主页（全屏 app 窗口，独立 profile，不去抢用户日常浏览器的窗口）
     static void OpenAerial()
     {
@@ -147,12 +462,11 @@ class AMTV
 
         var psi = new ProcessStartInfo();
         psi.FileName = edge;
-        // kiosk 模式：真正的全屏壳，浏览器自己禁掉 F11 / 地址栏 / 标签栏，
-        // 想退出只能走托盘，不会像 --app --start-fullscreen 那样被 F11 弹出全屏
-        psi.Arguments = "--kiosk http://127.0.0.1:8787/"
-            + " --edge-kiosk-type=fullscreen"
+        // app 模式：窗口图标才改得动（kiosk 下任务栏永远是 Edge 的 e）。
+        // F11 / Win 键由下面的低级键盘钩子吞掉，效果等同锁死全屏。
+        psi.Arguments = "--app=http://127.0.0.1:8787/"
             + " --user-data-dir=\"" + ProfileDir() + "\""
-            + " --start-maximized --window-size=1920,1080"
+            + " --window-position=0,0 --window-size=1920,1080 --start-fullscreen"
             + " --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required";
         psi.UseShellExecute = false;
         try { Process.Start(psi); Log("aerial window opened"); }
@@ -210,6 +524,20 @@ class AMTV
         logFile = Path.Combine(baseDir, "logs", "launcher.log");
         Log("launcher start, dir=" + baseDir);
 
+        if (argv.Length > 0 && argv[0] == "/quit")
+        {
+            QuitAll();
+            return;
+        }
+        if (argv.Length > 0 && argv[0] == "/show")
+        {
+            IntPtr h = FindAerial();
+            if (h == IntPtr.Zero) OpenAerial();
+            else ApplyAerialIcon(h);
+            return;
+        }
+
+
         if (!File.Exists(Path.Combine(baseDir, "node.exe")) || !File.Exists(Path.Combine(baseDir, "server.js")))
         {
             MessageBox.Show("没有找到 node.exe / server.js。\n请把整个 AM-TV 文件夹一起复制，不要只拷 exe。",
@@ -218,6 +546,20 @@ class AMTV
         }
 
         bool webAlready = PortOpen(PortWeb);
+
+        // 快路径：服务在跑 + 窗口还在（比如刚从 Windows 桌面回来、或者窗口被盖住了）
+        // 直接把它拉到前台，秒开；不起服务、不重开窗口、不重建浏览器环境
+        if (webAlready)
+        {
+            IntPtr exist = FindAerial();
+            if (exist != IntPtr.Zero)
+            {
+                RaiseWindow(exist);
+                ApplyAerialIcon(exist);
+                Log("fast path: focused existing window");
+                return;
+            }
+        }
 
         // 整个进程树绑进 job：关掉托盘退出，node 子进程一起结束
         job = CreateJobObject(IntPtr.Zero, null);
@@ -242,30 +584,22 @@ class AMTV
         else
             Log("web :8787 already running");
 
-        for (int i = 0; i < 80 && !PortOpen(PortWeb); i++) Thread.Sleep(500);
+        for (int i = 0; i < 300 && !PortOpen(PortWeb); i++) Thread.Sleep(50);
 
         CloseOldWindow();
         OpenAerial();
 
+        // 任务栏换成 aerial 图标 + 锁死 F11 / Win 键（只在本进程活着的时候挂，退出即释放）
+        StartControlServer();
+        StartIconKeeper();
+        InstallKeyHook();
+
         if (webAlready)
         {
             Log("second instance, page opened, exit");
+            Application.Run();
             return;
         }
-
-        var ni = new NotifyIcon();
-        try { ni.Icon = new Icon(Path.Combine(baseDir, "app.ico")); }
-        catch { ni.Icon = SystemIcons.Application; }
-        ni.Text = "AM-TV 影音";
-        ni.Visible = true;
-
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 Aerial 桌面", null, delegate { if (!FocusExisting()) OpenAerial(); });
-        menu.Items.Add("打开数据目录", null, delegate { try { Process.Start("explorer.exe", baseDir); } catch { } });
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出（停止服务）", null, delegate { ni.Visible = false; Application.Exit(); });
-        ni.ContextMenuStrip = menu;
-        ni.DoubleClick += delegate { if (!FocusExisting()) OpenAerial(); };
 
         Application.Run();
         Log("launcher exit");

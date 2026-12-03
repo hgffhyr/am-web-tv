@@ -21,6 +21,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const net = require("net");
 const { URL } = require("url");
 const video = require("./video");
 
@@ -38,6 +39,25 @@ function readLayout() {
 }
 let qrLib = null;
 try { qrLib = require(path.join(__dirname, "netease", "node_modules", "qrcode")); } catch (e) {}
+
+/* 启动器（AM-TV.exe）常驻控制口：收窗口 / 拉窗口走这里，毫秒级。
+   900ms 内没回应就当它不在（比如用户单独跑 node server.js），回落到 powershell 脚本 */
+const CTL_PORT = 8788;
+function ctlFast(cmd) {
+  return new Promise(resolve => {
+    let done = false;
+    const fin = v => { if (!done) { done = true; resolve(v); } };
+    let sock;
+    try {
+      sock = net.createConnection({ host: "127.0.0.1", port: CTL_PORT });
+    } catch (e) { return fin(null); }
+    const timer = setTimeout(() => { try { sock.destroy(); } catch (e) {} fin(null); }, 900);
+    sock.setEncoding("utf8");
+    sock.on("connect", () => sock.write(cmd));
+    sock.on("data", d => { clearTimeout(timer); try { sock.end(); } catch (e) {} fin(String(d).trim()); });
+    sock.on("error", () => { clearTimeout(timer); fin(null); });
+  });
+}
 
 /* ================= 手机控制台（做法参考 aerial-tv 的 token-in-URL） =================
    1) 8 位 token 放在 URL 路径里，猜不到就进不来，不用建账号也不用换发
@@ -1142,13 +1162,16 @@ const server = http.createServer(async (req, res) => {
     // Aerial 主页「Windows 桌面」磁贴：把这个全屏窗口收起来，露出系统桌面
     if (u.pathname === "/json/minimize" || u.pathname === "/json/aerial/show") {
       const action = u.pathname === "/json/minimize" ? "minimize" : "show";
+      // 优先敲启动器的常驻控制口（毫秒级）；连不上才回落到 powershell
+      const fast = await ctlFast(action);
+      if (fast) return json(res, { ok: fast !== "nowindow", state: fast, via: "launcher" });
       return await new Promise(resolve => {
         execFile("powershell.exe",
           ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "tools", "aerial-window.ps1"), "-Action", action],
           { windowsHide: true, timeout: 8000 },
           (err, so) => {
             const out = String(so || "").trim();
-            json(res, { ok: !err && out !== "nowindow", state: out });
+            json(res, { ok: !err && out !== "nowindow", state: out, via: "ps1" });
             resolve();
           });
       });

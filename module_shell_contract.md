@@ -1,0 +1,83 @@
+# module_shell_contract.md
+
+## 1. 模块名称 / 分支 / 负责对话
+- 模块：外壳层（启动器 AM-TV.exe + 主页窗户口交互 + 本地控制口）
+- 分支：feature/shell-kiosk（基线 add3 / main）
+- 负责对话：Aerial TV 外壳与桌面往返相关对话
+
+## 2. 职责范围
+负责（可改）：
+- `tools/launcher.cs`（C# WinForms 启动器，csc 编译成 `AM-TV.exe`）
+- `tools/aerial-window.ps1`（窗口收放兜底脚本，全 ASCII）
+- `public/home.html` 里与窗口收放、进入提示相关的少量代码（`minimizeToDesktop()`、启动提示）
+- `server.js` 的 `/json/minimize`、`/json/aerial/show` 两个路由与 `ctlFast()` 辅助函数
+- 本文档
+
+只读不可改：
+- `public/app.js`、`public/index.html`、`public/style.css`（音乐 app 与门禁，归 app 模块）
+- `netease/`、`video.js`、`tools/volume*.ps1`、`tools/wlan-scan.ps1`
+- `build/setup.cs`（安装器本体，除非本模块明确要动打包清单）
+
+## 3. 对外暴露
+
+### 3.1 本地控制口（新增，供 server.js 调用）
+- 监听：`127.0.0.1:8788`，TCP，一次一个命令，明文 UTF-8
+- 命令：`minimize` | `show`
+- 回包：`minimized` | `focused` | `nowindow`
+- 只有 AM-TV.exe 主实例监听；端口被占时启动器仅记日志，不影响页面
+- 连接失败/900ms 无响应，调用方必须回落到 `tools/aerial-window.ps1`
+
+调用示例（Node）：
+```js
+const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不可用)
+```
+
+### 3.2 HTTP 接口（签名不变，返回值多一个字段）
+- `POST /json/minimize` → `{ ok: bool, state: "minimized"|"nowindow", via: "launcher"|"ps1" }`
+- `POST /json/aerial/show` → `{ ok: bool, state: "focused"|"nowindow", via: "launcher"|"ps1" }`
+- `ok=false` 时 `state="nowindow"`，表示没找到 Aerial 窗口
+
+### 3.3 启动器命令行
+- `AM-TV.exe`：正常启动（服务在跑且窗口在 → 快路径直接拉前台，<300ms）
+- `AM-TV.exe /show`：只拉窗口到前台
+- `AM-TV.exe /quit`：退出全部实例（连带 node 服务）
+
+### 3.4 Edge 启动参数（OpenAerial）
+```
+--app=http://127.0.0.1:8787/
+--user-data-dir=%LOCALAPPDATA%\AM-TV\edge-profile
+--window-position=0,0 --window-size=1920,1080 --start-fullscreen
+--no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required
+```
+不要改回 `--kiosk`：kiosk 下 `WM_SETICON` 无效（任务栏拿不到 aerial 图标）。
+
+## 4. 全局变量
+- 端口：`PortApi=3000`、`PortWeb=8787`、控制口 `8788`（均只读约定，改动需同步本文档）
+- `aerialHwnd`：启动器内部缓存的主窗口句柄，仅供同进程使用，只读语义
+- `TOKEN`/`SF`/`SRC`/`NM_COOKIE`：属于数据层，本模块只读
+
+## 5. 依赖清单
+- `module_shell_contract.md`（本文档）
+- 依赖 `server.js` 静态路由把 `/` 指向 `public/home.html`（未在本模块内改动）
+- 依赖 `am-web-tv/tools/aerial-window.ps1` 作为控制口不可用时的兜底
+
+## 6. 修改范围与风险
+改动文件：`tools/launcher.cs`、`public/home.html`（仅两处）、`server.js`（两处路由 + `ctlFast`）、本文档
+
+风险点：
+1. 控制口 8788 被其它程序占用 → 启动器只记 `control port fail`，页面自动回落 ps1（慢约 1s）
+2. `FindAerial()` 按窗口标题含 `Aerial` 且不含 `Microsoft` 识别；页面 `<title>` 改名会让窗口识别失效
+3. 窗口最小化后可能被 Chromium 置为不可见，`FindAerial()` 因此保留"不可见也算"的兜底，取不可见窗口时需 `RaiseWindow()` 恢复
+4. 后台进程 `SetForegroundWindow` 常被系统忽略，`RaiseWindow()` 采用「恢复 → 置顶再取消置顶 → 附加前台线程 → Alt 兜底」四步
+5. 隐藏 Edge 全屏提示浮层靠窗口特征（class `Chrome_WidgetWin_1`、尺寸 <900×160、进程 msedge）；Edge 大版本更新若改浮层尺寸需调整阈值
+6. 全屏窗口不提供 Esc/F11 退出，退出入口只有开始菜单「退出 Aerial TV」或 `/quit`
+
+## 7. 版本记录
+- 2026-12-03 21:35
+  - 启动参数回到 `--start-fullscreen`（恢复无边框全屏，同时保留可改的任务栏图标）
+  - 新增 Edge 全屏提示浮层的系统层隐藏（`HideEdgeBubbles()`，启动后 5 秒内每 180ms 扫一次）
+  - 新增常驻控制口 `127.0.0.1:8788`，`/json/minimize` 与 `/json/aerial/show` 优先走它（实测 12–68ms，原 ps1 方案约 250ms+），失败回落 ps1
+  - 新增 `RaiseWindow()` 前台抢占，修复"点了图标窗口恢复了但被别的窗口压着"
+  - `FindAerial()` 改为局部变量 + 不可见窗口兜底，修复线程竞争导致 `nowindow`、以及最小化后认不出窗口
+  - `public/home.html`：去掉「回到 Windows 桌面…」toast；去掉进桌面时的「方向键移动焦点…」提示条
+  - 安装包重打：2972 文件 / 118.1 MB，`Aerial TV 安装包.exe` 52.0 MB

@@ -2152,14 +2152,9 @@ let minimizing = false;
 async function minimizeToDesktop(){
   if (minimizing) return;
   minimizing = true;
-  showHint('回到 Windows 桌面…');
-  try {
-    const r = await (await fetch('/json/minimize', { method: 'POST' })).json();
-    if (!r.ok) showHint('最小化失败（' + (r.state || '未知') + '）· 用 Alt+Tab 切到桌面');
-  } catch (e) {
-    showHint('最小化失败 · 用 Alt+Tab 切到桌面');
-  }
-  setTimeout(() => { minimizing = false; }, 1500);
+  // 不给 toast：整个动作就是一闪，弹提示反而拖慢观感
+  try { await fetch('/json/minimize', { method: 'POST' }); } catch (e) {}
+  setTimeout(() => { minimizing = false; }, 600);
 }
 
 /* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
@@ -2343,7 +2338,7 @@ if (location.hash === '#music'){   // 仅在预览时展示本地 mock，不跳�
   document.getElementById('music').classList.add('open');
   musicFocus(0, 0);
 }
-setTimeout(()=>showHint('方向键移动焦点 · Enter 打开应用 · 第一排按 ↑ 打开控制中心'), 300);
+/* 进桌面时不弹操作提示（原来这里有一句"方向键移动焦点…"，用户明确不要） */
 /* 空档里把首帧之后的重活挪走：音频设备、视图清单 */
 (function idle(fn){
   if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 2500 });
