@@ -81,3 +81,9 @@
   - 修状态机点位漂移：`focusPLTab()` 末尾 `FSM.sync('g0_'+col,'music.grid')`；`fsmAlign()` 的 grid 分支补 `FSM.sync(...)`
   - 首次实测：`esc1` 栈 `g1_0 → g0_3`（同步了），`esc2` 直接回 `/?focus=music`
   - 性能：`<img>` 全部 13 处加 `decoding="async"`（原图 800/1024 显示 402，解码不再阻塞主线程）。180Hz 下 `/music`、播放页展开、`/` 主页 rAF 均 p95 5.7ms、无 longtask
+- 2026-12-04 03:40
+  - 激活统一：所有确认键只在 `keydown` 一处走 `activateFocused()`，删除 `keyup` 的激活旁路，`music.grid.onKey('ok')` 直接调用它。此前存在"keydown 长按计时 / keyup 激活 / DOM click"三条互不相通的路径，任一环节丢失就是"按了没反应且无报错"
+  - `music.player` 补 `grid: true`：该状态节点是 `row/col` 点位、没有 `el`，不声明 grid 时 `computeTarget` 只能走 `listTarget`（只吃上下），播放页左右键因此完全失效、Enter 恒落在 `next` 上。补上后实测 `next → play → prev` 正常
+  - 新增按下态：`keydown` 的确认键给焦点元素加 `.pressed` 60ms 脉冲（`scale(.965)` + 亮度 0.88），Apple 式"按下即反馈、抬起不复位等待"
+  - `activateFocused()` 的 tab 行分支补齐 `tab-plating/tab-account/tab-plist` 与窄屏 `#tabs` 子项，杜绝"焦点在某个 tab 上但激活路径没写"的静默失败
+  - 实测（CDP `build/play.js`）：grid Enter 打开播放页且 `audio.paused=false`；`ArrowLeft` 连续两次 `next→play→prev`；Enter 在 `prev` 上切到上一首（音源 id 变化）
