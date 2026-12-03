@@ -47,6 +47,18 @@
   - 修复记录错乱：`saveLast()` 不再要求曲目必须有 `id`（无 id 的曲目以前会被跳过，导致记录停留在上一首）；`loadAudio().go()` 拿到真实音源后再存一次，记录里带上 `src`
   - `restoreLast()` 改为「先读 localStorage 秒开，再拉服务端覆盖」，以 `at` 较新者为准；恢复时把 `src` 挂到 `queue[0].previewUrl`，`loadAudio` 认得它
   - 实测：POST 中文曲名 → 落盘正确；清空 localStorage 后调用 `restoreLast()`，播放页歌名恢复为记录的那首、标签变「继续播放」
+- 2026-12-04 02:30
+  - 滚动动画整体换成 `scroll-engine.js` 的 Apple 弹簧模型（`response=0.42`、`damping=1`，临界阻尼不过冲）；`#inner` 与每行横向各一个滚动器
+  - `keepVisible` 只计算目标并 `setTarget`，不再写 `transitionDuration`/`transform`；每行落点统一为「标题下沿 + 24px」，滚动量 = 行高差
+  - 删除 `markJump`、`settleScroll`、`fixFocusBox`、`guardFocusLater`（三套机制互相打架，是此前"跳/弹/不一致"的根因）；保留 `realign()` 只在窗口 resize / 封面加载后重算落点
+  - `layoutPos` 改用「矩形位置 − 引擎渲染位移」，动画中读取也不偏差；`resetGridScroll`、`buildRows` 改走 `jumpTo` / `clear`
+  - `style.css` 去掉 `#inner`、`.row` 的 `transition:transform`（否则与 rAF 冲突）
+  - 实测：`g3→g4` 630px 单调收敛约 550ms；`g4→g5` 落到底部 clamp；连按 14 次轨迹单调（20 个中间采样无回退）最终 `g5_0`；横向连按 8 次行平移连续至 -5319，焦点稳定在右侧留白内；`badJump` 空
+- 2026-12-04 01:20
+  - 「我的歌单」↔「官方榜单」之间跳转不再生硬：纵向/横向滚动时长按距离动态给（纵向 `190 + 距离×0.55`，上限 560ms；横向 `170 + 距离×0.35`，上限 520ms），不再是固定 190ms 一口气冲完
+  - 连按（间隔 <90ms）以前直接 `jump` 关过渡、一帧跳到位；改成 110ms 短过渡，视觉上是"滑"过去而不是"闪"过去（每帧仍写绝对目标值，不会累积漂移）
+  - `fixFocusBox` 非 quick 校正也改成平滑跟随，去掉"先滑一段再猛跳一下"的顿挫；连按探测（quick）仍保留一帧补齐
+  - 实测：`g5_20`（官方榜单深处）↑ 到 `g4_0`，纵向 388px 用 364ms（212ms 单次样例），渲染位置采样 `0 → -52 → -566 → -1047 → -1351 → -1485` 为渐进序列；14 连按最终落 `g5_0`
 - 2026-12-04 00:55
   - 鼠标：进播放页即 `body.nocursor`（`cursor:none !important`），`mousemove/mouseover/click` 三个监听器在 nocursor 下直接 return——指针既看不见，也不会再抢焦点或误触
   - `embed=1`（Aerial 桌面 iframe 内）从 boot 起就隐藏并常驻，退出播放页不解除；单独打开 `/music` 时才随播放页开/关

@@ -243,7 +243,9 @@
     });
     inner.innerHTML = html;
     inner.dataset.ty = "0";
-    inner.style.transform = "translateY(0)";
+    inner.style.transform = "translate3d(0,0,0)";
+    if (innerScroll) { innerScroll.jumpTo(0); innerScroll = null; }
+    rowScrolls.clear();
     $$(".card", inner).forEach(function (card) {
       var img = $("img", card);
       if (img) applyTint(img, card);
@@ -378,24 +380,54 @@
      横向 —— 右侧留 120px 预览，左侧贴 0；每行各自记住自己的横向偏移 */
   var PAD_TOP = 24, PAD_BOTTOM = 96, TAIL = 120;
 
-  /* 连按（含长按连发）时把过渡关掉直接对齐：
-     过渡 .19s 还没走完又来下一个目标，画面永远追不上焦点，焦点就飘出屏幕了 */
-  var jumpT = 0;
-  function markJump() {
-    var now = Date.now();
-    /* 只有真正的连发（间隔 < 90ms，长按就是这样）才关过渡；
-       正常一下一下按（100～200ms 一次）保留缓动，否则整屏会硬跳一下 */
-    if (now - jumpT < 90) inner.classList.add("jump");
-    jumpT = now;
-    clearTimeout(markJump._t);
-    markJump._t = setTimeout(function () { inner.classList.remove("jump"); }, 160);
+  /* ── 滚动：Apple 的临界阻尼弹簧（UISpringTimingParameters, dampingFraction = 1）──
+     response 越小越快，1.0 阻尼 = 不过冲。和 CSS transition 的本质区别：
+     位置是引擎里的连续状态，按键只改目标，中途改目标不会重新起跑，
+     所以不存在"跳一下""弹回来"这类问题。纵向/横向用同一个 response，手感一致。 */
+  var SPRING_RESPONSE = 0.42;
+  var innerScroll = null;
+  var rowScrolls = new Map();
+
+  function getInnerScroll() {
+    if (!window.ScrollEngine || !inner) return null;
+    if (!innerScroll) {
+      innerScroll = ScrollEngine.forEl(inner, { axis: "y", response: SPRING_RESPONSE, damping: 1 });
+    }
+    return innerScroll;
   }
 
-  /* 元素在 inner 里的布局坐标（不含 transform 缩放，单位与 offsetWidth/clientHeight 一致） */
-  function offsetIn(el, root) {
-    var x = 0, y = 0, n = el;
-    while (n && n !== root) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
-    return { x: x, y: y };
+  function rowScroll(rowEl) {
+    if (!window.ScrollEngine || !rowEl) return null;
+    var s = rowScrolls.get(rowEl);
+    if (!s) {
+      s = ScrollEngine.forEl(rowEl, { axis: "x", response: SPRING_RESPONSE, damping: 1 });
+      rowScrolls.set(rowEl, s);
+    }
+    return s;
+  }
+
+  /* 行的当前渲染平移（不是目标值） */
+  function curRowTx(el) {
+    var row = el.parentElement;
+    if (!row) return 0;
+    var s = rowScrolls.get(row);
+    if (s) return s.pos();
+    var m = /matrix\(([^)]+)\)/.exec(getComputedStyle(row).transform);
+    return m ? parseFloat(m[1].split(",")[4]) : 0;
+  }
+
+  /* 真实布局坐标：矩形位置减去"当前渲染的位移"，两者同一帧自洽，
+     滚动过程中读到也不会错。 */
+  function layoutPos(el) {
+    var sc = scroller.getBoundingClientRect();
+    var scl = (sc.height / (scroller.clientHeight || 1)) || 1;
+    var r = el.getBoundingClientRect();
+    var sc0 = getInnerScroll();
+    var ty = sc0 ? sc0.pos() : 0;
+    return {
+      x: (r.left - sc.left - curRowTx(el)) / scl,
+      y: (r.top - sc.top - ty) / scl
+    };
   }
 
   function keepVisible(el) {
@@ -405,36 +437,30 @@
     /* 标题最多占屏幕三分之一，免得某个货架标题太高把可用区挤没了 */
     var headH = head ? Math.min(head.offsetHeight + 12, Math.round(vh * 0.34)) : 0;
 
-    var pos = offsetIn(el, inner);
+    var pos = layoutPos(el);
     var elH = el.offsetHeight;
-    var y = parseFloat(inner.dataset.ty || "0");
-    var screenTop = pos.y + y;
+    var y = 0;
 
-    /* 顶部余量 / 底部余量：元素比可用高度还高时，只保证顶边对齐，别让底部规则把它顶飞 */
+    /* 落点规则：一行一个位置，永远对齐到标题下沿往下一点点。
+       同一行左右移动时 pos.y 不变 → 目标不变 → 根本不会滚；
+       换行时滚动量正好等于行高差，速度自然一致，也不会贴在屏幕最下沿。 */
     var topPad = PAD_TOP + headH;
-    var avail = vh - PAD_BOTTOM - topPad;
-    if (screenTop - topPad < 0) {
-      y = topPad - pos.y;                          // 往上顶，顺便带出标题
-    } else if (elH >= avail) {
-      if (screenTop > topPad + 1) y = topPad - pos.y;   // 超高元素：始终顶边对齐
-    } else if (screenTop + elH > vh - PAD_BOTTOM) {
-      y = (vh - PAD_BOTTOM) - (pos.y + elH);       // 往下推，留出底部余量
-    }
+    y = topPad - pos.y;
     if (y > 0) y = 0;
     var maxUp = Math.max(0, inner.scrollHeight - vh + PAD_BOTTOM);
     if (-y > maxUp) y = -maxUp;
 
-    if (!inner.dataset.ty || Math.abs(y - parseFloat(inner.dataset.ty)) > 0.5) {
-      markJump();
-      inner.style.transform = "translateY(" + y + "px)";
-      inner.dataset.ty = y;
-    }
-    guardFocusLater();
+    if (!elH) return;
+    var sy = getInnerScroll();
+    if (sy) sy.setTarget(y);
+    else inner.style.transform = "translate3d(0," + y + "px,0)";
+    inner.dataset.ty = y;
 
     // 横向：每行独立平移，按布局位置算，不累加（竖排 .stack 没有横向轨道，跳过）
     var rowEl = el.parentElement;
     if (!rowEl || !rowEl.classList.contains("row")) return;
-    var cur = parseFloat(rowEl.dataset.tx || "0");
+    var sx = rowScroll(rowEl);
+    var cur = sx ? sx.pos() : parseFloat(rowEl.dataset.tx || "0");
     var rw = el.offsetWidth;
     var left = pos.x;
     var vw = scroller.clientWidth;
@@ -443,79 +469,25 @@
     if (left + shift < 96) shift = 96 - left;
     else if (left + shift + rw > vw - TAIL) shift = (vw - TAIL) - rw - left;
     if (shift > 0) shift = 0;
-    if (Math.abs(shift - cur) > 0.5) {
-      rowEl.dataset.tx = shift;
-      rowEl.style.transform = "translateX(" + shift + "px)";
-    }
+    rowEl.dataset.tx = shift;
+    if (sx) sx.setTarget(shift);
+    else rowEl.style.transform = "translate3d(" + shift + "px,0,0)";
   }
 
-  /* 兜底：等 transform 的 190ms 过渡走完，再用真实矩形校一次。
-     某些窗口尺寸/缩放下算出来的目标位置有偏差，焦点会一小步一小步往下漂、
-     最后掉出可视区；这里按实测矩形把它拉回来。 */
-  var guardTimer = null, guardTick = null;
-
-  /* 按实测矩形把焦点拉回可视区：纵向（整页）+ 横向（单行）。
-     quick=true 只在明显出界时才动，用于连按期间的探测。 */
-  function fixFocusBox(quick) {
-    if (state.mode !== "grid") return;
+  /* 兜底：封面加载等异步布局变化后，重新算一次落点。
+     走的是同一个弹簧目标，不做一帧补齐，所以这里永远不会跳。 */
+  var realignT = 0;
+  function realign() {
+    if (state.mode !== "grid" || state.row <= 0) return;
     var el = document.querySelector("#inner .focus");
-    var box = scroller.getBoundingClientRect();
-    if (!el || !box.height) return;
-    var r = el.getBoundingClientRect();
-    var scale = (box.height / (scroller.clientHeight || 1)) || 1;
-
-    var y = parseFloat(inner.dataset.ty || "0");
-    var topLimit = box.top + (state.row === 0 ? 0 : PAD_TOP * scale);
-    var botLimit = box.bottom - PAD_BOTTOM * scale;
-    var dy = 0;
-    if (r.bottom > botLimit) dy = (botLimit - r.bottom) / scale;
-    if (r.top + dy * scale < topLimit) dy = (topLimit - r.top) / scale;
-    if (Math.abs(dy) > (quick ? 3 : 1.5)) {
-      var ny = y + dy;
-      if (ny > 0) ny = 0;
-      var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
-      if (-ny > maxUp) ny = -maxUp;
-      if (Math.abs(ny - y) > 0.5) {
-        inner.classList.add("jump");          // 补偿一次性到位，别再滑一段
-        inner.style.transform = "translateY(" + ny + "px)";
-        inner.dataset.ty = ny;
-        clearTimeout(fixFocusBox._jt);
-        fixFocusBox._jt = setTimeout(function () { inner.classList.remove("jump"); }, 80);
-      }
-    }
-
-    /* 横向：每行自己平移。以前完全没兜底，某行算错就整排焦点跑到屏幕外，
-       看着像"按了下键没反应" */
-    var rowEl = el.parentElement;
-    if (!rowEl || !rowEl.classList.contains("row")) return;
-    var tx = parseFloat(rowEl.dataset.tx || "0");
-    var leftLimit = box.left + 96 * scale;
-    var rightLimit = box.right - TAIL * scale;
-    var dx = 0;
-    if (r.left < leftLimit) dx = (leftLimit - r.left) / scale;
-    else if (r.right > rightLimit) dx = (rightLimit - r.right) / scale;
-    if (Math.abs(dx) < (quick ? 3 : 1.5)) return;
-    var ntx = tx + dx;
-    if (ntx > 0) ntx = 0;
-    rowEl.dataset.tx = ntx;
-    rowEl.style.transform = "translateX(" + ntx + "px)";
+    if (el) keepVisible(el);
   }
-
-  /* 兜底：等 transform 的 190ms 过渡走完，再用真实矩形校一次。
-     某些窗口尺寸/缩放下算出来的目标位置有偏差，焦点会一小步一小步往下漂、
-     最后掉出可视区；这里按实测矩形把它拉回来。 */
-  function guardFocusLater() {
-    clearTimeout(guardTimer);
-    guardTimer = setTimeout(function () { fixFocusBox(false); }, 230);
-    /* 连按时按键间隔 < 230ms，上面那个定时器被一次次清掉、永远轮不到，
-       焦点就一路走出屏幕。这里每 60ms 探一次，出界立刻拉回。 */
-    clearInterval(guardTick);
-    var n = 0;
-    guardTick = setInterval(function () {
-      fixFocusBox(true);
-      if (++n >= 5) clearInterval(guardTick);
-    }, 60);
+  function realignSoon() {
+    clearTimeout(realignT);
+    realignT = setTimeout(realign, 220);
   }
+  window.addEventListener("resize", realignSoon);
+  window.__realign = realignSoon;
 
   function scrollTrackList() {
     var box = $("#d-tracks"), el = $$("#d-tracks .tr")[state.tr];
@@ -1452,12 +1424,14 @@
      纵向滚回顶部、每行的横向偏移清零，别留在下面那截 */
   function resetGridScroll() {
     if (!inner) return;
-    markJump();
-    inner.style.transform = "translateY(0px)";
+    if (innerScroll) innerScroll.jumpTo(0);
+    inner.style.transform = "translate3d(0,0,0)";
     inner.dataset.ty = "0";
     $$("#inner .row").forEach(function (r) {
       r.dataset.tx = "0";
-      r.style.transform = "translateX(0px)";
+      var s = rowScrolls.get(r);
+      if (s) s.jumpTo(0);
+      r.style.transform = "translate3d(0,0,0)";
     });
     var sc = document.getElementById("scroller");
     if (sc) sc.scrollTop = 0;
