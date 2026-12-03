@@ -1687,9 +1687,9 @@
   function plKey(k) {
     if (plClosing) return;        // 收回动画期间不响应
     var m = PL.songs.length;
-    /* 播放列表就是音乐应用的根页面：在这里按返回才问「是否退出」，
-       和 tvOS 一样，其它层级返回只逐层退出，不问 */
-    if (k === "Escape") { openQuit(); return; }
+    /* 列表页里的返回只负责收起列表、回到主界面（焦点回「播放列表」那一项）；
+       问「是否退出」是主界面这一项的职责，不在列表页里问 */
+    if (k === "Escape") { closePL(); return; }
     if (k === "ArrowLeft") { PL.j = Math.max(0, PL.j - 1); paintPL(); return; }
     if (k === "ArrowRight") { PL.j = Math.min(Math.max(0, m - 1), PL.j + 1); paintPL(); return; }
     if (k === "Enter" && m) {
@@ -2268,9 +2268,8 @@
     if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
       // 搜索结果只是临时内容：先退回原来的主页，再谈别的
       if (searchActive) { closeSearch(); return; }
-      // 返回：不管焦点在内容区还是菜单栏，都先落回「播放列表」这一项；
-      // 已经停在它上面了（或列表页开着），才问「是否退出」
-      if ($("#pl").classList.contains("on")) { openQuit(); return; }
+      /* 列表页开着：返回就是收起列表；「是否退出」只在主界面「播放列表」那一项上问 */
+      if ($("#pl").classList.contains("on")) { closePL(); return; }
       if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return; }
       openQuit();
       return;
@@ -2554,11 +2553,9 @@
     onKey: function (a) {
       if (a === "back") {
         if (searchActive) { closeSearch(); return true; }
-        /* 只有两个位置按返回才问「是否退出」：
-           ① 打开着的播放列表（音乐应用自己的根列表）；
-           ② 主界面焦点正停在顶部「播放列表」这一项上。
-           其它位置（内容区卡片、详情、播放页、资料库…）都只是逐层退，不问。 */
-        if ($("#pl").classList.contains("on")) { openQuit(); return true; }
+        /* 「是否退出」只在主界面「播放列表」这一项上问；
+           列表页开着时返回只收列表，其它层级逐层退 */
+        if ($("#pl").classList.contains("on")) { closePL(); return true; }
         if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return true; }
         openQuit();
         return true;

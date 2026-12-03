@@ -220,3 +220,8 @@
   - `resetLeave()` 增加兜底：回到前台时若 `state.mode==="quit"` 而弹窗并未打开，就自动收回 `grid` 并对齐栈。
   - 实测（`build/quit6.js`）：进列表 Esc → `#quit.on` → → + Enter 退出 → `/?focus=music`（`pl` 已清空、焦点回 `tab-plist`）→ 再 `openMusic()` → 右键 `tab-playing`、下键 `card focus`，按键全部可用、无异常。
   - 回归：`build/quit5.js`（卡片→tab→弹窗、取消、列表页弹窗、退出回桌面）、`build/quit4.js`（详情/播放页返回只关闭、`#quit` 始终为空）全部通过。
+- 2026-12-04 14:45
+  - 修正上一版的落点：**列表页里按返回只收列表**（`closePL()`，焦点回顶部「播放列表」），不再问退出。「是否退出」只在主界面焦点停在「播放列表」那一项上时才问。
+  - 涉及三处入口：`plKey` 的 Escape、老 grid 分支的 `#pl.on` 判断、`music.grid.onKey` 的 back 分支。
+  - 实测（`build/quit7.js`）：进列表 Esc → `pl=""`、`#quit` 空、焦点 `tab-plist`；再 Esc（焦点在这项上）→ `#quit.on`；Esc 取消 → 回主界面。
+  - 回归（`build/quit8.js`）：tab 上 Esc 弹 → → + Enter 退出 → `/?focus=music` → 再进 → 右键 `tab-playing`、下键 `card focus`，按键正常。
