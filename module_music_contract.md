@@ -164,3 +164,10 @@
   - `#player .bar,#player .ctrl,#player .ico` 的折叠过渡拆开：`.bar` 保留 `transform .34s`（它有折叠位移），`.ctrl/.ico` 的 transform 让给焦点缩放，opacity 仍是 .34s
   - `focusQueueAndOpen()` 的展开等待 120→280ms：焦点在清单键上长完（0.26s）再摊开清单。之前 120ms 就展开，放大只演到一半就被盖住
   - 实测（CDP `build/qcross.js`）：next 1.12→1、清单键 1→1.12 各约 217ms 收敛，焦点完整停稳后再在 312ms 展开；`build/lyr3.js`、`build/fx.js` 回归通过
+- 2026-12-04 11:05
+  - 待播清单（`#queue`）的**入场**补上真正的弹出动作。此前只有父级 `panelIn` 的 0.34s 纯 opacity，磁贴一出现就是满格，用户观感等于"瞬现"。
+    现在 `#queue.on .qcard` 走 `qTileIn`：`scale .86 → 1` + `translate 0 34px → 0` + `opacity 0 → 1`，0.44s、`--ease-page`（快入缓停，不过冲），整排磁贴同时起，不做逐条错峰（用户多次否决级联）。
+  - 关键约束：缩放/位移只用**独立 `scale` / `translate` 属性**，不碰 `transform` —— `#q-row` 的 transform 归 `ScrollEngine`（横向位移），`.qcard.focus` 的 `transform:scale(1.06)` 归焦点放大，三者互不覆盖，焦点卡入场结束后自然是 1×1.06。
+  - 退场对称：`#queue.out .qcard` 走 `qTileOut`（0.26s，scale→.94 + opacity→0），父级 `panelOut` 仍 0.34s。`.qhead`/`.qfoot` 由 `qHeadIn`（从上滑下）改为 `qRiseSm`（从下 14px 上浮 + 淡入），和磁贴同方向。
+  - `openQueue()` 里 `remove("out")` 之后补 `void q.offsetWidth` 强制回流：让 `display:none` 先落地，同名入场动画才会重新起播，否则沿用上次的终态。
+  - 实测（CDP `build/qshots.js` / `build/qreplay.js`）：按 ↑ 后 ~280ms 展开，动画从 `scale .8726 @17ms` → `.9176 @61ms` → `.9749 @122ms` → 1 @440ms；容器 opacity 同步 0.12 → 0.58 → 0.90 → 1。`build/qdiag.js` 开关链路正常。

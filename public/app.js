@@ -1257,6 +1257,7 @@
     clearTimeout(queueTimer); queueClosing = false;
     var q = $("#queue");
     q.classList.remove("out");
+    void q.offsetWidth;                         /* 先把 display:none 落地，入场动画才会重新起播（否则同名动画沿用上次的终态，磁贴直接是满格出现） */
     q.classList.add("on");
     paint();
     /* 刚打开直接落在正在播的那张，不要从第一张横着刷过去 */
