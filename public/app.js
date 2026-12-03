@@ -1508,6 +1508,13 @@
   function closeLibrary() {
     panelOut("library");
     switchTab(0);
+    /* 退资料库等于回到主页根：落点固定「现在收听」，并把状态机当场收回主页。
+       以前只调 switchTab，栈顶还压着 music.lib.cat，下一次按键会按旧的列号
+       把焦点算回「资料库」那一项——表现就是"按现在收听反而又进了资料库" */
+    state.row = 0; state.col = 0; state.wantCol = 0;
+    paint();
+    fsmAlign();
+    paint();   /* 收栈时 onEnter 动过 state，最后按最终落点再画一次焦点 */
   }
 
   /* ---------------- 播放列表（顶部入口） ----------------
@@ -2890,17 +2897,26 @@
       if (top === "music.player") FSM.sync(currentNodeId(top), top);
       return true;
     }
+    /* 收栈前先记住视图此刻的真实落点：pop 会触发栈底 scope 的 onEnter，
+       把 state 拉回栈里存着的旧节点（比如从资料库退出来，列号会跳回「资料库」），
+       那不是视图要的落点，收栈后要按这里记的值改回去 */
+    var wantBase = currentNodeId("music.grid");
     /* 收栈到栈底。以前只在目标是货架时才收，从播放页退回货架时栈底若不是 grid
        （比如 home），sync 会把 grid 点位塞进别人的 scope，按键全被错误 scope 吃掉
        —— 那就是"从播放返回后按键无效" */
     while (FSM.depth > 1) FSM.pop();
     var base = FSM.active();
     if (!base || base.id !== "music.grid") {
-      if (!FSM.depth) FSM.push("music.grid", { node: currentNodeId("music.grid") });
-      else FSM.replace("music.grid", { node: currentNodeId("music.grid") });
+      if (!FSM.depth) FSM.push("music.grid", { node: wantBase || currentNodeId("music.grid") });
+      else FSM.replace("music.grid", { node: wantBase || currentNodeId("music.grid") });
     } else {
       // 老分支（输入框、库、搜索这些）会直接改 state.row/col，这里统一对齐一次
-      FSM.sync(currentNodeId("music.grid"), "music.grid");
+      FSM.sync(wantBase || currentNodeId("music.grid"), "music.grid");
+    }
+    /* sync 只改节点不碰 state：把 pop 期间被 onEnter 改掉的落点按视图改回来 */
+    if (wantBase) {
+      var mb = /^g(\d+)_(\d+)$/.exec(wantBase);
+      if (mb) { state.row = +mb[1]; state.col = +mb[2]; state.wantCol = state.col; }
     }
     for (var i = 1; i < want.length; i++) {
       FSM.push(want[i], { node: currentNodeId(want[i]) });

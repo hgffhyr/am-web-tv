@@ -225,3 +225,9 @@
   - 涉及三处入口：`plKey` 的 Escape、老 grid 分支的 `#pl.on` 判断、`music.grid.onKey` 的 back 分支。
   - 实测（`build/quit7.js`）：进列表 Esc → `pl=""`、`#quit` 空、焦点 `tab-plist`；再 Esc（焦点在这项上）→ `#quit.on`；Esc 取消 → 回主界面。
   - 回归（`build/quit8.js`）：tab 上 Esc 弹 → → + Enter 退出 → `/?focus=music` → 再进 → 右键 `tab-playing`、下键 `card focus`，按键正常。
+- 2026-12-04 15:20
+  - 修「主页按『现在收听』却进了资料库」：从资料库按返回后 `state.col` 被算成 1（资料库那一项），下一次按键的 `activateFocused` 就按这一列去开资料库。
+  - 原因：`fsmAlign()` 收栈时先 `pop()`，pop 会触发栈底 `music.grid` 的 `onEnter`，把 `state.row/col` 拉回栈里存的旧节点；随后 `currentNodeId()` 又按这个被改过的 state 计算，落点就固定在「资料库」上了。
+  - 修法两层：① `fsmAlign()` 在收栈**之前**先记下视图真实落点 `wantBase`，收栈后用它 sync，并按 `g{row}_{col}` 把 state 改回视图要的值；② `closeLibrary()` 显式把落点设成 `row=0/col=0`（「现在收听」），关完当场 `fsmAlign()` 再 `paint()`，不让 `music.lib.cat` 留在栈顶。
+  - 实测（`build/tabprobe.js` / `build/tabfix.js`）：资料库 Esc 后焦点 `tab data-tab=0「现在收听」`（`tab on focus`，idx 0）；再按 Enter 停留在主页，不再进资料库；右键正常到「资料库」。
+  - 回归：`build/quit7.js`（列表页返回只收列表、tab 上才问退出）、`build/quit4.js`（详情/播放页返回只关闭）、`build/quit8.js`（退出后重进按键可用）全部通过。
