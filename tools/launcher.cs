@@ -165,9 +165,10 @@ class AMTV
             {
                 var opts = new CoreWebView2EnvironmentOptions(
                     "--autoplay-policy=no-user-gesture-required"
-                    + " --disable-features=Translate,msEdgeIdentityFeature,msEdgeSidebarV2,msEdgeWebView2Deprecation"
+                    + " --disable-features=Translate,msEdgeIdentityFeature,msEdgeSidebarV2,msEdgeWebView2Deprecation,CalculateNativeWinOcclusion"
                     + " --no-first-run --no-default-browser-check"
-                    + " --disable-background-timer-throttling --disable-renderer-backgrounding"
+                    + " --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+                    + " --enable-gpu-rasterization --ignore-gpu-blocklist --enable-zero-copy"
                     + " --remote-debugging-port=9222");
 
                 // 优先用包里自带的固定版本运行时；没有就退回系统 WebView2 Runtime

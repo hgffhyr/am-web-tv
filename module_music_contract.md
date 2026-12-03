@@ -36,6 +36,9 @@
 2. 服务端记录与 `localStorage` 冲突时按 `at` 时间戳取新的（容差 5 秒）
 3. 没有 `id` 的曲目按歌名记录，`src` 一起存下来，重开可以直接出声；有 `id` 的曲目重开时若无 `src` 会重新问 `/json/preview`
 4. 本模块不存播放进度：重开是这一首，从头放
+5. 返回键语义（`music.grid.onKey('back')`）：搜索中→关搜索；内容行→回顶部 tab 行；已在顶部 tab 行→`goHomeSoft()` 淡出 260ms 后回 Aerial 桌面。**不再弹「退出 Apple Music」确认框**（`openQuit` / `music.quit` 保留为死代码，供其它入口复用）
+6. `focusPLTab()` 改完 `state` 必须 `FSM.sync()` 一次，否则状态机点位停在旧格，下一次方向键会从错误起点走（曾导致「Esc 后按方向键乱跳」）
+7. `fsmAlign()` 在 `music.grid` 分支每次对齐 `nodeId` 到 `state.row/col`，这是老分支（搜索框、库、账号）改 state 后状态机不失真的唯一保障，删掉会复发第 6 条
 
 ## 7. 版本记录
 - 2026-12-03 23:20
@@ -44,3 +47,9 @@
   - 修复记录错乱：`saveLast()` 不再要求曲目必须有 `id`（无 id 的曲目以前会被跳过，导致记录停留在上一首）；`loadAudio().go()` 拿到真实音源后再存一次，记录里带上 `src`
   - `restoreLast()` 改为「先读 localStorage 秒开，再拉服务端覆盖」，以 `at` 较新者为准；恢复时把 `src` 挂到 `queue[0].previewUrl`，`loadAudio` 认得它
   - 实测：POST 中文曲名 → 落盘正确；清空 localStorage 后调用 `restoreLast()`，播放页歌名恢复为记录的那首、标签变「继续播放」
+- 2026-12-04 00:10
+  - 修「按 Esc 回不到桌面」：`music.grid` 的 back 分支从 `openQuit()` 改成 `goHomeSoft()`（整页淡出 240ms → `goHome()` → `/?focus=music`）。实测：内容行 Esc → 焦点回 `tab-plist`；再 Esc → `/` 主页，状态机切到 `home`
+  - 新增右下角常驻按键提示 `#hint`（`syncHint()`，在 `paint()` 与 `paintQuit()` 里刷新），文案随 `state.mode` 变，例：`Esc 回到顶部 · 再按回桌面` / `Esc 回桌面` / `Esc 收起播放页`。空字符串时 `#hint:empty{display:none}` 不占位
+  - 修状态机点位漂移：`focusPLTab()` 末尾 `FSM.sync('g0_'+col,'music.grid')`；`fsmAlign()` 的 grid 分支补 `FSM.sync(...)`
+  - 首次实测：`esc1` 栈 `g1_0 → g0_3`（同步了），`esc2` 直接回 `/?focus=music`
+  - 性能：`<img>` 全部 13 处加 `decoding="async"`（原图 800/1024 显示 402，解码不再阻塞主线程）。180Hz 下 `/music`、播放页展开、`/` 主页 rAF 均 p95 5.7ms、无 longtask

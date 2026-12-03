@@ -82,6 +82,11 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-04 00:15
+  - 启动参数补性能项：`--disable-features=...CalculateNativeWinOcclusion`（窗口被判遮挡时不再降频）、`--disable-backgrounding-occluded-windows`、`--enable-gpu-rasterization --ignore-gpu-blocklist --enable-zero-copy`
+  - 实测（CDP 9222，180Hz）：`/music` 网格连续上下 20 次、播放页展开态、Aerial 主页三段 rAF 均 p50 5.6ms / p95 5.7ms / >33ms 帧 0 / longtask 0，页面侧无可复现掉帧
+  - 页面侧减负：`public/app.js` 全部 13 处 `<img>` 加 `decoding="async"`，图片解码不再阻塞主线程（图仍走 `/img` 代理，原图 800~1024 显示 402）
+  - 编译命令不变，仅 `tools/launcher.cs` 的参数串变化；exe 93,184 字节
 - 2026-12-03 23:57
   - **不再使用系统 Edge**。启动器从「起一个 msedge 进程 + 抢它的窗口」改成「自己开一个 WinForms 窗体，里面放 WebView2 控件」，页面仍在 8787，进程模型变成单 AM-TV.exe + WebView2 子进程
   - 因为窗口是我们自己的：`--start-fullscreen` 的「按 Esc 退出全屏」气泡不存在、Edge 首启引导/Copilot/推荐不存在、任务栏图标天然正确。随之删除 `ApplyAerialIcon`、`StartIconKeeper`、`HideEdgeBubbles`、`MakeBorderless`、`StartWindowWatcher`、Edge 启动参数整段

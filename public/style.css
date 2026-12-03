@@ -530,6 +530,11 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #toast.err.on{opacity:1}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--dim);letter-spacing:.1em}
 #hint{position:absolute;right:96px;bottom:26px;font-size:13px;color:rgba(255,255,255,.24);text-align:right;line-height:1.7;pointer-events:none}
+#hint:empty{display:none}
+
+/* 回桌面时整页淡出，别硬切 */
+#stage{transition:opacity .24s ease}
+#stage.leaving{opacity:0}
 
 /* 全屏歌词打开时把 HUD 收走 */
 #player .hud{transition:opacity .24s ease}

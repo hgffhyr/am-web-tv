@@ -21,6 +21,10 @@ Get-ChildItem (Join-Path $root 'tools') -File | Where-Object { @('.ps1', '.cs') 
 Get-ChildItem $root -File -Filter 'module_*_contract.md' | ForEach-Object {
   Copy-Item $_.FullName (Join-Path $pack $_.Name) -Force
 }
+# 页面资源整目录镜像（以前漏了这段，导致改了 public 但安装包里还是旧的）
+robocopy (Join-Path $root 'public') (Join-Path $pack 'public') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy public failed: $LASTEXITCODE" }
+$global:LASTEXITCODE = 0
 
 # --- 2) 同步 WebView2 固定版运行时 ---
 $rt = Get-ChildItem (Join-Path $root 'build\wv2rt') -Directory -ErrorAction SilentlyContinue |
