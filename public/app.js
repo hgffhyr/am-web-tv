@@ -1562,6 +1562,14 @@
     for (var i = 0; i < row0.length; i++) if (row0[i].id === "tab-plist") return i;
     return 0;
   }
+  /* 按 data-tab 取这一颗 tab 在顶部行里的列号（顶部行 = 3 个 tab + 右侧 3 个胶囊） */
+  function tabIndexByData(t) {
+    var row0 = rows[0] || [];
+    for (var i = 0; i < row0.length; i++) {
+      if (row0[i].dataset && row0[i].dataset.tab === t) return i;
+    }
+    return 0;
+  }
   function focusPLTab() {
     state.row = 0;
     state.col = plTabIndex();
@@ -2536,14 +2544,20 @@
       state.row = n.row; state.col = n.col; state.wantCol = n.col;
       paint();
     },
-    /* 只有「推荐歌单」这一栏（#inner 里第一个 shelf）往上落点是顶部「播放列表」tab；
-       其它货架保持几何推导（crossRowFirst 落到 tab 行第一项）。按 DOM 归属判断，不写死行号 */
+    /* 上键只上移一层：内容区 → 顶部 tab 行。
+       tvOS 里 tab 行就是内容区的上一层，落点必须是"当前这颗 tab"，
+       而不是越过它直接跳到右边的「播放列表」胶囊（那是同层的另一项，跨层跳会丢焦点上下文）。
+       例外只留一条：主页「推荐歌单」那一栏上键回「播放列表」，这是用户明确要的落点。 */
     edges: {
       "*:up": function (cur) {
+        /* 搜索结果只是临时铺在主页上的一层：上键回「搜索」这颗 tab，不碰播放列表 */
+        if (searchActive) return "g0_" + tabIndexByData("2");
         if (!cur || !cur.el || !cur.el.closest) return false;
         var shelfEl = cur.el.closest(".shelf");
         var first = $("#inner") && $("#inner").firstElementChild;
         if (!shelfEl || !first || shelfEl !== first) return false;
+        /* 竖排列表（stack）不是货架卡片那一套，不套这条落点 */
+        if (!$(".row", shelfEl)) return false;
         return "g0_" + plTabIndex();
       }
     },
