@@ -214,3 +214,9 @@
   - 收紧「是否退出」的入口，只有两处会问：① 打开的播放列表（`#pl.on`）；② 主界面焦点停在顶部「播放列表」tab（`g0_3`）。其余全部不问：内容区卡片只是落回 tab、详情/播放页/资料库/清单/账号只是逐层退。
   - `openQuit()` 的调用点收敛为 4 处（`plKey` 的 Escape、老 grid 分支两条、`music.grid.onKey` 的 back 两条），都带上述前置判断。
   - 实测（`build/quit5.js`）：卡片 Esc → `g0_3`（`#quit` 空）→ tab 再 Esc → `#quit.on` → Esc 取消回 tab → 列表页 Esc → `#quit.on` → → + Enter → 回桌面。`build/quit4.js`：详情 Esc、播放页 Esc 均只关闭，`#quit` 始终为空。
+- 2026-12-04 14:25
+  - 修「退出后再进音乐卡死、按键没反应」：`closeQuit(true)` 原来只收列表就直接回桌面，`state.mode` 还停在 `"quit"`；页面是常驻 iframe，回来时 `currentScopeId()` 仍是 `music.quit`，状态机栈顶一直压在已经关掉的弹窗上，方向键全被吃掉。
+  - 修法（tvOS 语义：应用被重新唤起 = 回到根视图）：退出时先把应用复位到根——`mode="grid"`、`row=0/col=plTabIndex`、`resetGridScroll()`、`paint()`、`fsmAlign()`，再 `goHomeSoft()`。
+  - `resetLeave()` 增加兜底：回到前台时若 `state.mode==="quit"` 而弹窗并未打开，就自动收回 `grid` 并对齐栈。
+  - 实测（`build/quit6.js`）：进列表 Esc → `#quit.on` → → + Enter 退出 → `/?focus=music`（`pl` 已清空、焦点回 `tab-plist`）→ 再 `openMusic()` → 右键 `tab-playing`、下键 `card focus`，按键全部可用、无异常。
+  - 回归：`build/quit5.js`（卡片→tab→弹窗、取消、列表页弹窗、退出回桌面）、`build/quit4.js`（详情/播放页返回只关闭、`#quit` 始终为空）全部通过。

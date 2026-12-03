@@ -1082,6 +1082,14 @@
     homeLeaving = false;
     var st = $("#stage");
     if (st) st.classList.remove("leaving");
+    /* 回到前台时不能停在已经收掉的模态上：tvOS 里应用被重新唤起是完全重置的，
+       这里至少把 quit 这种临时态收回根视图，否则状态机栈顶会把按键全吃掉 */
+    if (state.mode === "quit" && !QUIT.open) {
+      state.mode = "grid";
+      focusPLTab();
+      paint();
+      fsmAlign();
+    }
   }
   function goHomeSoft() {
     if (homeLeaving) return;
@@ -1600,14 +1608,22 @@
       el.classList.remove("on", "out");
       QUIT.open = false; QUIT.closing = false;
       if (exitMusic) {
-        /* 退出：直接把这一层收掉再回桌面，下次进来是干净的主页 */
+        /* 退出：把应用恢复到根视图再回桌面。
+           这一步不能省——页面是常驻的，mode 若还停在 quit，
+           状态机栈顶就一直压在 music.quit 上，再进来按键全被它吃掉（表现为卡死）。 */
         if ($("#pl").classList.contains("on")) closePL();
+        QUIT.from = null;
+        state.mode = "grid";
+        state.row = 0; state.col = plTabIndex(); state.wantCol = state.col;
+        resetGridScroll();
+        paint();
+        fsmAlign();
         setTimeout(goHomeSoft, 60);
-      } else {
-        /* 取消：回到问之前那一层（播放列表 / 主页顶部行） */
-        state.mode = QUIT.from === "plist" ? "plist" : "grid";
-        if (state.mode === "grid") focusPLTab();
+        return;
       }
+      /* 取消：回到问之前那一层（播放列表 / 主页顶部行） */
+      state.mode = QUIT.from === "plist" ? "plist" : "grid";
+      if (state.mode === "grid") focusPLTab();
       paint();
       fsmAlign();
     }, 200);
