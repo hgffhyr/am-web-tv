@@ -518,11 +518,16 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #queue .qcard.focus .a{box-shadow:0 0 0 4px #fff,0 30px 70px rgba(0,0,0,.65)}
 #queue .qfoot{position:absolute;left:0;right:0;bottom:60px;text-align:center;font-size:14px;color:rgba(255,255,255,.32)}
 
-/* 状态提示 */
-#toast{position:absolute;left:50%;top:42px;transform:translateX(-50%);z-index:60;
-  padding:12px 24px;border-radius:14px;background:rgba(24,24,27,.95);
-  box-shadow:0 0 0 1px rgba(255,255,255,.1);font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
-#toast.on{opacity:1}
+/* 状态提示：常规确认在右下角极淡一闪，真错误才到底部居中 */
+#toast{position:absolute;right:56px;bottom:44px;z-index:60;
+  max-width:38vw;padding:8px 16px;border-radius:10px;background:rgba(24,24,27,.62);
+  box-shadow:0 0 0 1px rgba(255,255,255,.07);font-size:13px;color:rgba(255,255,255,.7);
+  opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toast.on{opacity:.9}
+#toast.err{right:auto;left:50%;bottom:56px;transform:translateX(-50%);max-width:46vw;
+  padding:11px 22px;border-radius:12px;background:rgba(38,12,14,.9);
+  box-shadow:0 0 0 1px rgba(255,120,120,.3);font-size:14px;color:#ffd9d9;white-space:normal}
+#toast.err.on{opacity:1}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--dim);letter-spacing:.1em}
 #hint{position:absolute;right:96px;bottom:26px;font-size:13px;color:rgba(255,255,255,.24);text-align:right;line-height:1.7;pointer-events:none}
 

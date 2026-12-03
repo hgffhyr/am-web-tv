@@ -27,8 +27,7 @@
   };
 
   var DATA = null;
-  /* 版本指纹：页面右下角会显示，用来确认浏览器跑的是这份 JS 而不是缓存 */
-  try { var _h = document.getElementById("hint"); if (_h) _h.insertAdjacentHTML("beforeend", " · js v38"); } catch (e) {}
+  // 右下角的 build 串已去掉：电视上不需要看到版本号
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
   var inner = $("#inner");
@@ -43,10 +42,15 @@
   function proxy(u) { return "/img?u=" + encodeURIComponent(u || ""); }
   function toast(msg) {
     var t = $("#toast");
+    if (!t) return;
+    // 顶部不再弹任何东西：普通确认放右下角、900ms 就散；
+    // 只有"失败 / 没有 / 还没"这类真错误才去底部居中、留 2500ms
+    var isErr = /失败|错误|没有|还没|连接不上|没连上|不可用|不支持/.test(String(msg));
     t.textContent = msg;
+    t.classList.toggle("err", isErr);
     t.classList.add("on");
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { t.classList.remove("on"); }, 1800);
+    toast._t = setTimeout(function () { t.classList.remove("on"); }, isErr ? 2500 : 900);
   }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
@@ -2106,15 +2110,15 @@
   (async function boot() {
     fit();
 
-    /* 启动屏：2 秒后淡出；带 ?view= 的调试入口直接跳过 */
+    /* 启动屏：0.5 秒就淡出（原来 2 秒，进来太慢）；带 ?view= 的调试入口直接跳过 */
     (function splash() {
       var sp = $("#splash");
       if (!sp) return;
       if (new URLSearchParams(location.search).get("view")) { sp.remove(); return; }
       setTimeout(function () {
         sp.classList.add("out");
-        setTimeout(function () { sp.remove(); }, 460);
-      }, 2000);
+        setTimeout(function () { sp.remove(); }, 380);
+      }, 500);
     })();
 
     bindPlayerMouse();

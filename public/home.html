@@ -450,15 +450,25 @@
   #nowPlay .npArt{ width:calc(38 * var(--u)); height:calc(38 * var(--u)); border-radius:calc(7 * var(--u)); }
   #nowPlay .npSub{ color:rgba(255,255,255,.55); font-size:calc(12.5 * var(--u)); }
 
-  /* ===== 提示条 ===== */
+  /* ===== 提示条 =====
+     顶部一律不弹。普通确认缩到右下角、很淡、900ms 就走；
+     只有真错误（失败/没有/没接入）才到底部居中、2500ms */
   #hint{
-    position:absolute; left:50%; transform:translateX(-50%); top:calc(26 * var(--u));
-    padding:calc(8 * var(--u)) calc(18 * var(--u)); border-radius:calc(18 * var(--u));
-    background:rgba(255,255,255,.12); border:calc(1 * var(--u)) solid rgba(255,255,255,.18);
-    backdrop-filter:blur(20px); font-size:calc(13 * var(--u)); color:rgba(255,255,255,.88);
-    opacity:0; transition:opacity .3s ease; white-space:nowrap; z-index:60;
+    position:absolute; right:calc(40 * var(--u)); bottom:calc(40 * var(--u));
+    max-width:calc(520 * var(--u)); overflow:hidden; text-overflow:ellipsis;
+    padding:calc(6 * var(--u)) calc(14 * var(--u)); border-radius:calc(12 * var(--u));
+    background:rgba(255,255,255,.08); border:calc(1 * var(--u)) solid rgba(255,255,255,.12);
+    backdrop-filter:blur(14px); font-size:calc(12 * var(--u)); color:rgba(255,255,255,.62);
+    opacity:0; transition:opacity .18s ease; white-space:nowrap; z-index:60;
   }
-  #hint.show{ opacity:1; }
+  #hint.show{ opacity:.85; }
+  #hint.err{
+    right:auto; left:50%; transform:translateX(-50%); bottom:calc(110 * var(--u));
+    max-width:calc(760 * var(--u)); white-space:normal; text-align:center;
+    padding:calc(10 * var(--u)) calc(20 * var(--u)); font-size:calc(13 * var(--u));
+    background:rgba(40,12,14,.88); border-color:rgba(255,120,120,.3); color:#ffd9d9;
+  }
+  #hint.err.show{ opacity:1; }
 
   /* OSD 打开应用时的浮层 */
   #osd{
@@ -1136,12 +1146,19 @@ addEventListener('resize', () => setTimeout(layout, 0));
 
 /* ================= 提示条 ================= */
 let hintTimer = null;
-function showHint(text){
+/* 教程式文案不再弹（打开「xx」/返回键回桌面/build 串这类，看两遍就够了） */
+const HINT_SILENT = /^(打开「|正在播放|返回键回桌面|已返回桌面|回到桌面|已放下「|已取消|已切换到「|正在载入|正在切换)/;
+function showHint(text, kind){
   const h = document.getElementById('hint');
   if (!h) return;
-  h.textContent = text; h.classList.add('show');
+  const str = String(text == null ? '' : text);
+  if (HINT_SILENT.test(str)) return;
+  const isErr = kind === 'error' || /失败|错误|没接入|不可用|不支持|没有/.test(str);
+  h.textContent = str;
+  h.classList.toggle('err', isErr);
+  h.classList.add('show');
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(()=>h.classList.remove('show'), 2600);
+  hintTimer = setTimeout(()=>{ h.classList.remove('show'); }, isErr ? 2500 : 900);
 }
 
 /* ================= 按键声音（aerial 的按键音） ================= */

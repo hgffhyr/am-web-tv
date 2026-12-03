@@ -73,6 +73,12 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 6. 全屏窗口不提供 Esc/F11 退出，退出入口只有开始菜单「退出 Aerial TV」或 `/quit`
 
 ## 7. 版本记录
+- 2026-12-03 22:25
+  - 顶部不再出现任何操作提示：`home.html` 的 `#hint` 从顶部居中移到右下角（900ms、12u、62% 白），音乐页 `#toast` 同理
+  - 新增错误态：文案命中 `失败|错误|没接入|不可用|不支持|没有` 时切 `.err`，改到底部居中、2500ms
+  - `showHint()` 新增 `HINT_SILENT` 静默名单，教程式文案（打开「xx」、返回键回桌面、已放下「xx」、已取消、已切换到「xx」等）直接不弹
+  - 去掉音乐页右下角常驻的「方向键移动 · ← 进导航 · Enter 打开 · Esc 返回 / build v39 / js v38」
+  - 说明：`#hint` 与 `#toast` 是对外可见的行为约定，其他模块新增提示时请沿用 `showHint(text)` / `toast(msg)`，不要自建顶部浮层
 - 2026-12-03 21:35
   - 启动参数回到 `--start-fullscreen`（恢复无边框全屏，同时保留可改的任务栏图标）
   - 新增 Edge 全屏提示浮层的系统层隐藏（`HideEdgeBubbles()`，启动后 5 秒内每 180ms 扫一次）
