@@ -51,6 +51,11 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 ```
 不要改回 `--kiosk`：kiosk 下 `WM_SETICON` 无效（任务栏拿不到 aerial 图标）。
 
+### 3.5 启动过渡层与图标
+- 编译：`csc /target:winexe /out:build\AM-TV.exe /win32icon:app.ico /resource:build\splash.png,splash.png …`，`splash.png` 以 `splash.png` 为资源名嵌入，运行时用 `Assembly.GetManifestResourceStream("splash.png")` 取
+- 图标唯一来源是 `tools/make-icon.ps1`（配色常量 + 拱形贝塞尔），产物 `app.ico` 与 `build/splash.png`；换图标请改脚本重跑，再重编译两个 exe
+- 过渡层不抢焦点（`WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST`），不进任务栏；页面/音乐模块不要自己做启动遮罩
+
 ## 4. 全局变量
 - 端口：`PortApi=3000`、`PortWeb=8787`、控制口 `8788`（均只读约定，改动需同步本文档）
 - `aerialHwnd`：启动器内部缓存的主窗口句柄，仅供同进程使用，只读语义
@@ -75,6 +80,16 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-03 23:42
+  - 新增启动过渡层 `SplashForm`：Windows 桌面 → Aerial 全屏之间盖一层无边框置顶全屏窗口，深色底 `#0B1520` + 居中标志图（屏高 24%，上限 120px 起）
+  - 显示时机：`Main()` 里快路径之后、建 Job 之前 `ShowSplash()`，Edge 还在启动就已经铺满屏，不再让人对着桌面等；撤出时机 `StartSplashWatcher()` 后台线程——`FindAerial()` 找到可见非最小化窗口后再保证总显示时长 ≥1.5s，再等 300ms 首帧，`RaiseWindow()` 后 15ms×0.09 淡出销毁；20s 兜底强制撤
+  - Splash 不能做渐入：`Show()` 时 `Application.Run()` 还没开始，`Timer` 不 tick，`Opacity=0` 会停在全透明（已实测踩到），因此直接 `Opacity=1` 显示
+  - 标志图重绘为矢量：`tools/make-icon.ps1` 用 GDI+ 读原图配色（`#34C1AE → #556AE6` 对角渐变 + 白色圆头拱），1024 主图 → `build/splash.png`（512 透明）+ `app.ico`（16/24/32/48/64/128/256，PNG 压缩条目）；要改图标只改这个脚本重跑，不要手改 ico
+  - `app.ico` 换新（28.4KB，7 档尺寸），`AM-TV.exe` 与安装器均用 `/win32icon:app.ico` 重编译；`ApplyAerialIcon()` 的 ICON_BIG 从 32×32 改为 64×64（高 DPI 任务栏和 Alt+Tab 不再糊）
+  - `StartIconKeeper()` 末尾追加低频兜底：前 5 分钟每 15s 补一次 `ApplyAerialIcon`，防 Edge 周期性把任务栏图标刷回自己的 e
+  - 修复回归：`HideEdgeBubbles()` 会把主窗口的 160×28 隐藏壳子（位于 `-32000,-32000`、标题还没设）误判成气泡 → 最小化 + 挪走，导致启动后黑屏/任务栏只剩按钮。新增两条排除：窗口已在屏外（`Left<-1000 || Top<-1000`）不动；宽度 <380 不算气泡（实测气泡 468 宽）
+  - 编译命令同步加上资源：`/resource:build\splash.png,splash.png`
+  - 实测：启动 600ms 抓到全屏过渡图（`build/sp1.png`），4s 后 Aerial 首页正常（`build/sp3.png`），任务栏按钮为新的青蓝拱形图标（`build/out-taskbar.png`）
 - 2026-12-03 23:07
   - 按键音整体提升 2.5 倍：满档增益 `.05 → .125`，即新的 50% 听着等于旧的 125%；各档实测 `25%→0.03125 / 50%→0.0625 / 75%→0.09375 / 100%→0.125`
   - 修「刚进 Aerial 顶部还有 Edge 自带提示」：原 `HideEdgeBubbles()` 只认 `Chrome_WidgetWin_1`、尺寸 ≤900×160、只扫 5 秒；实测 Chromium 会把 468×57 的「按 Esc 退出全屏」气泡在 3–4 秒时**反复 ShowWindow 弹回来**，5 秒后就没人管了

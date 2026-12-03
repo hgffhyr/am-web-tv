@@ -275,7 +275,7 @@ class AMTV
         {
             string ico = Path.Combine(baseDir, "app.ico");
             if (h == IntPtr.Zero || !File.Exists(ico)) return;
-            IntPtr big = LoadImage(IntPtr.Zero, ico, 1, 32, 32, 0x10);
+            IntPtr big = LoadImage(IntPtr.Zero, ico, 1, 64, 64, 0x10);
             IntPtr small = LoadImage(IntPtr.Zero, ico, 1, 16, 16, 0x10);
             if (big != IntPtr.Zero) SendMessage(h, 0x0080, (IntPtr)1, big);   // WM_SETICON ICON_BIG
             if (small != IntPtr.Zero) SendMessage(h, 0x0080, (IntPtr)0, small); // ICON_SMALL
@@ -326,6 +326,10 @@ class AMTV
             int w = r.Right - r.Left, ht = r.Bottom - r.Top;
             if (w <= 0 || ht <= 0) return true;
             if (w > 1200 || ht > 240) return true;      // 主窗口远大于这个尺寸
+            // 主窗口刚创建时是 160x28 的隐藏壳子（位于 -32000,-32000），标题还没设，
+            // 光看尺寸会被误判成气泡挪走并最小化 —— 已经在屏幕外的一律不动。
+            if (r.Left < -1000 || r.Top < -1000) return true;
+            if (w < 380) return true;                   // 退出全屏气泡实测约 468 宽
             uint pid;
             GetWindowThreadProcessId(h, out pid);
             try { if (Process.GetProcessById((int)pid).ProcessName.ToLower() != "msedge") return true; }
@@ -365,6 +369,17 @@ class AMTV
                 try
                 {
                     HideEdgeBubbles();
+                    IntPtr h = FindAerial();
+                    if (h != IntPtr.Zero) ApplyAerialIcon(h);
+                }
+                catch { }
+            }
+            // 之后慢慢补：Edge 会周期性把自己的图标刷回任务栏，低频兜住 5 分钟
+            for (int i = 0; i < 20; i++)
+            {
+                Thread.Sleep(15000);
+                try
+                {
                     IntPtr h = FindAerial();
                     if (h != IntPtr.Zero) ApplyAerialIcon(h);
                 }
@@ -604,6 +619,127 @@ class AMTV
         catch { }
     }
 
+    // 启动过渡层：Windows 桌面 -> Aerial 全屏之间的那几秒，中间放个标志图，别让用户看着空屏幕
+    class SplashForm : Form
+    {
+        Image logo;
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x08000000 | 0x00000080 | 0x00000008; // NOACTIVATE | TOOLWINDOW | TOPMOST
+                return cp;
+            }
+        }
+        public SplashForm(Image img)
+        {
+            logo = img;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            Bounds = Screen.PrimaryScreen.Bounds;
+            BackColor = Color.FromArgb(11, 21, 32);
+            DoubleBuffered = true;
+            Opacity = 1; // 不能渐入：此刻消息循环还没跑起来，Timer 不会 tick，会一直全透明
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, ClientRectangle);
+            if (logo != null)
+            {
+                int s = (int)(Math.Min(ClientSize.Width, ClientSize.Height) * 0.24);
+                if (s < 120) s = 120;
+                var r = new Rectangle((ClientSize.Width - s) / 2, (ClientSize.Height - s) / 2, s, s);
+                g.DrawImage(logo, r);
+            }
+        }
+    }
+
+    static SplashForm splash = null;
+    static bool splashClosing = false;
+
+    static void ShowSplash()
+    {
+        try
+        {
+            Image img = null;
+            var asm = System.Reflection.Assembly.GetExecutingAssembly();
+            using (var st = asm.GetManifestResourceStream("splash.png"))
+            {
+                if (st != null) img = Image.FromStream(st);
+            }
+            splash = new SplashForm(img);
+            splash.Show();
+            splash.Refresh();
+            Application.DoEvents();
+            Log("splash shown");
+        }
+        catch (Exception ex) { Log("splash fail: " + ex.Message); }
+    }
+
+    // 主线程淡出并关掉过渡层
+    static void FadeOutSplash()
+    {
+        if (splash == null || splashClosing) return;
+        splashClosing = true;
+        var t = new System.Windows.Forms.Timer();
+        t.Interval = 15;
+        t.Tick += delegate
+        {
+            try
+            {
+                if (splash == null || splash.IsDisposed) { t.Stop(); t.Dispose(); return; }
+                double o = splash.Opacity - 0.09;
+                if (o <= 0.02)
+                {
+                    t.Stop(); t.Dispose();
+                    splash.Hide();
+                    splash.Dispose();
+                    splash = null;
+                    Log("splash closed");
+                    return;
+                }
+                splash.Opacity = o;
+            }
+            catch { t.Stop(); t.Dispose(); }
+        };
+        t.Start();
+    }
+
+    // Aerial 窗口就绪（已显示出来）就撤掉过渡层；最多等 20 秒，超时也撤，别一直挡着
+    static void StartSplashWatcher()
+    {
+        if (splash == null) return;
+        var th = new Thread(delegate()
+        {
+            var sw = Stopwatch.StartNew();
+            IntPtr h = IntPtr.Zero;
+            while (sw.ElapsedMilliseconds < 20000)
+            {
+                h = FindAerial();
+                if (h != IntPtr.Zero && IsWindowVisible(h) && !IsIconic(h)) break;
+                Thread.Sleep(120);
+            }
+            // 至少要让人看见这个标志，别一闪就没了
+            long rest = 1500 - sw.ElapsedMilliseconds;
+            if (rest > 0) Thread.Sleep((int)rest);
+            Thread.Sleep(300); // 让页面首帧出来，别一撤就露白屏
+            try
+            {
+                if (h != IntPtr.Zero) RaiseWindow(h);
+                if (splash != null) splash.BeginInvoke((Action)FadeOutSplash);
+            }
+            catch { }
+        });
+        th.IsBackground = true;
+        th.Start();
+    }
+
     static void QuitAll()
     {
         Log("quit requested");
@@ -740,6 +876,8 @@ class AMTV
         }
 
         // 整个进程树绑进 job：关掉托盘退出，node 子进程一起结束
+        ShowSplash();
+
         job = CreateJobObject(IntPtr.Zero, null);
         if (job != IntPtr.Zero)
         {
@@ -766,6 +904,7 @@ class AMTV
 
         CloseOldWindow();
         OpenAerial();
+        StartSplashWatcher();
 
         // 任务栏换成 aerial 图标 + 锁死 F11 / Win 键（只在本进程活着的时候挂，退出即释放）
         StartControlServer();
