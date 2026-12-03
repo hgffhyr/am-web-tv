@@ -7,6 +7,47 @@ if (-not $root) { $root = (Get-Location).Path }
 $pack = Join-Path $root 'build\pack'
 $payload = Join-Path $root 'build\payload.gz'
 
+# --- 1) 同步运行时代码 ---
+Copy-Item (Join-Path $root 'build\AM-TV.exe') (Join-Path $pack 'AM-TV.exe') -Force
+Copy-Item (Join-Path $root 'app.ico') (Join-Path $pack 'app.ico') -Force
+Copy-Item (Join-Path $root 'build\splash.png') (Join-Path $pack 'splash.png') -Force
+foreach ($dll in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {
+  Copy-Item (Join-Path $root "build\lib\$dll") (Join-Path $pack $dll) -Force
+}
+$toolsDst = Join-Path $pack 'tools'
+Get-ChildItem (Join-Path $root 'tools') -File | Where-Object { @('.ps1', '.cs') -contains $_.Extension } | ForEach-Object {
+  Copy-Item $_.FullName (Join-Path $toolsDst $_.Name) -Force
+}
+Get-ChildItem $root -File -Filter 'module_*_contract.md' | ForEach-Object {
+  Copy-Item $_.FullName (Join-Path $pack $_.Name) -Force
+}
+
+# --- 2) 同步 WebView2 固定版运行时 ---
+$rt = Get-ChildItem (Join-Path $root 'build\wv2rt') -Directory -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -like 'Microsoft.WebView2.FixedVersionRuntime*' } | Select-Object -First 1
+if ($rt) {
+  $dstRt = Join-Path $pack 'WebView2Runtime'
+  $stamp = Join-Path $dstRt 'msedgewebview2.exe'
+  $srcExe = Join-Path $rt.FullName 'msedgewebview2.exe'
+  if (-not (Test-Path $stamp) -or (Get-Item $srcExe).LastWriteTime -gt (Get-Item $stamp).LastWriteTime) {
+    Write-Host "syncing webview2 runtime ..."
+    if (Test-Path $dstRt) { Remove-Item $dstRt -Recurse -Force }
+    & robocopy $rt.FullName $dstRt /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    # 裁剪：只留中英语言包，去掉 Copilot / 双引擎 / PDF 组件
+    Get-ChildItem (Join-Path $dstRt 'locales') -File -ErrorAction SilentlyContinue |
+      Where-Object { @('zh-CN.pak', 'en-US.pak') -notcontains $_.Name } | Remove-Item -Force
+    foreach ($k in @('copilotapp.exe','mscopilot.exe','onnxruntime.dll','oneauth.dll','mip_core_gn.dll','dual_engine_adapter_x64.dll','dual_engine_adapter_x86.dll','mspdf.dll','msedge_proxy.exe')) {
+      $f = Join-Path $dstRt $k
+      if (Test-Path $f) { Remove-Item $f -Force }
+    }
+    $rs = Get-ChildItem $dstRt -Recurse -File | Measure-Object Length -Sum
+    Write-Host ("runtime trimmed: {0} files, {1:N1} MB" -f $rs.Count, ($rs.Sum / 1MB))
+  }
+} else {
+  Write-Host "WARN: build\wv2rt not found, installer will fall back to system WebView2 runtime"
+}
+
+# --- 3) 打 payload ---
 $files = Get-ChildItem $pack -Recurse -File | Sort-Object FullName
 $idx = New-Object System.Text.StringBuilder
 foreach ($f in $files) {

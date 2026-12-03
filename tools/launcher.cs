@@ -8,7 +8,10 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
 class AMTV
 {
@@ -124,9 +127,84 @@ class AMTV
     // 浏览器 profile 放用户目录，不写进程序文件夹（发布包干净，也方便放 U 盘/只读位置）
     static string ProfileDir()
     {
-        string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AM-TV", "edge-profile");
+        string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AM-TV", "wv2-profile");
         try { Directory.CreateDirectory(d); } catch { }
         return d;
+    }
+
+    // ================= WebView2 承载层 =================
+    // 窗口是我们自己的 WinForms 窗口，不是浏览器进程的全屏窗口：
+    // 不存在「按 Esc 退出全屏」气泡、不存在首启引导、任务栏图标天然正确。
+    static AerialForm aerialForm = null;
+    static volatile bool pageReady = false;
+
+    class AerialForm : Form
+    {
+        public WebView2 web;
+        public AerialForm()
+        {
+            Text = "Aerial 桌面 · Web 复刻";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = Screen.PrimaryScreen.Bounds;
+            BackColor = Color.Black;
+            try { Icon = new Icon(Path.Combine(baseDir, "app.ico")); } catch { }
+
+            web = new WebView2();
+            web.Dock = DockStyle.Fill;
+            web.DefaultBackgroundColor = Color.Black;
+            Controls.Add(web);
+
+            Load += delegate { InitWeb(); };
+            Activated += delegate { try { web.Focus(); } catch { } };
+        }
+
+        async void InitWeb()
+        {
+            try
+            {
+                var opts = new CoreWebView2EnvironmentOptions(
+                    "--autoplay-policy=no-user-gesture-required"
+                    + " --disable-features=Translate,msEdgeIdentityFeature,msEdgeSidebarV2,msEdgeWebView2Deprecation"
+                    + " --no-first-run --no-default-browser-check"
+                    + " --disable-background-timer-throttling --disable-renderer-backgrounding"
+                    + " --remote-debugging-port=9222");
+
+                // 优先用包里自带的固定版本运行时；没有就退回系统 WebView2 Runtime
+                string bundled = Path.Combine(baseDir, "WebView2Runtime");
+                string browserDir = Directory.Exists(bundled) && File.Exists(Path.Combine(bundled, "msedgewebview2.exe"))
+                    ? bundled : null;
+                Log("webview2 runtime: " + (browserDir ?? "system"));
+
+                var env = await CoreWebView2Environment.CreateAsync(browserDir, ProfileDir(), opts);
+                await web.EnsureCoreWebView2Async(env);
+
+                var st = web.CoreWebView2.Settings;
+                st.AreBrowserAcceleratorKeysEnabled = false;  // F11 / Ctrl+Tab / Ctrl+P 全不响应
+                st.AreDefaultContextMenusEnabled = false;
+                st.IsStatusBarEnabled = false;
+                st.IsZoomControlEnabled = false;
+                st.IsSwipeNavigationEnabled = false;
+                st.IsPasswordAutosaveEnabled = false;
+                st.IsGeneralAutofillEnabled = false;
+                st.IsPinchZoomEnabled = false;
+
+                web.CoreWebView2.NewWindowRequested += delegate (object o, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
+                web.CoreWebView2.NavigationCompleted += delegate (object o, CoreWebView2NavigationCompletedEventArgs e)
+                {
+                    Log("page loaded ok=" + e.IsSuccess);
+                    pageReady = true;
+                    try { web.Focus(); } catch { }
+                };
+
+                web.CoreWebView2.Navigate("http://127.0.0.1:8787/");
+            }
+            catch (Exception ex)
+            {
+                Log("webview2 init fail: " + ex.Message);
+                DebugToast("WebView2 初始化失败：" + ex.Message);
+            }
+        }
     }
     // ================= 任务栏图标 + 全屏锁定（F11 / Win 键） =================
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc2 cb, IntPtr p);
@@ -199,29 +277,20 @@ class AMTV
         catch { return ""; }
     }
 
-    // app 模式的窗口标题就是页面 title（Aerial 桌面 · Web 复刻）；
-    // 普通 Edge 标签页会带 " - 个人 - Microsoft Edge"，用这个区分开
+    // 窗口已经是我们自己的窗体，句柄直接取；没有外部浏览器进程可找了
     static IntPtr FindAerial()
     {
-        // 用局部变量：图标线程和控制口线程会同时找窗口，写共享字段会互相踩。
-        // 收进任务栏/被隐藏时窗口不可见，所以再留一个"不可见也算"的兜底，
-        // 否则从桌面点图标回来会认不出已经存在的窗口。
-        IntPtr vis = IntPtr.Zero, any = IntPtr.Zero;
-        EnumProc2 cb = delegate(IntPtr h, IntPtr p)
+        try
         {
-            string t = WindowTitle(h);
-            if (t.Length == 0) return true;
-            if (t.IndexOf("Aerial") >= 0 && t.IndexOf("Microsoft") < 0)
+            if (aerialForm != null && !aerialForm.IsDisposed && aerialForm.IsHandleCreated)
             {
-                if (IsWindowVisible(h)) { vis = h; return false; }
-                if (any == IntPtr.Zero) any = h;
+                aerialHwnd = aerialForm.Handle;
+                return aerialHwnd;
             }
-            return true;
-        };
-        EnumWindows(cb, IntPtr.Zero);
-        IntPtr found = vis != IntPtr.Zero ? vis : any;
-        if (found != IntPtr.Zero) aerialHwnd = found;
-        return found;
+        }
+        catch { }
+        aerialHwnd = IntPtr.Zero;
+        return IntPtr.Zero;
     }
 
     // 把窗口拉回前台。单纯的 SetForegroundWindow 在"后台进程"身份下经常被系统忽略，
@@ -269,126 +338,12 @@ class AMTV
         catch (Exception ex) { Log("raise fail: " + ex.Message); }
     }
 
-    static void ApplyAerialIcon(IntPtr h)
-    {
-        try
-        {
-            string ico = Path.Combine(baseDir, "app.ico");
-            if (h == IntPtr.Zero || !File.Exists(ico)) return;
-            IntPtr big = LoadImage(IntPtr.Zero, ico, 1, 64, 64, 0x10);
-            IntPtr small = LoadImage(IntPtr.Zero, ico, 1, 16, 16, 0x10);
-            if (big != IntPtr.Zero) SendMessage(h, 0x0080, (IntPtr)1, big);   // WM_SETICON ICON_BIG
-            if (small != IntPtr.Zero) SendMessage(h, 0x0080, (IntPtr)0, small); // ICON_SMALL
-            Log("aerial icon applied");
-        }
-        catch (Exception ex) { Log("icon fail: " + ex.Message); }
-    }
+    // 窗口是我们自己创建的，图标由 Form.Icon 决定，不需要再往别人窗口上贴图标
 
-    // 去掉标题栏和边框，把窗口铺满整屏。
-    // 这一步是为了不再出现 Edge 的「若要退出全屏，请移动鼠标到顶部或长按 Esc」气泡：
-    // 那种气泡只在浏览器自己的全屏（--start-fullscreen）下出现。
-    static void MakeBorderless(IntPtr h)
-    {
-        try
-        {
-            if (h == IntPtr.Zero) return;
-            const int GWL_STYLE = -16;
-            const int WS_CAPTION = 0x00C00000;
-            const int WS_THICKFRAME = 0x00040000;
-            const int WS_SYSMENU = 0x00080000;
-            int st = GetWindowLong(h, GWL_STYLE);
-            int want = st & ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU);
-            if (want != st) SetWindowLong(h, GWL_STYLE, want);
-            var r = Screen.PrimaryScreen.Bounds;
-            SetWindowPos(h, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x0020 | 0x0040); // FRAMECHANGED | SHOWWINDOW
-        }
-        catch (Exception ex) { Log("borderless fail: " + ex.Message); }
-    }
+    // 页面不在浏览器全屏里跑，不存在「按 Esc 退出全屏」那种顶层气泡窗口，这里不再需要隐藏逻辑
 
-    // Edge 进全屏时会弹一个「若要退出全屏，请将鼠标移动到屏幕顶部或长按 Esc」的浮层。
-    // 查过：它是 Edge 自己的顶层小窗口（Chrome_WidgetWin_1，约 470x57），页面里管不到，
-    // 只能在这一层把它藏起来。返回藏掉的个数。
-    static int HideEdgeBubbles()
-    {
-        IntPtr main = FindAerial();
-        int hid = 0;
-        EnumProc2 cb = delegate(IntPtr h, IntPtr p)
-        {
-            if (h == main) return true;
-            if (!IsWindowVisible(h)) return true;
-            var cls = new System.Text.StringBuilder(64);
-            GetClassNameW(h, cls, 64);
-            string c = cls.ToString();
-            // 气泡/浮层都是 Chrome_WidgetWin_0 或 _1 的小窗口，class 前缀判定比固定 _1 稳
-            if (c.IndexOf("Chrome_WidgetWin", StringComparison.Ordinal) != 0) return true;
-            RECT r;
-            if (!GetWindowRect(h, out r)) return true;
-            int w = r.Right - r.Left, ht = r.Bottom - r.Top;
-            if (w <= 0 || ht <= 0) return true;
-            if (w > 1200 || ht > 240) return true;      // 主窗口远大于这个尺寸
-            // 主窗口刚创建时是 160x28 的隐藏壳子（位于 -32000,-32000），标题还没设，
-            // 光看尺寸会被误判成气泡挪走并最小化 —— 已经在屏幕外的一律不动。
-            if (r.Left < -1000 || r.Top < -1000) return true;
-            if (w < 380) return true;                   // 退出全屏气泡实测约 468 宽
-            uint pid;
-            GetWindowThreadProcessId(h, out pid);
-            try { if (Process.GetProcessById((int)pid).ProcessName.ToLower() != "msedge") return true; }
-            catch { return true; }
-            // 先藏再挪走：Chromium 会隔一会儿自己 ShowWindow 把它弹回来，挪到屏幕外更保险
-            ShowWindow(h, 0);
-            SetWindowPos(h, IntPtr.Zero, -12000, -12000, 0, 0, 0x0001 | 0x0004 | 0x0010);
-            hid++;
-            Log("hid edge bubble " + w + "x" + ht + " at " + r.Left + "," + r.Top);
-            return true;
-        };
-        EnumWindows(cb, IntPtr.Zero);
-        return hid;
-    }
-
-    // 启动后头 5 秒盯着：气泡大约 0.6s 冒出来，4s 自己消失，这期间每 180ms 扫一次；
-    // 后面再隔几档补任务栏图标（Edge 会自己刷回去）
-    static void StartIconKeeper()
-    {
-        var t = new Thread(delegate()
-        {
-            // 启动后 18 秒内持续盯着：Edge 的气泡消失后还可能再弹，只扫 5 秒会漏
-            for (int i = 0; i < 40; i++)
-            {
-                Thread.Sleep(150);
-                try { HideEdgeBubbles(); } catch { }
-            }
-            for (int i = 0; i < 30; i++)
-            {
-                Thread.Sleep(400);
-                try { HideEdgeBubbles(); } catch { }
-            }
-            int[] waits = new int[] { 0, 900, 1800, 4000, 8000 };
-            foreach (int w in waits)
-            {
-                Thread.Sleep(w);
-                try
-                {
-                    HideEdgeBubbles();
-                    IntPtr h = FindAerial();
-                    if (h != IntPtr.Zero) ApplyAerialIcon(h);
-                }
-                catch { }
-            }
-            // 之后慢慢补：Edge 会周期性把自己的图标刷回任务栏，低频兜住 5 分钟
-            for (int i = 0; i < 20; i++)
-            {
-                Thread.Sleep(15000);
-                try
-                {
-                    IntPtr h = FindAerial();
-                    if (h != IntPtr.Zero) ApplyAerialIcon(h);
-                }
-                catch { }
-            }
-        });
-        t.IsBackground = true;
-        t.Start();
-    }
+    // 窗口是我们自己的，图标不会被任何浏览器改回去，不需要守夜线程
+    static void StartIconKeeper() { }
 
     // 用户点任务栏「关闭窗口」/Alt+F4 关掉 Aerial 之后，后台 node（8787 与 3000）不该继续挂着。
     // 窗口连续 3 次（约 2.4s）找不到就整体退出：进程一退，Job 关闭，
@@ -718,20 +673,14 @@ class AMTV
         var th = new Thread(delegate()
         {
             var sw = Stopwatch.StartNew();
-            IntPtr h = IntPtr.Zero;
-            while (sw.ElapsedMilliseconds < 20000)
-            {
-                h = FindAerial();
-                if (h != IntPtr.Zero && IsWindowVisible(h) && !IsIconic(h)) break;
-                Thread.Sleep(120);
-            }
+            while (sw.ElapsedMilliseconds < 20000 && !pageReady)
+                Thread.Sleep(100);
             // 至少要让人看见这个标志，别一闪就没了
             long rest = 1500 - sw.ElapsedMilliseconds;
             if (rest > 0) Thread.Sleep((int)rest);
-            Thread.Sleep(300); // 让页面首帧出来，别一撤就露白屏
+            Thread.Sleep(300); // 让首帧出来，别一撤就露白屏
             try
             {
-                if (h != IntPtr.Zero) RaiseWindow(h);
                 if (splash != null) splash.BeginInvoke((Action)FadeOutSplash);
             }
             catch { }
@@ -754,42 +703,33 @@ class AMTV
         catch { }
     }
 
-    // 打开 Aerial 主页（全屏 app 窗口，独立 profile，不去抢用户日常浏览器的窗口）
+    // 打开 Aerial：不再起浏览器进程，直接显示自己的窗体（WebView2 在里面加载页面）
     static void OpenAerial()
     {
-        string edge = null;
-        string pf86 = Environment.GetEnvironmentVariable("ProgramFiles(x86)");
-        string pf = Environment.GetEnvironmentVariable("ProgramFiles");
-        string[] cands = new string[] {
-            pf86 == null ? null : Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
-            pf == null ? null : Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe")
-        };
-        foreach (string c in cands) if (c != null && File.Exists(c)) { edge = c; break; }
-
-        if (edge == null)
+        try
         {
-            Log("edge not found, use default browser");
-            try { Process.Start("http://127.0.0.1:8787/"); } catch (Exception ex) { Log("open failed: " + ex.Message); }
-            return;
+            if (aerialForm == null)
+            {
+                aerialForm = new AerialForm();
+                aerialForm.FormClosed += delegate
+                {
+                    Log("aerial window closed -> stop services and exit");
+                    try { QuitAll(); } catch { }
+                    try { Application.Exit(); } catch { }
+                    ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(300); Environment.Exit(0); });
+                };
+                aerialForm.Show();
+                Log("aerial form shown");
+            }
+            else
+            {
+                RaiseWindow(aerialForm.Handle);
+            }
         }
-
-        var psi = new ProcessStartInfo();
-        psi.FileName = edge;
-        // app 模式：窗口图标才改得动（kiosk 下任务栏永远是 Edge 的 e）。
-        // F11 / Win 键由下面的低级键盘钩子吞掉，效果等同锁死全屏。
-        psi.Arguments = "--app=http://127.0.0.1:8787/"
-            + " --user-data-dir=\"" + ProfileDir() + "\""
-            + " --window-position=0,0 --window-size=1920,1080 --start-fullscreen"
-            + " --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required";
-        psi.UseShellExecute = false;
-        try { Process.Start(psi); Log("aerial window opened"); }
-        catch (Exception ex)
-        {
-            Log("edge start failed: " + ex.Message);
-            try { Process.Start("http://127.0.0.1:8787/"); } catch { }
-        }
+        catch (Exception ex) { Log("open aerial fail: " + ex.Message); }
     }
 
+    // 上一个版本可能残留 Edge 进程（同一份 profile），启动时清掉，避免两套窗口抢同一目录
     static void CloseOldWindow()
     {
         try
@@ -845,12 +785,13 @@ class AMTV
         }
         if (argv.Length > 0 && argv[0] == "/show")
         {
-            IntPtr h = FindAerial();
-            if (h == IntPtr.Zero) OpenAerial();
-            else ApplyAerialIcon(h);
+            // 进程已经退出就没有窗口可拉；让服务端的 ps1 兜底，或直接重新启动本程序
+            Log("/show: no external window to raise (single-process app)");
             return;
         }
 
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
 
         if (!File.Exists(Path.Combine(baseDir, "node.exe")) || !File.Exists(Path.Combine(baseDir, "server.js")))
         {
@@ -860,22 +801,9 @@ class AMTV
         }
 
         bool webAlready = PortOpen(PortWeb);
+        if (webAlready) Log("web :8787 already running (old instance?), reusing");
 
-        // 快路径：服务在跑 + 窗口还在（比如刚从 Windows 桌面回来、或者窗口被盖住了）
-        // 直接把它拉到前台，秒开；不起服务、不重开窗口、不重建浏览器环境
-        if (webAlready)
-        {
-            IntPtr exist = FindAerial();
-            if (exist != IntPtr.Zero)
-            {
-                RaiseWindow(exist);
-                ApplyAerialIcon(exist);
-                Log("fast path: focused existing window");
-                return;
-            }
-        }
-
-        // 整个进程树绑进 job：关掉托盘退出，node 子进程一起结束
+        // 整个进程树绑进 job：关掉窗口，node 子进程一起结束
         ShowSplash();
 
         job = CreateJobObject(IntPtr.Zero, null);
@@ -906,21 +834,14 @@ class AMTV
         OpenAerial();
         StartSplashWatcher();
 
-        // 任务栏换成 aerial 图标 + 锁死 F11 / Win 键（只在本进程活着的时候挂，退出即释放）
+        // Win 键 / Ctrl+Alt+Tab 锁死（F11 等浏览器快捷键已由 WebView2 设置关掉）
         StartControlServer();
-        StartIconKeeper();
         InstallKeyHook();
         InstallMouseHook();
-        StartWindowWatcher();
 
-        if (webAlready)
-        {
-            Log("second instance, page opened, exit");
-            Application.Run();
-            return;
-        }
-
-        Application.Run();
+        Application.Run(aerialForm);
         Log("launcher exit");
+        try { QuitAll(); } catch { }
+        Environment.Exit(0);
     }
 }

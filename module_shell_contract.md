@@ -42,14 +42,16 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 - `AM-TV.exe /show`：只拉窗口到前台
 - `AM-TV.exe /quit`：退出全部实例（连带 node 服务）
 
-### 3.4 Edge 启动参数（OpenAerial）
+### 3.4 承载方式（2026-12-03 起改为 WebView2，不再用 Edge）
 ```
---app=http://127.0.0.1:8787/
---user-data-dir=%LOCALAPPDATA%\AM-TV\edge-profile
---window-position=0,0 --window-size=1920,1080 --start-fullscreen
---no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required
+AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
+  └─ WebView2 控件 → http://127.0.0.1:8787/
+       browserExecutableFolder = <程序目录>\WebView2Runtime（有则用，无则系统运行时）
+       userDataFolder = %LOCALAPPDATA%\AM-TV\wv2-profile
 ```
-不要改回 `--kiosk`：kiosk 下 `WM_SETICON` 无效（任务栏拿不到 aerial 图标）。
+不再有 `--kiosk` / `--start-fullscreen` / `WM_SETICON` 这类浏览器侧手段：窗口是自家的，标题栏、图标、全屏都由 WinForms 决定。
+
+自带内核版本：WebView2 Fixed Version Runtime `158.0.4370.45`（x64），由 `tools/fetch-wv2.ps1` 下载并裁剪到 85 文件 / 751.8MB。
 
 ### 3.5 启动过渡层与图标
 - 编译：`csc /target:winexe /out:build\AM-TV.exe /win32icon:app.ico /resource:build\splash.png,splash.png …`，`splash.png` 以 `splash.png` 为资源名嵌入，运行时用 `Assembly.GetManifestResourceStream("splash.png")` 取
@@ -71,15 +73,28 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 
 风险点：
 1. 控制口 8788 被其它程序占用 → 启动器只记 `control port fail`，页面自动回落 ps1（慢约 1s）
-2. `FindAerial()` 按窗口标题含 `Aerial` 且不含 `Microsoft` 识别；页面 `<title>` 改名会让窗口识别失效
+2. 窗口不再靠标题识别，`FindAerial()` 直接返回自家 Form 句柄；但仍保留标题 `Aerial 桌面 · Web 复刻`（任务栏显示用）
 3. 窗口最小化后可能被 Chromium 置为不可见，`FindAerial()` 因此保留"不可见也算"的兜底，取不可见窗口时需 `RaiseWindow()` 恢复
 4. 后台进程 `SetForegroundWindow` 常被系统忽略，`RaiseWindow()` 采用「恢复 → 置顶再取消置顶 → 附加前台线程 → Alt 兜底」四步
-5. 隐藏 Edge 全屏提示浮层靠窗口特征（class `Chrome_WidgetWin_1`、尺寸 <900×160、进程 msedge）；Edge 大版本更新若改浮层尺寸需调整阈值
+5. 内核随包分发：`WebView2Runtime\` 被删或损坏时自动回落系统 WebView2 Runtime；两者都没有才会初始化失败（日志 `webview2 init fail`）。升级内核 = 重跑 `tools/fetch-wv2.ps1`（改脚本里的 `$ver`/`$url`）再 `tools/pack-setup.ps1`
 6. 全屏窗口不提供 Esc/F11 退出。默认模式下鼠标与 Win 键都被锁死，退出入口为 **Alt+F4**（关窗后由心跳/窗口监听收尾）、`/quit`，或先按 **Alt+1** 进调试模式再用开始菜单「退出 Aerial TV」
 7. 锁定判定为 `AerialActive()`：Aerial 窗口存在 **且 `IsWindowVisible` 为真 且 非 `IsIconic` 且 就是前台窗口**；三个条件任一不满足（回 Windows 桌面、最小化、被别的窗口盖住）立即放行鼠标与 Win 键 吞事件 + 把光标拽回 `(0,0)`；LL 钩子无法阻止光标本身移动，所以必须在钩子里调 `SetCursorPos` 回位（递归由「pt 已是 0,0 就只吞不回拉」自然终止）
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-03 23:57
+  - **不再使用系统 Edge**。启动器从「起一个 msedge 进程 + 抢它的窗口」改成「自己开一个 WinForms 窗体，里面放 WebView2 控件」，页面仍在 8787，进程模型变成单 AM-TV.exe + WebView2 子进程
+  - 因为窗口是我们自己的：`--start-fullscreen` 的「按 Esc 退出全屏」气泡不存在、Edge 首启引导/Copilot/推荐不存在、任务栏图标天然正确。随之删除 `ApplyAerialIcon`、`StartIconKeeper`、`HideEdgeBubbles`、`MakeBorderless`、`StartWindowWatcher`、Edge 启动参数整段
+  - 浏览器快捷键改由内核设置关闭：`Settings.AreBrowserAcceleratorKeysEnabled=false`（F11/Ctrl+Tab/Ctrl+P 全不响应）、`AreDefaultContextMenusEnabled=false`、`IsStatusBarEnabled=false`、`IsZoomControlEnabled=false`、`IsSwipeNavigationEnabled=false`、`IsPasswordAutosaveEnabled=false`、`IsGeneralAutofillEnabled=false`、`IsPinchZoomEnabled=false`；`NewWindowRequested` 一律 `Handled=true` 防弹新窗
+  - 音频：`--autoplay-policy=no-user-gesture-required` 仍通过 `CoreWebView2EnvironmentOptions.AdditionalBrowserArguments` 传入，实测 `new Audio().play()` 直接 resolve，AudioContext 初始就是 `running`
+  - 内核：`build\WebView2Runtime\`（微软 Fixed Version Runtime 158.0.4370.45 x64），存在就用它（`CoreWebView2Environment.CreateAsync(browserExecutableFolder, ...)`），不存在回落系统 WebView2 Runtime，日志写 `webview2 runtime: <路径>` 或 `system`
+  - 运行时获取：`tools/fetch-wv2.ps1`（下载官方 cab → expand → 裁剪：locales 只留 zh-CN/en-US、删 copilotapp/mscopilot/onnxruntime/oneauth/mip_core_gn/dual_engine_adapter/mspdf/msedge_proxy），945.5MB/258 文件 → **751.8MB/85 文件**
+  - 打包：`tools/pack-setup.ps1` 现在负责同步 exe/图标/三个 WebView2 dll/脚本/契约 + 裁剪同步运行时 + 生成 payload；本轮 payload 411.8MB（3068 文件），安装包 **411.8MB**，安装后约 870MB，静默安装实测 14.6s
+  - 新增依赖 dll（必须与 exe 同目录）：`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll`（来自 nuget `Microsoft.Web.WebView2 1.0.2903.40` 的 `lib/net462` 与 `runtimes/win-x64/native`）
+  - 编译命令变更：新增 `/r:build\lib\Microsoft.Web.WebView2.Core.dll /r:build\lib\Microsoft.Web.WebView2.WinForms.dll /r:System.Core.dll`
+  - 关窗即收摊改由 `Form.FormClosed` 触发（原来靠轮询 hwnd）；控制口 `minimize/show/quit` 对自有窗体仍然有效
+  - 自测（CDP 9222）：页面 1.6s 内 `page loaded ok=True`；焦点状态机 Apple Music→影视→网络，Enter 能进应用；音乐页真实数据渲染；WM_CLOSE 后 AM-TV=0 / webview2=0 / 8787 与 3000 全部关闭
+  - 已知回落风险：`/show` 参数不再有意义（进程内无第二个窗口可拉）；若 8788 控制口不可用，页面「Windows 桌面」回落用的 `aerial-window.ps1` 找的是 Edge 窗口，会返回 nowindow —— 控制口与页面同进程，实际同生共死
 - 2026-12-03 23:42
   - 新增启动过渡层 `SplashForm`：Windows 桌面 → Aerial 全屏之间盖一层无边框置顶全屏窗口，深色底 `#0B1520` + 居中标志图（屏高 24%，上限 120px 起）
   - 显示时机：`Main()` 里快路径之后、建 Job 之前 `ShowSplash()`，Edge 还在启动就已经铺满屏，不再让人对着桌面等；撤出时机 `StartSplashWatcher()` 后台线程——`FindAerial()` 找到可见非最小化窗口后再保证总显示时长 ≥1.5s，再等 300ms 首帧，`RaiseWindow()` 后 15ms×0.09 淡出销毁；20s 兜底强制撤
