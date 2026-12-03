@@ -689,6 +689,7 @@
       panelIn("player");
       hideCursor(true);     /* 播歌即进播放页：鼠标跟着一起收掉 */
       paint();
+      fsmAlign();           /* 视图已进播放页，状态机当场切层，别等下一次按键 */
       armIdle();
     }
 
@@ -1003,6 +1004,7 @@
     panelIn("player");
     hideCursor(true);       /* 进播放页：鼠标隐藏并停用，只认遥控器/键盘 */
     paint();
+    fsmAlign();
     armIdle();
     if (needPlay && audio.src && audio.paused) audio.play().catch(function () {});
   }
@@ -1021,22 +1023,26 @@
       setPLLevel(1);
       state.mode = "plist";
       paintPL();
+      fsmAlign();
       return;
     }
     if (from === "library") {
       document.getElementById("library").classList.add("on");
       state.mode = "library";
       paint();
+      fsmAlign();
       return;
     }
     if (from === "detail") {
       panelIn("detail");
       state.mode = "detail";
       paint();
+      fsmAlign();
       return;
     }
     state.mode = "grid";
     paint();
+    fsmAlign();
   }
   function togglePlay() {
     if (!audio.src) {
@@ -2600,21 +2606,32 @@
     if (scopeId === "music.quit") return QUIT.i ? "yes" : "no";
     return null;
   }
-  /* 让状态机的栈和当前 mode 对齐；返回 false 表示这个 mode 还没纳入状态机 */
+  /* 让状态机的栈和当前 mode 对齐（视图即真相，跟 UIKit 一样：页面换栈就换）。
+     - 栈底永远是 music.grid：所有别的页面都是压在货架上的模态层
+     - 栈顶只留当前这一层，回退不会留下"UI 关了、栈还在"的脏层
+     返回 false 表示这个 mode 还没纳入状态机 */
   function fsmAlign() {
     if (!window.FSM) return false;
     var want = currentScopeId();
     if (!want) return false;
-    if (want === "music.grid") {
-      while (FSM.depth > 1) FSM.pop();
+    /* 稳定态直接返回：不让每次按键都收栈重建（否则 onEnter 会反复触发） */
+    var t0 = FSM.active();
+    if (t0 && t0.id === want && FSM.depth === (want === "music.grid" ? 1 : 2)) return true;
+    /* 收栈到单层。以前这里只在 want 是 grid 时才收，从播放页退回货架时
+       栈底若不是 grid（比如 home），sync 会把 grid 的点位塞进别人的 scope，
+       结果按键全被错误的 scope 吃掉 —— 这就是"从播放返回后按键无效" */
+    while (FSM.depth > 1) FSM.pop();
+    var base = FSM.active();
+    if (!base || base.id !== "music.grid") {
       if (!FSM.depth) FSM.push("music.grid", { node: currentNodeId("music.grid") });
+      else FSM.replace("music.grid", { node: currentNodeId("music.grid") });
+    } else {
       // 老分支（输入框、库、搜索这些）会直接改 state.row/col，这里统一对齐一次
-      else FSM.sync(currentNodeId("music.grid"), "music.grid");
-      return true;
+      FSM.sync(currentNodeId("music.grid"), "music.grid");
     }
-    var t = FSM.active();
-    if (t && t.id === want) return true;
-    FSM.replace(want, { node: currentNodeId(want) });
+    /* 当前在货架上：栈底就是它，结束 */
+    if (want === "music.grid") return true;
+    FSM.push(want, { node: currentNodeId(want) });
     return true;
   }
 

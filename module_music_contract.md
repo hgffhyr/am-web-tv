@@ -87,3 +87,8 @@
   - 新增按下态：`keydown` 的确认键给焦点元素加 `.pressed` 60ms 脉冲（`scale(.965)` + 亮度 0.88），Apple 式"按下即反馈、抬起不复位等待"
   - `activateFocused()` 的 tab 行分支补齐 `tab-plating/tab-account/tab-plist` 与窄屏 `#tabs` 子项，杜绝"焦点在某个 tab 上但激活路径没写"的静默失败
   - 实测（CDP `build/play.js`）：grid Enter 打开播放页且 `audio.paused=false`；`ArrowLeft` 连续两次 `next→play→prev`；Enter 在 `prev` 上切到上一首（音源 id 变化）
+- 2026-12-04 04:10
+  - 修「从播放页返回后按键无效」（Apple 的"视图即栈"）：`fsmAlign()` 重写为「栈底恒为 `music.grid`，栈顶只留当前层」。原来只有目标页是 grid 时才收栈，从播放页退回货架时栈底若是别的 scope，`sync` 会把 grid 点位写进错误的 scope，按键全部被那个 scope 吃掉——按了有反馈但界面不动
+  - 页面切换点主动对齐栈，不再等下一次按键：`playAt()`、`openPlayerOnly()`、`closePlayer()` 全部四个出口（plist/library/detail/grid）在 `paint()` 之后调 `fsmAlign()`
+  - 稳定态早退（`top.id === want && depth === 1/2` 直接返回），避免每次按键都收栈重建、`onEnter` 反复触发
+  - 实测（CDP `build/back.js`）：Enter 进播放页 → `depth 2 / page nowplaying / node next`；Esc → `depth 1 / page main / node g2_0`（回到原卡片）；随后 `→→` 得 `g2_1→g2_2`、`↓` 得 `g3_0`，焦点类名与元素同步
