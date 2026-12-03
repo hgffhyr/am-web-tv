@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Netflix · 影视</title>
+<link rel="icon" href="/favicon.ico?v=1" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <style>
   :root{
     --red:#e50914;
@@ -292,6 +295,13 @@
     padding:6vh 3.4vw;color:#8a8a8a;font-size:.92vw;line-height:1.9;
   }
 </style>
+<script>
+/* 全屏壳里不许 F11 把全屏弹掉（浏览器 kiosk 已经在底层挡了，这里再挡一道，
+   捕获阶段拦，避免各个页面自己的 keydown 先吃掉） */
+addEventListener('keydown', function (e) {
+  if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+</script>
 </head>
 <body>
 

@@ -147,9 +147,12 @@ class AMTV
 
         var psi = new ProcessStartInfo();
         psi.FileName = edge;
-        psi.Arguments = "--app=http://127.0.0.1:8787/"
+        // kiosk 模式：真正的全屏壳，浏览器自己禁掉 F11 / 地址栏 / 标签栏，
+        // 想退出只能走托盘，不会像 --app --start-fullscreen 那样被 F11 弹出全屏
+        psi.Arguments = "--kiosk http://127.0.0.1:8787/"
+            + " --edge-kiosk-type=fullscreen"
             + " --user-data-dir=\"" + ProfileDir() + "\""
-            + " --start-fullscreen --start-maximized --window-size=1920,1080"
+            + " --start-maximized --window-size=1920,1080"
             + " --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required";
         psi.UseShellExecute = false;
         try { Process.Start(psi); Log("aerial window opened"); }

@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aerial 桌面 · Web 复刻</title>
+<link rel="icon" href="/favicon.ico?v=1" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
 <!-- 视图模块（网络/遥控器）的 css 不在这里预置：由 /views/loader.js 按需注入，
      首屏不再多下 4 个文件。加新模块只需写 views/<name>.js|css + index.json 一行 -->
@@ -569,6 +572,13 @@
     if (typeof c.dim === 'number') r.setProperty('--dim', String(c.dim));
   }catch(e){}
 })();
+</script>
+<script>
+/* 全屏壳里不许 F11 把全屏弹掉（浏览器 kiosk 已经在底层挡了，这里再挡一道，
+   捕获阶段拦，避免各个页面自己的 keydown 先吃掉） */
+addEventListener('keydown', function (e) {
+  if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 </script>
 </head>
 <body>

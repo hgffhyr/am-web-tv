@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <title>网络 · Aerial</title>
+<link rel="icon" href="/favicon.ico?v=1" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
   html,body{ height:100%; margin:0; background:#0a1420; color:#fff;
@@ -14,6 +17,13 @@
   /* 网络页已经并进主界面（同一个页面里的视图），这里只是旧地址的跳板：
      收藏、手机控制台里的旧链接、中心控制按钮都能正常落到同一个地方 */
   location.replace('/home.html?open=network' + (location.hash || ''));
+</script>
+<script>
+/* 全屏壳里不许 F11 把全屏弹掉（浏览器 kiosk 已经在底层挡了，这里再挡一道，
+   捕获阶段拦，避免各个页面自己的 keydown 先吃掉） */
+addEventListener('keydown', function (e) {
+  if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 </script>
 </head>
 <body><div class="t">正在打开「网络」…</div></body>

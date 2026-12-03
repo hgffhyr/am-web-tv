@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="theme-color" content="#0b0b0d">
 <title>Aerial · 手机控制台</title>
+<link rel="icon" href="/favicon.ico?v=1" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <style>
   :root{
     --bg:#0b0b0d; --card:#16161a; --card2:#1e1e23; --line:rgba(255,255,255,.08);
@@ -94,6 +97,13 @@
   .color input[type=color]{ width:44px; height:30px; border:0; background:transparent; padding:0; }
   .hint{ padding:0 16px 12px; font-size:11.5px; color:var(--dim); }
 </style>
+<script>
+/* 全屏壳里不许 F11 把全屏弹掉（浏览器 kiosk 已经在底层挡了，这里再挡一道，
+   捕获阶段拦，避免各个页面自己的 keydown 先吃掉） */
+addEventListener('keydown', function (e) {
+  if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+</script>
 </head>
 <body>
 

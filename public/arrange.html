@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f2f2f7">
 <title>Aerial · 用手机整理</title>
+<link rel="icon" href="/favicon.ico?v=1" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <style>
   :root{ --bg:#f2f2f7; --card:#fff; --label:#000; --sec:rgba(60,60,67,.6); --sep:rgba(60,60,67,.16); --tint:#007aff; --danger:#ff3b30; }
   @media (prefers-color-scheme: dark){ :root{ --bg:#000; --card:#1c1c1e; --label:#fff; --sec:rgba(235,235,245,.6); --sep:rgba(84,84,88,.6); --tint:#0a84ff; } }
@@ -35,6 +38,13 @@
   .bar span{ font-size:13px; color:var(--sec); }
   .bar b{ margin-left:auto; font-size:13px; color:#34c759; }
 </style>
+<script>
+/* 全屏壳里不许 F11 把全屏弹掉（浏览器 kiosk 已经在底层挡了，这里再挡一道，
+   捕获阶段拦，避免各个页面自己的 keydown 先吃掉） */
+addEventListener('keydown', function (e) {
+  if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+</script>
 </head>
 <body>
 <header>

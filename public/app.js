@@ -1685,7 +1685,66 @@
   }
 
   /* ---------------- 键盘 ---------------- */
+  /* ---------- 登录门禁：没登录就扫码，不登录不让用 ---------- */
+  var GATE = { on: false, key: "", poll: 0, req: 0 };
+
+  function gateShow(on) {
+    GATE.on = !!on;
+    var g = $("#gate");
+    if (g) g.classList.toggle("on", !!on);
+  }
+
+  function gateStatus(t) {
+    var el = $("#g-st");
+    if (el) el.textContent = t;
+  }
+
+  function gateQR() {
+    var my = ++GATE.req;
+    gateStatus("正在获取二维码…");
+    fetch("/json/nm/qr").then(function (r) { return r.json(); }).then(function (r) {
+      if (my !== GATE.req || !GATE.on) return;
+      if (!r.img || !r.key) throw new Error("no qr");
+      GATE.key = r.key;
+      var img = $("#g-qr");
+      if (img) img.src = r.img;
+      gateStatus("用网易云音乐 App 扫码");
+      clearInterval(GATE.poll);
+      GATE.poll = setInterval(gateCheck, 2000);
+    }).catch(function () {
+      if (my !== GATE.req || !GATE.on) return;
+      gateStatus("二维码获取失败，3 秒后重试");
+      setTimeout(function () { if (GATE.on) gateQR(); }, 3000);
+    });
+  }
+
+  function gateCheck() {
+    if (!GATE.on || !GATE.key) return;
+    fetch("/json/nm/qr/check?k=" + encodeURIComponent(GATE.key)).then(function (r) { return r.json(); }).then(function (s) {
+      if (!GATE.on) return;
+      if (s.state === "ok") {
+        clearInterval(GATE.poll);
+        gateStatus("登录成功，正在进入…");
+        var g = $("#gate");
+        if (g) g.classList.add("pulse");
+        setTimeout(function () { location.reload(); }, 600);
+      } else if (s.state === "scanned") {
+        gateStatus("已扫码，请在手机上确认");
+      } else if (s.state === "expired") {
+        clearInterval(GATE.poll);
+        gateStatus("二维码已过期，正在刷新…");
+        gateQR();
+      }
+    }).catch(function () {});
+  }
+
+  function gateOpen() {
+    gateShow(true);
+    gateQR();
+  }
+
   document.addEventListener("keydown", function (e) {
+    if (GATE.on) { e.preventDefault(); return; }   // 门禁期间任何按键都不响应
     var k = e.key;
     if (state.mode === "search") {
       if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") { closeSearch(); e.preventDefault(); }
@@ -2059,6 +2118,13 @@
     })();
 
     bindPlayerMouse();
+
+    /* 首次进来先问一句有没有登录：没登录就只给扫码，别的一概不给用 */
+    try {
+      var nmst = await (await fetch("/json/nm/state")).json();
+      if (!nmst.loggedIn) { gateOpen(); return; }
+    } catch (e) {}
+
     try {
       DATA = await (await fetch("/json/home")).json();
       if (DATA.error) throw new Error(DATA.error);
@@ -2108,3 +2174,8 @@
     }
   })();
 })();
+
+/* 全屏壳兜底：F11 一律吃掉 */
+addEventListener("keydown", function (e) {
+  if (e.key === "F11" || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
