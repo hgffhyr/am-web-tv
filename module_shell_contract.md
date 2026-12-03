@@ -70,9 +70,19 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
 3. 窗口最小化后可能被 Chromium 置为不可见，`FindAerial()` 因此保留"不可见也算"的兜底，取不可见窗口时需 `RaiseWindow()` 恢复
 4. 后台进程 `SetForegroundWindow` 常被系统忽略，`RaiseWindow()` 采用「恢复 → 置顶再取消置顶 → 附加前台线程 → Alt 兜底」四步
 5. 隐藏 Edge 全屏提示浮层靠窗口特征（class `Chrome_WidgetWin_1`、尺寸 <900×160、进程 msedge）；Edge 大版本更新若改浮层尺寸需调整阈值
-6. 全屏窗口不提供 Esc/F11 退出，退出入口只有开始菜单「退出 Aerial TV」或 `/quit`
+6. 全屏窗口不提供 Esc/F11 退出。默认模式下鼠标与 Win 键都被锁死，退出入口为 **Alt+F4**（关窗后由心跳/窗口监听收尾）、`/quit`，或先按 **Alt+1** 进调试模式再用开始菜单「退出 Aerial TV」
+7. 鼠标锁定靠 `WH_MOUSE_LL` 吞事件 + 把光标拽回 `(0,0)`；LL 钩子无法阻止光标本身移动，所以必须在钩子里调 `SetCursorPos` 回位（递归由「pt 已是 0,0 就只吞不回拉」自然终止）
+8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-03 22:48
+  - 新增鼠标锁定：`InstallMouseHook()`（`WH_MOUSE_LL`，id 14），默认模式下 Aerial 前台时吞掉移动/点击/滚轮；因 LL 钩子拦不住光标本身，移动事件额外 `SetCursorPos(0,0)` 把光标压到左上角
+  - Win 键 / F11 的拦截条件加上 `!debugMode`，默认仍锁死
+  - 新增 `Alt+1` 调试模式切换（全局生效，无需窗口焦点判断）：开启后放行鼠标与 Win 键，关闭时把光标复位到 `(0,0)`；状态写入日志 `debug mode ON/OFF`
+  - 切换时右下角弹 1.4s 无焦点小提示（`ToastForm`，`WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW`，不进任务栏、不抢焦点、不在顶部），文案「调试模式已开 · 鼠标与 Win 键可用」/「调试模式已关 · 鼠标与 Win 键已锁定」
+  - `RaiseWindow()` 末尾在非调试模式补一次 `SetCursorPos(0,0)`
+  - 实测：默认模式模拟右移 200px → 光标停在 `0,0`；Alt+1 后同样操作 → 光标正常移动；默认模式按 Win 键前台不变（被吞），调试模式按 Win 键弹出搜索面板
+  - 对外行为变化：默认模式下任务栏右键菜单也点不到（钩子是全局的，只看前台窗口），退出请用 Alt+F4
 - 2026-12-03 22:43
   - 新增「页面心跳看门狗」：页面每 1s `fetch('/json/ping')`，同时开一条 `/json/alive` SSE 长连接（每 15s 发 `: p\n\n` 保活）
   - 服务端判定：至少被 ping 过一次 且 无存活 SSE 连接 且 距上次 ping > 3s → 视为页面已消失，`ctlFast("quit")` 让启动器收尾后 `process.exit(0)`
@@ -81,7 +91,8 @@ const ans = await ctlFast("minimize");   // "minimized" | "nowindow" | null(不�
   - 与 `StartWindowWatcher()` 并存：watcher 是窗口级兜底（hwnd 消失），心跳是页面级兜底（页面 JS 死掉但 hwnd 残留，即 Chromium 保留隐藏窗口导致 watcher 认不出已关闭的情况）
   - 对外新增接口：`GET /json/ping` → `{"ok":true}`；`GET /json/alive` → `text/event-stream`；`8788` 控制口新增命令 `quit`
   - 实测：任务栏「关闭窗口」后 2s 内 AM-TV=0 / node=0 / 8787 不通，日志 `aerial window closed -> stop services and exit` + `quit requested`
-  - 安装包重打：`Aerial TV 安装包.exe` 52,086,272 bytes（22:42），含心跳改动- 2026-12-03 22:31
+  - 安装包重打：`Aerial TV 安装包.exe` 52,086,272 bytes（22:42），含心跳改动
+- 2026-12-03 22:31
   - 新增 `StartWindowWatcher()`：Aerial 窗口被关闭（任务栏「关闭窗口」/Alt+F4）后连续 3 次（约 2.4s）找不到窗口即整进程退出
   - 退出时 Job 关闭，`KILL_ON_JOB_CLOSE` 连带停掉 node（8787 静态服务 + 3000 网易云 API），实测关窗后 3s 内两个端口都不再监听
   - 启动后先等 6 秒再开始判定，避免启动期窗口未出现被误判

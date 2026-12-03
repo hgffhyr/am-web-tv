@@ -150,6 +150,8 @@ class AMTV
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
 
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
@@ -163,6 +165,19 @@ class AMTV
     {
         public uint vkCode;
         public uint scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr extra;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int x, y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
         public uint flags;
         public uint time;
         public IntPtr extra;
@@ -247,6 +262,8 @@ class AMTV
                 Log("raise: fallback alt");
             }
             Log("raise window done, fg_ok=" + (GetForegroundWindow() == h));
+            // 非调试模式下把光标压到左上角，全屏里看不到
+            if (!debugMode) { try { SetCursorPos(0, 0); } catch { } }
         }
         catch (Exception ex) { Log("raise fail: " + ex.Message); }
     }
@@ -436,9 +453,29 @@ class AMTV
     }
 
     // AM-TV 运行期间：Ctrl+Alt+Tab（任务视图）全局吞掉；
-    // F11、Win 键在 Aerial 窗口前台时吞掉
+    // F11、Win 键、鼠标在 Aerial 窗口前台时吞掉
+    // Alt+1 切换调试模式：调试模式下放行鼠标与 Win 键
     static bool ctrlHeld = false;
     static bool altHeld = false;
+    static volatile bool debugMode = false;
+    static HookProc2 mouseProc;
+    static IntPtr mouseHookId = IntPtr.Zero;
+
+    static bool AerialForeground()
+    {
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return false;
+        return fg == aerialHwnd || WindowTitle(fg).IndexOf("Aerial") >= 0;
+    }
+
+    static void ToggleDebug()
+    {
+        debugMode = !debugMode;
+        Log("debug mode " + (debugMode ? "ON" : "OFF"));
+        // 回默认模式时把光标挪到左上角，Aerial 里看不见
+        if (!debugMode) { try { SetCursorPos(0, 0); } catch { } }
+        DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标与 Win 键已锁定");
+    }
 
     static void InstallKeyHook()
     {
@@ -459,13 +496,11 @@ class AMTV
                     // Ctrl+Alt+Tab：按下和抬起都吞掉，否则系统仍会弹任务视图
                     if (vk == 0x09 && ctrlHeld && altHeld) return (IntPtr)1;
 
+                    // Alt+1：切换调试模式（按下即触发）
+                    if (vk == 0x31 && altHeld && !isUp) { ToggleDebug(); return (IntPtr)1; }
+
                     bool interesting = vk == 0x7A || vk == 0x5B || vk == 0x5C;
-                    if (interesting)
-                    {
-                        IntPtr fg = GetForegroundWindow();
-                        if (fg != IntPtr.Zero && (fg == aerialHwnd || WindowTitle(fg).IndexOf("Aerial") >= 0))
-                            return (IntPtr)1;
-                    }
+                    if (interesting && !debugMode && AerialForeground()) return (IntPtr)1;
                 }
                 catch { }
             }
@@ -473,6 +508,77 @@ class AMTV
         };
         hookId = SetWindowsHookEx(13, hookProc, GetModuleHandle(null), 0);  // WH_KEYBOARD_LL
         Log("key hook installed, id=" + hookId);
+    }
+
+    // 鼠标钩子：非调试模式下，Aerial 前台时吞掉所有鼠标事件（移动/点击/滚轮）
+    // 注意 LL 钩子拦不住光标本身的移动，所以移动事件一律把光标拽回左上角
+    static void InstallMouseHook()
+    {
+        mouseProc = delegate(int code, IntPtr w, IntPtr l)
+        {
+            if (code >= 0)
+            {
+                try
+                {
+                    if (!debugMode && AerialForeground())
+                    {
+                        if ((int)w == 0x0200)   // WM_MOUSEMOVE
+                        {
+                            MSLLHOOKSTRUCT m = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(l, typeof(MSLLHOOKSTRUCT));
+                            if (m.pt.x != 0 || m.pt.y != 0) SetCursorPos(0, 0);
+                        }
+                        return (IntPtr)1;
+                    }
+                }
+                catch { }
+            }
+            return CallNextHookEx(mouseHookId, code, w, l);
+        };
+        mouseHookId = SetWindowsHookEx(14, mouseProc, GetModuleHandle(null), 0);  // WH_MOUSE_LL
+        Log("mouse hook installed, id=" + mouseHookId);
+    }
+
+    // 右下角无焦点小提示，1.4s 自动消失（不抢焦点、不进任务栏）
+    class ToastForm : Form
+    {
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 | 0x00000080; return cp; } // NOACTIVATE | TOOLWINDOW
+        }
+    }
+
+    static void DebugToast(string text)
+    {
+        try
+        {
+            var f = new ToastForm();
+            f.FormBorderStyle = FormBorderStyle.None;
+            f.StartPosition = FormStartPosition.Manual;
+            f.ShowInTaskbar = false;
+            f.TopMost = true;
+            f.BackColor = Color.FromArgb(18, 18, 20);
+            f.Opacity = 0.9;
+
+            var lbl = new Label();
+            lbl.Text = text;
+            lbl.ForeColor = Color.FromArgb(225, 228, 235);
+            lbl.Font = new Font("Microsoft YaHei UI", 11f);
+            lbl.AutoSize = true;
+            lbl.Padding = new Padding(22, 12, 22, 12);
+            f.Controls.Add(lbl);
+            f.ClientSize = lbl.PreferredSize;
+
+            var wa = Screen.PrimaryScreen.WorkingArea;
+            f.Location = new Point(wa.Right - f.Width - 40, wa.Bottom - f.Height - 40);
+
+            var t = new System.Windows.Forms.Timer();
+            t.Interval = 1400;
+            t.Tick += delegate { t.Stop(); t.Dispose(); try { f.Close(); } catch { } };
+            t.Start();
+            f.Show();
+        }
+        catch { }
     }
 
     static void QuitAll()
@@ -641,6 +747,7 @@ class AMTV
         StartControlServer();
         StartIconKeeper();
         InstallKeyHook();
+        InstallMouseHook();
         StartWindowWatcher();
 
         if (webAlready)
