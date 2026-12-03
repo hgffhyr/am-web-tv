@@ -233,6 +233,43 @@ class AMTV
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
 
+    // ---- 系统光标隐藏：从 App 启动第一帧起就不给看指针，调试模式下才放出来 ----
+    [DllImport("user32.dll")] static extern int ShowCursor(bool bShow);
+    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO pci);
+    [StructLayout(LayoutKind.Sequential)]
+    struct CURSORINFO { public int cbSize; public int flags; public IntPtr hCursor; public POINT ptScreenPos; }
+    const int CURSOR_SHOWING = 0x1;
+
+    static bool CursorVisible()
+    {
+        try
+        {
+            var ci = new CURSORINFO();
+            ci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
+            return GetCursorInfo(ref ci) && (ci.flags & CURSOR_SHOWING) != 0;
+        }
+        catch { return false; }
+    }
+    /* 只在"确实还看得见"时递减计数，反复调用也不会把计数拉到很深，Alt+1 一次就能放出来 */
+    static void HideSystemCursor()
+    {
+        try { for (int i = 0; i < 12 && CursorVisible(); i++) if (ShowCursor(false) < 0) break; } catch { }
+    }
+    static void ShowSystemCursor()
+    {
+        try { for (int i = 0; i < 12 && !CursorVisible(); i++) if (ShowCursor(true) >= 0) break; } catch { }
+    }
+    static System.Threading.Timer cursorGuard = null;
+    /* 兜底：窗口显示 / WebView2 初始化会时不时把光标重新画出来，
+       400ms 探一次（只有 GetCursorInfo 一个轻调用），看见就立刻按回去 */
+    static void StartCursorGuard()
+    {
+        cursorGuard = new System.Threading.Timer(delegate
+        {
+            try { if (!debugMode && CursorVisible()) ShowCursor(false); } catch { }
+        }, null, 100, 400);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc2 f, IntPtr hmod, uint tid);
@@ -466,8 +503,9 @@ class AMTV
     {
         debugMode = !debugMode;
         Log("debug mode " + (debugMode ? "ON" : "OFF"));
-        // 回默认模式时把光标挪到左上角，Aerial 里看不见
-        if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } }
+        // 回默认模式时把光标挪到角落再藏起来，Aerial 里看不见
+        if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } HideSystemCursor(); }
+        else ShowSystemCursor();
         DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标与 Win 键已锁定");
     }
 
@@ -805,6 +843,9 @@ class AMTV
         if (webAlready) Log("web :8787 already running (old instance?), reusing");
 
         // 整个进程树绑进 job：关掉窗口，node 子进程一起结束
+        // 光标在过渡层出现之前就藏掉，不然会看到指针在 Aerial 上停一秒才没
+        HideSystemCursor();
+        StartCursorGuard();
         ShowSplash();
 
         job = CreateJobObject(IntPtr.Zero, null);

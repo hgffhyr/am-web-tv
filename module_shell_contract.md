@@ -82,6 +82,11 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
 
 ## 7. 版本记录
+- 2026-12-04 00:56
+  - 系统光标从启动第一帧起就隐藏：`ShowCursor(false)` + `GetCursorInfo` 判断（只在真的可见时递减计数，避免计数越拉越深），`Main()` 在 `ShowSplash()` **之前**调用，过渡层出现时指针已经没了
+  - 400ms 兜底线程 `StartCursorGuard()`：窗口显示 / WebView2 初始化偶尔会把光标重新画出来，探到就按回去（只读 `GetCursorInfo`，开销可忽略）
+  - `Alt+1` 调试模式：切到调试立刻 `ShowSystemCursor()` 放出鼠标；关掉调试再隐藏并压回角落
+  - 实测（重启后依次探测）：t=1.2s / 2.7s / 5.7s `showing=False`；按 Alt+1 → `showing=True`；再按 → `showing=False`。exe 94,208 字节
 - 2026-12-04 00:55
   - 双击进应用即收鼠标：`openMusic()` / `openTool()` 给 `document.body` 加 `nocursor`，`backHome()` 摘掉；`home.html` 内联样式加 `body.nocursor, body.nocursor *{cursor:none!important}`
   - 覆盖范围：Aerial 桌面（auto）→ 双击进音乐/影视/设置（none，父页与 iframe 内都是）→ 返回桌面恢复 auto
