@@ -206,3 +206,22 @@
 - 处理：bumpRing 选择器补 .lcat.bump、.lrow.bump（列表行顺带一起修）
 - 验证：末项按 ↓ / 首项按 ↑ 时 box-shadow 走到 white 4px + 青色光晕，截图可见
 - 状态：已修（style.css v53）
+
+### TV-2612-023 进入应用的过渡太快，且先淡入一块黑再出内容
+- 复现：桌面聚焦 Apple Music 按 Enter
+- 期望：磁贴推近时直接接上应用界面，慢慢浮上来；实际：0.26s 一闪，中间一段黑
+- 原因（两处叠加）：
+  1. #appHost 底色是 #000，opacity 0→1 等于先盖一层黑；
+  2. /music 自带 #splash（黑底 + logo，500ms 后淡出），embed 模式下没跳过，
+     壳一上来露的就是那张黑底启动屏
+- 处理（方案 B）：
+  · 磁贴 tvPush/tvReturn 都放慢到 .55s；壳入/出都改成 420ms（曲线仍互为倒放）
+  · 壳底色改 transparent，新增 #appHost.waiting：壳在 DOM 里但不显形
+  · /music 首帧画完两帧 rAF 后 postMessage('am-ready')；桌面收到才 appHostShow()，
+    900ms 兜底；第二次进入（iframe 驻留）直接 show，不等
+  · /music 的 #splash 在 ?embed / ?view 下直接 remove
+  · openTool 等 iframe load 后 show；backHome 里把未兑现的 appReadyWait 作废，
+    避免退出后回调又把壳盖上来
+- 验证：入场记录 waiting → entering（op .19 → .61 → .97 → 1，约 420ms），
+  中间截图无黑帧；二次进入 0.35s 内到位；e2e_cdp 24/24 通过
+- 状态：已修（home.html / app.js v64）

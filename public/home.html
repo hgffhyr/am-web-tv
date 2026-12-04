@@ -491,7 +491,7 @@
   #osd .card span{ font-size:calc(14 * var(--u)); color:rgba(255,255,255,.75); }
   /* 应用容器：音乐应用驻在里面，回桌面只是隐藏，不卸载 → 继续播放
      visibility 也带延时，退出时先淡出再彻底隐藏，避免"啪"一下切回桌面 */
-  #appHost{ position:fixed; inset:0; z-index:60; background:#000;
+  #appHost{ position:fixed; inset:0; z-index:60; background:transparent;
     opacity:0; visibility:hidden; pointer-events:none;
     transition:opacity .2s ease, visibility 0s linear .2s; }
   #appHost.on{ opacity:1; visibility:visible; pointer-events:auto;
@@ -645,7 +645,7 @@
     100%{ transform:scale(5.6); opacity:0; filter:brightness(1.1); }
   }
   .tile.pushing{
-    animation:tvPush .42s cubic-bezier(1,0,.68,.28) forwards;
+    animation:tvPush .55s cubic-bezier(1,0,.68,.28) forwards;
     z-index:40; pointer-events:none; will-change:transform,opacity;
   }
   /* 退出：图标从放大态收回来（与推入成对，方向和缓动都反过来） */
@@ -656,7 +656,7 @@
     100%{ transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.02); }
   }
   .tile.returning{
-    animation:tvReturn .42s cubic-bezier(.32,.72,0,1) both;
+    animation:tvReturn .55s cubic-bezier(.32,.72,0,1) both;
     z-index:40; pointer-events:none; will-change:transform,opacity;
   }
   /* 应用壳退场：略微收回 + 淡出，给图标让出位置 */
@@ -675,9 +675,11 @@
   /* 入场：退场那一下的严格倒放（.99 → none / 0 → 1，260ms，曲线取反）。
      用 class 挂 CSS 动画并把 transition 关掉，避免 .on 的 opacity 过渡和动画互相抢 */
   #appHost.entering{
-    animation:appIn .26s cubic-bezier(0,0,.58,1) both;
+    animation:appIn .42s cubic-bezier(0,0,.58,1) both;
     transition:none;
   }
+  /* 等应用首帧期间：壳已经在 DOM 里但完全不显形，避免"先黑一下再出内容" */
+  #appHost.waiting{ opacity:0 !important; visibility:visible; transition:none; pointer-events:auto; }
   @keyframes appIn{
     from{ opacity:0; transform:scale(.99); }
     to  { opacity:1; transform:none; }
@@ -2638,16 +2640,24 @@ function playCard(){
 /* 进入 = 退出的倒放：退场用 WAAPI 做 opacity 1→0 + scale none→.99（260ms，UIKit easeIn），
    入场就原样倒过来：.99 → none、0 → 1、260ms、曲线取反（cubic-bezier(.42,0,1,1) 的逆是 (0,0,.58,1)）。
    走 WAAPI 而不是 CSS animation：.on 上的动画 fill 会钉住 opacity，transition 抢不过它 */
-function appHostIn(host){
-  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* 壳的两个阶段：
+   prepare —— 壳进 DOM 但 opacity 0（.waiting），等应用那边说"首帧好了"再说；
+   show    —— 去掉 .waiting，播 appIn（.99/0 → none/1，420ms，退场曲线的逆）。
+   以前一步到位：壳带着黑底直接淡入，同时 iframe 里还在加载，看到的就是"先黑一下再出内容" */
+function appHostPrepare(host){
   try { host.getAnimations().forEach(a => a.cancel()); } catch (e) {}
+  clearTimeout(host._inT);
   host.classList.remove('entering');
+  host.classList.add('on', 'waiting');
+}
+function appHostShow(host){
+  if (!host.classList.contains('waiting') && host.classList.contains('entering')) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  host.classList.remove('waiting', 'entering');
   void host.offsetWidth;          /* 让上一次的动画先落地，class 重新起播 */
-  host.classList.add('on');
   if (reduce) return;
   host.classList.add('entering');
-  clearTimeout(host._inT);
-  host._inT = setTimeout(() => host.classList.remove('entering'), 300);
+  host._inT = setTimeout(() => host.classList.remove('entering'), 460);
 }
 
 function openMusic(){
@@ -2656,8 +2666,19 @@ function openMusic(){
   // 用 iframe 驻留：回桌面只隐藏不卸载，音乐继续播放
   const host = document.getElementById('appHost');
   const fr = document.getElementById('appFrame');
-  if (!fr.getAttribute('src')) fr.src = '/music?embed=1';
-  appHostIn(host);
+  const first = !fr.getAttribute('src');
+  appHostPrepare(host);
+  if (first){
+    /* 第一次进：等音乐页自己报"首帧画完了"（/music 那边 postMessage('am-ready')），
+       报之前壳保持透明，屏幕上还是桌面+推进中的磁贴，不会闪一块黑 */
+    let done = false;
+    const go = () => { if (done) return; done = true; appReadyWait = null; appHostShow(host); };
+    appReadyWait = go;
+    fr.src = '/music?embed=1';
+    setTimeout(go, 900);           /* 万一消息丢了也别卡住 */
+  } else {
+    appHostShow(host);
+  }
   document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
@@ -2681,7 +2702,7 @@ function tvPushTile(el, done){
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!el || reduce){ done(); return; }
   el.classList.add('pushing');
-  setTimeout(() => { el.classList.remove('pushing'); }, 480);
+  setTimeout(() => { el.classList.remove('pushing'); }, 620);
   setTimeout(done, 60);       /* 入场是退场的倒放：磁贴一开始推，壳就同时淡上来（退场也是两者同时起步） */
 }
 
@@ -2782,8 +2803,12 @@ function openTool(url, name){
     f.title = name || '';
     host.appendChild(f);
   }
+  appHostPrepare(host);
+  let done = false;
+  const go = () => { if (done) return; done = true; appHostShow(host); };
+  f.addEventListener('load', () => setTimeout(go, 0), { once: true });
   f.src = url;
-  appHostIn(host);
+  setTimeout(go, 900);
   document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   showHint(name + ' · 返回键回桌面');
   setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
@@ -2800,6 +2825,10 @@ window.amHome = function(){ backHome(); };
 function backHome(){
   const host = document.getElementById('appHost');
   if (!anyAppOn()) return;
+  /* 还在等首帧就退出：把等待作废，否则那个回调回来会把壳又盖上来 */
+  appReadyWait = null;
+  clearTimeout(host._inT);
+  host.classList.remove('waiting', 'entering');
   // 先把可能开着的屏保无动画收掉，再露出桌面：否则会看到屏保那张图闪一下
   if (saverOpen){
     const prev = saver.style.transition;
@@ -2828,19 +2857,19 @@ function backHome(){
     try {
       _fade = host.animate(
         [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.99)' }],
-        { duration: 260, easing: 'cubic-bezier(.42,0,1,1)', fill: 'forwards' }
+        { duration: 420, easing: 'cubic-bezier(.42,0,1,1)', fill: 'forwards' }
       );
     } catch (e) {}
     setTimeout(() => {
       host.classList.remove('on');
       try { if (_fade) { _fade.cancel(); } } catch (e) {}
       host.style.opacity = ''; host.style.transform = '';
-    }, 260);
+    }, 420);
 
     setTimeout(() => {
       closingApp = false;
       if (pendingApp){ const n = pendingApp; pendingApp = null; openApp(n); }
-    }, 440);                       /* 与收回动画 0.42s 对齐，锁解开前不接受重入 */
+    }, 620);                       /* 与收回动画 0.55s 对齐，锁解开前不接受重入 */
   } else {
     host.classList.remove('on');
   }
@@ -2860,7 +2889,12 @@ function backHome(){
     }, 240);
   }
 }
-addEventListener('message', e => { if (e.data === 'am-home') backHome(); });
+let appReadyWait = null;
+addEventListener('message', e => {
+  if (e.data === 'am-home') backHome();
+  /* 子页首帧画完（目前只有 /music 的 embed 模式会发），入场动画这时候才起 */
+  else if (e.data === 'am-ready' && appReadyWait) appReadyWait();
+});
 
 function closeMusic(){
   MUSIC.open = false;

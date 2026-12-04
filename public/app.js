@@ -3400,7 +3400,10 @@
     (function splash() {
       var sp = $("#splash");
       if (!sp) return;
-      if (new URLSearchParams(location.search).get("view")) { sp.remove(); return; }
+      /* embed（从桌面磁贴进来）不再走一遍 logo：黑底那一下就是"先黑后亮"的来源，
+         桌面本身已经是 tvOS 环境，壳那边等首帧就绪后直接淡入内容 */
+      if (new URLSearchParams(location.search).get("view") ||
+          new URLSearchParams(location.search).get("embed")) { sp.remove(); return; }
       setTimeout(function () {
         sp.classList.add("out");
         setTimeout(function () { sp.remove(); }, 380);
@@ -3426,6 +3429,12 @@
     renderShelves(DATA.shelves);
     state.row = 1; state.col = 0;
     paint();
+    /* 首帧画完再告诉桌面"可以起入场动画了"：两帧 rAF 保证这一帧真的上了屏 */
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        try { if (parent !== window) parent.postMessage("am-ready", "*"); } catch (e) {}
+      });
+    });
 
     // 上次听的那首还在本地就先摆出来（不自动出声），「播放中」按钮会变成「继续播放」
     if (!new URLSearchParams(location.search).get("view")) restoreLast();
