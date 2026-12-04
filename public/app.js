@@ -459,17 +459,28 @@
     return m ? parseFloat(m[1].split(",")[4]) : 0;
   }
 
-  /* 真实布局坐标：矩形位置减去"当前渲染的位移"，两者同一帧自洽，
-     滚动过程中读到也不会错。 */
+  /* 真实布局坐标（内容坐标系，不含滚动位移）：
+     rect 是"缩放后"的屏幕坐标，先除以 scl 拿到内容坐标，再减掉当前的滚动量；
+     注意位移量本身就在内容坐标系里，不能再除一次 scl（以前那样算，
+     #scroller 一旦被整体缩放，目标值就会飘，按右键时整页往下蹭）。
+     量的时候把焦点自己身上的 transform（放大 1.045 / 倾斜）临时摘掉：
+     同一帧里量完立即还原，浏览器不会画出中间态，但几何是干净的。 */
   function layoutPos(el) {
     var sc = scroller.getBoundingClientRect();
     var scl = (sc.height / (scroller.clientHeight || 1)) || 1;
+    var tf = el.style.getPropertyValue("transform");
+    var tfp = el.style.getPropertyPriority("transform");
+    el.style.setProperty("transform", "none", "important");
     var r = el.getBoundingClientRect();
+    if (tf) el.style.setProperty("transform", tf, tfp);
+    else el.style.removeProperty("transform");
     var sc0 = getInnerScroll();
     var ty = sc0 ? sc0.pos() : 0;
+    var rowEl = el.parentElement;
+    var sx = rowEl && rowScrolls.get(rowEl) ? rowScrolls.get(rowEl).pos() : 0;
     return {
-      x: (r.left - sc.left - curRowTx(el)) / scl,
-      y: (r.top - sc.top - ty) / scl
+      x: (r.left - sc.left) / scl - sx,
+      y: (r.top - sc.top) / scl - ty
     };
   }
 
@@ -2128,6 +2139,23 @@
     gateQR();
   }
 
+  /* 关掉门禁：返回键可以从这里退出（原来门禁把按键全吃掉，进得去出不来）。
+     goHome=true 时通知宿主回桌面，iframe 单独打开则整页回主界面。 */
+  function gateClose(goHome) {
+    GATE.on = false;
+    GATE.req++;
+    clearInterval(GATE.poll);
+    var g = $("#gate");
+    if (g) g.classList.remove("on", "pulse");
+    if (!goHome) return;
+    var embedded = /[?&]embed=1/.test(location.search);
+    if (embedded) {
+      try { parent.postMessage("am-home", "*"); } catch (e) {}
+    } else {
+      location.href = "/";
+    }
+  }
+
   /* 物理键 → 状态机动作名 */
   var KEY_ACT = {
     ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
@@ -2137,7 +2165,14 @@
   };
 
   document.addEventListener("keydown", function (e) {
-    if (GATE.on) { e.preventDefault(); return; }   // 门禁期间任何按键都不响应
+    /* 门禁期间只认返回/Home：其它键仍然不响应，但至少能退出去
+       （不登录就没法用，可退回桌面，下次进来自动再问） */
+    if (GATE.on) {
+      if (["Escape","Backspace","BrowserBack","GoBack","Home","BrowserHome"].indexOf(e.key) > -1) {
+        e.preventDefault(); sndBack && sndBack(); gateClose(true); return;
+      }
+      e.preventDefault(); return;
+    }
     var k = e.key;
     /* 搜索独立页：整页接管方向/确认/返回，其它键留给输入框 */
     if (SP.open && spKey(e)) { e.preventDefault(); return; }
@@ -3202,7 +3237,7 @@
     /* 首次进来先问一句有没有登录：没登录就只给扫码，别的一概不给用 */
     try {
       var nmst = await (await fetch("/json/nm/state")).json();
-      if (!nmst.loggedIn) { gateOpen(); return; }
+      if (!nmst.loggedIn) gateOpen();   /* 只盖一层门禁，不再 return：关掉门禁后仍能用未登录界面 */
     } catch (e) {}
 
     try {

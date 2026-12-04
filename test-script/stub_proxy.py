@@ -11,7 +11,11 @@ class H(http.server.SimpleHTTPRequestHandler):
         b=json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         p=self.path.split('?')[0]
-        if p=='/json/nm/state': return self._j({"loggedIn":True,"user":{"nickname":"test"}})
+        if p=='/json/nm/state':
+            # /tmp/force_gate 存在时返回未登录，用来测登录门禁
+            if os.path.exists('/tmp/force_gate'):
+                return self._j({"loggedIn":False,"nickname":""})
+            return self._j({"loggedIn":True,"user":{"nickname":"test"}})
         if p=='/json/home': return self._j(HOME)
         if p=='/json/search':
             # 以 zz 开头的查询返回空结果，用来测空状态
