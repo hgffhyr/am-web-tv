@@ -2654,9 +2654,8 @@
     } else {
       body.innerHTML = '<div class="sp-wrap">' + SP.items.map(function (it, i) {
         var a = it.attributes || {};
-        /* 入场：淡入 + 8px 上浮，逐行错峰 14ms（最多 160ms），像 tvOS 结果铺开那样 */
-        var delay = Math.min(i * 14, 160);
-        return '<div class="sp-row" data-i="' + i + '" style="animation-delay:' + delay + 'ms">' +
+        /* 入场由 .sp-wrap 整块做（和资料库 libIn 同一条曲线），逐行错峰已去掉 */
+        return '<div class="sp-row" data-i="' + i + '">' +
           '<div class="art"><img decoding="async" src="' + proxy(artOf(a)) + '" alt=""></div>' +
           '<div class="meta"><div class="t">' + esc(a.name || "") + '</div>' +
           '<div class="s">' + esc(a.artistName || a.albumName || a.curatorName || "") + '</div></div></div>';

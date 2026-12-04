@@ -279,3 +279,10 @@
 - 根因：音乐页退场是 `#stage.leaving`（opacity → 0，约 300ms），但 `goHomeSoft()` 在发完 `am-home` 后只等 260ms 就 `resetLeave()`。宿主把壳收回要 420ms，于是 0.5s 左右 `#stage` 恢复不透明，而壳还在淡出（实测 host opacity 0.71→0.20），中间那 200ms 就是那一帧主页。
 - 修法：退场不再自己撤淡出，改成宿主握手 —— `appHostShow()` 里给 iframe `postMessage('am-show')`，音乐页收到才 `resetLeave()`；原定时器从 260ms 拉到 1600ms 只作兜底（防止消息丢了永远黑屏）。
 - 验证：退出全程 `#stage` opacity 稳定 0，host 0.71→0→移除，无回弹；重进 `#stage` opacity 1、`leaving` 已清。e2e 断言同步改为"退出过程 stage 不回弹"（原断言要求退出后立刻没 leaving，与新的握手契约冲突）。e2e 24/24。app.js → v69，home.html 同步。
+
+## TV-2612-031 搜索结果区改成整块弹出（对齐资料库）
+- 需求：截图红框圈住搜索结果区，要求"改成弹出动画，像资料库一样"。
+- 原状：`.sp-wrap` 只有 `spWrapIn` 纯淡入（.26s），而且每行还有 `spRowIn`（淡入 + 8px 上浮、14ms 错峰），整块没有落位感，还是一行行涌出来。
+- 改法：`spWrapIn` 改成 `opacity 0→1 + scale .97→1`、`.3s var(--ease-page)`、`transform-origin:50% 0`；删掉 `.sp-row` 的 `spRowIn` 与 JS 里的 `animation-delay` 错峰。仍然用独立的 `scale` 属性 —— `.sp-wrap` 的 transform 归弹簧滚动。
+- 踩坑：一开始新加了同名 `@keyframes spIn`，结果和启动页 logo 的 `spIn` 撞名（会连带改掉 splash 的缩放入场），而且 `.sp-wrap` 上后写的 `animation:spWrapIn` 把我那条覆盖掉了，实测 animationName 还是 spWrapIn、scale 恒 none。最后直接改原有 `spWrapIn`，不再新造名字。
+- 验证：opacity 0→.14→.53→.82→1、scale .97→.974→.986→.995→1（约 300ms），整块一起动；`.sp-row` animationName 为 none；↓ 不重播。e2e 24/24。style.css → v57、app.js → v70。

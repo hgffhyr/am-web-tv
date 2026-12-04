@@ -628,13 +628,13 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   box-shadow:0 0 0 3px rgba(255,255,255,.9),0 12px 26px rgba(0,0,0,.45)}
 #s-page .sp-body{margin-top:26px;height:calc(100% - 320px);overflow:hidden;position:relative}
 /* 滚动交给弹簧引擎（跟主货架同一个），整体 translateY，不再写 scrollTop 硬跳 */
+/* 搜索结果整块落位：和资料库 libIn 同一条曲线、同一档 0.97→1，整块一起动、
+   不逐行错峰（tvOS 语义）。.sp-wrap 的 transform 归弹簧滚动，这里只能用独立的 scale 属性 */
 #s-page .sp-wrap{display:flex;flex-direction:column;gap:6px;will-change:transform;
-  animation:spWrapIn .26s var(--ease-page) backwards}
-@keyframes spWrapIn{from{opacity:0}to{opacity:1}}
+  animation:spWrapIn .3s var(--ease-page) both;transform-origin:50% 0}
+@keyframes spWrapIn{from{opacity:0;scale:.97}to{opacity:1;scale:1}}
 #s-page .sp-row{display:flex;align-items:center;gap:18px;height:76px;padding:0 18px;border-radius:14px;
-  animation:spRowIn .3s var(--ease-page) backwards;
   transition:background var(--dur-focus) var(--ease-focus),transform var(--dur-focus) var(--ease-focus)}
-@keyframes spRowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #s-page .sp-row .art{width:52px;height:52px;border-radius:8px;overflow:hidden;background:#232327;flex:0 0 auto}
 #s-page .sp-row .art img{width:100%;height:100%;object-fit:cover;display:block}
 #s-page .sp-row .meta{min-width:0}
@@ -644,7 +644,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #s-page .sp-row.focus .t{color:#17171a}
 #s-page .sp-row.focus .s{color:rgba(23,23,26,.55)}
 #s-page .sp-hint{position:absolute;left:90px;bottom:34px;font-size:15px;color:var(--dim)}
-@media (prefers-reduced-motion: reduce){ #s-page.on,#s-page.out{animation:none!important} }
+@media (prefers-reduced-motion: reduce){ #s-page.on,#s-page.out,#s-page .sp-wrap{animation:none!important} }
 #pl{position:absolute;inset:0;z-index:20;display:none}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
 #pl.on{display:block;animation:pushIn var(--dur-page) var(--ease-page) both}
