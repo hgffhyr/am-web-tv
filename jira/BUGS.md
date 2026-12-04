@@ -225,3 +225,14 @@
 - 验证：入场记录 waiting → entering（op .19 → .61 → .97 → 1，约 420ms），
   中间截图无黑帧；二次进入 0.35s 内到位；e2e_cdp 24/24 通过
 - 状态：已修（home.html / app.js v64）
+
+### TV-2612-024 资料库内容入场去掉"逐张弹"，改整块 scale .97→1
+- 背景：上一版是纯 opacity 淡入（libIn .24s），用户要 tvOS 那种"整块落位感"，
+  但明确不要逐张错峰（tvOS 没有逐条级联）
+- 处理：libIn 改成 opacity 0→1 + scale .97→1 一条曲线 .3s，作用在 .lgrid/.llist 整块；
+  transform-origin:50% 0（首行原地不动、向下微微展开，不整块上蹿）
+- 关键：必须用独立的 scale 属性，不能用 transform —— .lgrid/.llist 的 transform
+  归 ScrollEngine（竖向位移），动画去碰它会跟位移抢，表现为内容跳回顶部
+- 验证：切分类时 scale .97 → .9946 → .9986 → 1，opacity 0 → .82 → .95 → 1，约 300ms；
+  e2e_cdp 24/24
+- 状态：已修（style.css v54）

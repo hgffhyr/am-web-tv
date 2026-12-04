@@ -398,10 +398,13 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));gap:32px 28px;
   transition:none;        /* 位移交给 ScrollEngine，纵向位置连续 */
 }
-/* 换分类（专辑/艺人/喜欢的歌…）时内容整块淡进来，不是瞬间替换。
-   只动 opacity：.lgrid/.llist 的 transform 归 ScrollEngine，动画不能碰 */
-@keyframes libIn{ from{opacity:0} to{opacity:1} }
-#library .lgrid,#library .llist{animation:libIn .24s var(--ease-page) both}
+/* 换分类（专辑/艺人/喜欢的歌…）时整块"落位"：scale .97→1 + 淡入，一条曲线 .3s。
+   整块一起动，不逐张错峰（tvOS 没有逐条级联）。
+   注意用独立的 scale 属性而不是 transform：.lgrid/.llist 的 transform 归 ScrollEngine，
+   动画去碰它会跟竖向位移抢，表现为内容跳回顶部。transform-origin 放顶部，
+   这样第一行原地不动、往下微微展开，不会整块往上蹿 */
+@keyframes libIn{ from{opacity:0; scale:.97} to{opacity:1; scale:1} }
+#library .lgrid,#library .llist{animation:libIn .3s var(--ease-page) both; transform-origin:50% 0}
 #library .lcard{min-width:0;transition:transform var(--dur-focus) var(--ease-focus)}
 #library .lcard .a{width:100%;aspect-ratio:1;border-radius:16px;overflow:hidden;background:#232327;
   box-shadow:0 12px 30px rgba(0,0,0,.45);
