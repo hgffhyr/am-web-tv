@@ -1598,6 +1598,23 @@
 
   /* ---------------- 退出确认（快速两下返回） ---------------- */
   var QUIT = { open: false, i: 0, closing: false, timer: null };
+  /* 直接退出音乐：tvOS 在顶部「播放列表」按返回就是回主屏，不弹确认。
+     这里把原来确认框"确认退出"分支做的事情抽出来复用（复位根视图 → 回桌面）。 */
+  function exitToHome() {
+    if (homeLeaving) return;
+    if ($("#pl").classList.contains("on")) closePL();
+    var q = $("#quit");
+    if (q) q.classList.remove("on", "out");
+    QUIT.open = false; QUIT.closing = false; clearTimeout(QUIT.timer);
+    QUIT.from = null;
+    state.mode = "grid";
+    state.row = 0; state.col = plTabIndex(); state.wantCol = state.col;
+    resetGridScroll();
+    paint();
+    fsmAlign();
+    setTimeout(goHomeSoft, 60);
+  }
+
   function openQuit() {
     if (QUIT.open) return;
     QUIT.open = true; QUIT.i = 0; QUIT.closing = false;
@@ -2286,7 +2303,7 @@
       /* 列表页开着：返回就是收起列表；「是否退出」只在主界面「播放列表」那一项上问 */
       if ($("#pl").classList.contains("on")) { closePL(); return; }
       if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return; }
-      openQuit();
+      exitToHome();
       return;
     }
 
@@ -2578,7 +2595,7 @@
            列表页开着时返回只收列表，其它层级逐层退 */
         if ($("#pl").classList.contains("on")) { closePL(); return true; }
         if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return true; }
-        openQuit();
+        exitToHome();
         return true;
       }
       if (a === "ok") {

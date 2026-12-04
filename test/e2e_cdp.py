@@ -127,12 +127,15 @@ def main():
           c.ev("var d=document.getElementById('appFrame').contentDocument;var f=d.querySelector('.focus');!!f&&f.id==='tab-plist'"),
           c.ev("var d=document.getElementById('appFrame').contentDocument;var f=d.querySelector('.focus');f?f.className+':'+(f.id||f.dataset.tab||''):'none'"))
     c.key("Escape", True, 1.0)
-    check("music: 播放列表 tab 上返回弹「退出 Apple Music？」",
-          c.ev("var d=document.getElementById('appFrame').contentDocument;d.getElementById('quit').classList.contains('on')"))
-    c.shot("04-music-quit")
-    c.key("Escape", True, 0.8)     # 取消
-    check("music: 取消后弹窗关闭", c.ev("var d=document.getElementById('appFrame').contentDocument;!d.getElementById('quit').classList.contains('on')"))
-    check("music: 取消后焦点仍在播放列表 tab",
+    check("music: 播放列表 tab 上返回直接回主屏（tvOS 无退出确认框）",
+          (not c.ev("document.getElementById('appHost').classList.contains('on')")) and
+          (c.ev("var d=document.getElementById('appFrame').contentDocument;!d.getElementById('quit').classList.contains('on')")))
+    c.shot("04-music-exit")
+    time.sleep(0.4)
+    c.key("Enter", False, 1.7)     # 重新进音乐
+    check("music: 退出后能重进", c.ev("document.getElementById('appHost').classList.contains('on')"))
+    c.key("Escape", True, 0.8)     # 内容行 → 播放列表 tab
+    check("music: 重进后返回仍落播放列表 tab",
           c.ev("var d=document.getElementById('appFrame').contentDocument;var f=d.querySelector('.focus');!!f&&f.id==='tab-plist'"))
 
     # 播放列表打开 / 返回只收列表

@@ -48,13 +48,15 @@ class Round:
         self.ok("stage 可见", frame_ev(c, "return getComputedStyle(d.getElementById('stage')).opacity==='1'"))
         self.ok("Top Shelf 让位", c.ev("document.getElementById('tv').classList.contains('heroOff')"))
 
-        # 3. 返回语义：内容行 → tab；tab → 退出询问；Esc 取消
+        # 3. 返回语义：内容行 → tab；tab 上返回 = 直接回主屏（tvOS 没有退出确认框）
         c.key("Escape", True, 0.6)
         self.ok("返回落播放列表 tab", frame_ev(c, "var f=d.querySelector('.focus');return !!f&&f.id==='tab-plist'"))
-        c.key("Escape", True, 0.6)
-        self.ok("tab 上弹退出询问", frame_ev(c, "return d.getElementById('quit').classList.contains('on')"))
-        c.key("Escape", True, 0.5)
-        self.ok("取消关闭询问", frame_ev(c, "return !d.getElementById('quit').classList.contains('on')"))
+        c.key("Escape", True, 0.9)
+        self.ok("tab 上返回直接回主屏", not c.ev("document.getElementById('appHost').classList.contains('on')"))
+        self.ok("没有退出确认框", frame_ev(c, "return !d.getElementById('quit').classList.contains('on')"))
+        time.sleep(0.3)
+        c.key("Enter", False, 1.7)      # 重进音乐，继续后面的用例
+        self.ok("退出后能重进", c.ev("document.getElementById('appHost').classList.contains('on')"))
 
         # 4. 货架：下键进货架、右移、返回回 tab
         c.key("ArrowDown", True, 0.6)
