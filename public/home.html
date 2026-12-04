@@ -636,16 +636,16 @@
   }
 
   /* ===== 打开 App：磁贴放大推出 ===== */
-  /* 推入节奏（tvOS 观感）：0.46s，前 62% 保持不透明，靠缩放拉近；
-     最后 38% 才淡出，避免"图标还没放大就没了"的一闪。
-     缩放值 7 太大、亮度 1.5 太亮，都会像闪光；改成 5.6 + 1.1。 */
+  /* 进入 = 退出的严格倒放（用户定）：tvReturn 的关键帧、时长、缓动全部反过来。
+     退出是 5.6→聚焦尺寸、40% 处淡入；倒放就是 聚焦尺寸→5.6、60% 处开始淡出。
+     缓动也按贝塞尔取反（.32,.72,0,1 → 1,0,.68,.28），两条曲线互为逆过程。 */
   @keyframes tvPush{
     0%  { transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.02); }
-    62% { opacity:1; filter:brightness(1.06); }
+    60% { opacity:1; filter:brightness(1.06); }
     100%{ transform:scale(5.6); opacity:0; filter:brightness(1.1); }
   }
   .tile.pushing{
-    animation:tvPush .46s cubic-bezier(.34,.8,.28,1) forwards;
+    animation:tvPush .42s cubic-bezier(1,0,.68,.28) forwards;
     z-index:40; pointer-events:none; will-change:transform,opacity;
   }
   /* 退出：图标从放大态收回来（与推入成对，方向和缓动都反过来） */
@@ -669,17 +669,22 @@
     #appHost.leaving{ transition:none; }
   }
 
-  /* 应用壳推入：磁贴推到位之后再接上来（60ms 起跑），
-     0.44s 淡入 + 1.025→1 的轻微收位；缩放幅度小、时间长，才不会"砰"地糊上来 */
-  #appHost.on{ animation:appIn .44s cubic-bezier(.32,.72,0,1) .06s both; }
+  /* 应用壳入场：和退场的 WAAPI 淡出严格互为倒放，数值写在 JS 的 appHostIn() 里
+     （0%/scale(.99) → 100%/none，260ms，退场曲线取反）。这里只留可见性，不再挂 CSS 动画：
+     两套动画并存时 fill 会压住 transition，之前就是靠 cancel 才勉强对上 */
+  /* 入场：退场那一下的严格倒放（.99 → none / 0 → 1，260ms，曲线取反）。
+     用 class 挂 CSS 动画并把 transition 关掉，避免 .on 的 opacity 过渡和动画互相抢 */
+  #appHost.entering{
+    animation:appIn .26s cubic-bezier(0,0,.58,1) both;
+    transition:none;
+  }
   @keyframes appIn{
-    0%  { opacity:0; transform:scale(1.025); }
-    40% { opacity:.72; }
-    100%{ opacity:1; transform:none; }
+    from{ opacity:0; transform:scale(.99); }
+    to  { opacity:1; transform:none; }
   }
   @media (prefers-reduced-motion: reduce){
     .tile.pushing{ animation:none; }
-    #appHost.on{ animation:none; }
+    #appHost.entering{ animation:none; }
   }
 
   /* ===== App 切换器（长按 Home） ===== */
@@ -2630,6 +2635,21 @@ function playCard(){
   showHint('正在播放：' + el.dataset.title + '（Esc 返回桌面）');
 }
 
+/* 进入 = 退出的倒放：退场用 WAAPI 做 opacity 1→0 + scale none→.99（260ms，UIKit easeIn），
+   入场就原样倒过来：.99 → none、0 → 1、260ms、曲线取反（cubic-bezier(.42,0,1,1) 的逆是 (0,0,.58,1)）。
+   走 WAAPI 而不是 CSS animation：.on 上的动画 fill 会钉住 opacity，transition 抢不过它 */
+function appHostIn(host){
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try { host.getAnimations().forEach(a => a.cancel()); } catch (e) {}
+  host.classList.remove('entering');
+  void host.offsetWidth;          /* 让上一次的动画先落地，class 重新起播 */
+  host.classList.add('on');
+  if (reduce) return;
+  host.classList.add('entering');
+  clearTimeout(host._inT);
+  host._inT = setTimeout(() => host.classList.remove('entering'), 300);
+}
+
 function openMusic(){
   if (RUNNING.indexOf('Apple Music') < 0) RUNNING.push('Apple Music');
   // 磁贴进入本项目自建的 Apple Music（后端走网易云，界面/遥控交互复刻 tvOS）
@@ -2637,7 +2657,7 @@ function openMusic(){
   const host = document.getElementById('appHost');
   const fr = document.getElementById('appFrame');
   if (!fr.getAttribute('src')) fr.src = '/music?embed=1';
-  host.classList.add('on');
+  appHostIn(host);
   document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
@@ -2661,8 +2681,8 @@ function tvPushTile(el, done){
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!el || reduce){ done(); return; }
   el.classList.add('pushing');
-  setTimeout(() => { el.classList.remove('pushing'); }, 520);
-  setTimeout(done, 240);      /* 磁贴推到一半就把应用挂上，后半程在磁贴淡出下面透出来，不会空一帧 */
+  setTimeout(() => { el.classList.remove('pushing'); }, 480);
+  setTimeout(done, 60);       /* 入场是退场的倒放：磁贴一开始推，壳就同时淡上来（退场也是两者同时起步） */
 }
 
 /* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
@@ -2763,7 +2783,7 @@ function openTool(url, name){
     host.appendChild(f);
   }
   f.src = url;
-  host.classList.add('on');
+  appHostIn(host);
   document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   showHint(name + ' · 返回键回桌面');
   setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
