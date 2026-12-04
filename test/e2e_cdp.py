@@ -35,6 +35,11 @@ class CDP:
         self.i = 0
         self.ws.send(json.dumps({"id": 0, "method": "Runtime.enable"}))
         self.ws.send(json.dumps({"id": -1, "method": "Page.enable"}))
+        # 关缓存：改完代码立刻生效，避免旧 app.js 混进来造成假失败/假通过
+        self.i += 1
+        self.ws.send(json.dumps({"id": self.i, "method": "Network.enable"}))
+        self.i += 1
+        self.ws.send(json.dumps({"id": self.i, "method": "Network.setCacheDisabled", "params": {"cacheDisabled": True}}))
 
     def cmd(self, method, params=None):
         self.i += 1

@@ -2907,8 +2907,12 @@
     var t0 = FSM.active();
     if (t0 && t0.id === top && FSM.depth === want.length) {
       /* 层次没变，但这一层内部的点位可能变了（比如从歌词退回控制栏、
-         落点从「歌词键」挪回「下一首」），跟着 state 同步一次 */
+         落点从「歌词键」挪回「下一首」），跟着 state 同步一次。
+         music.grid 必须一起同步：搜索结果、资料库、账号这些老分支是直接改
+         state.row/col 的，不同步的话状态机停在旧节点上，下一次方向键会从
+         旧位置算边——表现就是"搜索结果里按上键没反应/落到原来那颗 tab" */
       if (top === "music.player") FSM.sync(currentNodeId(top), top);
+      else if (top === "music.grid") FSM.sync(currentNodeId(top), top);
       return true;
     }
     /* 收栈前先记住视图此刻的真实落点：pop 会触发栈底 scope 的 onEnter，

@@ -1,5 +1,8 @@
 # module_focus_contract
 
+> **文档优先级**：同一行为在不同段落或版本记录里说法冲突时，**以时间最新的那条为准**；历史条目只作沿革，不再代表现状。
+
+
 ## 1. 模块名称 / 分支 / 负责
 - 模块：焦点状态机（FSM）
 - 分支：`main`（本模块无独立 feature 分支）
@@ -178,3 +181,6 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 - 2026-12-04 18:05
   - 新增契约级自动化用例 `test/e2e_contracts.py`：FSM 接口面、home/cc/pers/menu/icons 五态、`crossRowFirst`、`onBlocked`、`lvl/page` 全部真跑（CDP），53 条断言全过
   - 覆盖矩阵与未覆盖项见 `test/COVERAGE.md`；`link()/goto()` 目前无调用点，未单测
+
+- 2026-12-04 19:10
+  - 压测发现的接入层问题（不在 FSM 本体）：`fsmAlign()` 稳定态没给 `music.grid` 同步 nodeId，导致 state 与状态机节点不一致、方向键按旧节点算边。修在 `public/app.js`，FSM 接口行为未变
