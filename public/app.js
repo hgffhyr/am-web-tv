@@ -1878,14 +1878,25 @@
     return "";
   }
 
-  function renderLibContent() {
+  function renderLibContent(force) {
     var cat = LIB.cats[LIB.cat].k;
     LIB.drawn = LIB.cat;      /* 记下右侧内容现在画的是哪个分类，切分类才重建 */
     var box = $("#l-content");
     var items = LIB.items = libItems(cat);
+    /* 内容签名：分类 + 状态 + 条目首尾。一样就不动 DOM —— 否则任何一次
+       误调的 renderLibrary() 都会重建 .lgrid/.llist，libIn 跟着重播，
+       表现就是"按左键/进出内容区，右边整块刷新" */
+    var h = 0;
+    for (var hi = 0; hi < items.length; hi++) {
+      var key = String(items[hi].id || items[hi].name || "");
+      for (var ki = 0; ki < key.length; ki++) h = (h * 31 + key.charCodeAt(ki)) | 0;
+    }
+    var sig = [cat, LIB.err || "", LIB.loading && !LIB.data ? "L" : "", items.length, h].join("|");
     box.classList.toggle("list", libIsList(cat));
     box.classList.toggle("grid", !libIsList(cat));
     $("#l-title").textContent = cat === "recent" ? "最近喜欢的音乐" : "资料库";
+    if (!force && LIB.contentSig === sig && box.children.length) return;
+    LIB.contentSig = sig;
 
     if (LIB.err) {
       $("#l-note").textContent = "";

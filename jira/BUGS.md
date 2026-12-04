@@ -255,3 +255,9 @@
 - 根因：`music.lib.cat.onEnter` 无条件 `renderLibrary()`。进入内容区时 `fsmAlign()` 收栈重建（`FSM.pop()` → 再 push），重入同名 scope 触发 `onEnter` → 重建 DOM → `.lgrid/.llist` 的 `libIn` 从 scale .97 / opacity 0 重播。
 - 修法：`onEnter` 里比对 `LIB.cat === cat && LIB.drawn === cat`，是同一个分类就直接返回，不重建、不清 r/c；`renderLibContent()` 里写 `LIB.drawn = LIB.cat`。真正切分类（↑↓）才重建。
 - 验证：→ 进内容区 op/scale 恒 1、无 childList 变更；← 回分类栏同样不重建；↓ 换分类仍 libIn .97→1。e2e 24/24。app.js → v66。
+
+## TV-2612-027 资料库按左键右侧内容整块刷新
+- 现象：在「专辑 / 歌曲 / 最近喜欢」里按 ←，右侧内容又一次淡入+缩放（= 重刷）。
+- 根因同上一条：任何一次误调的 `renderLibrary()` 都会重建 `#l-content` 的 `.lgrid/.llist`，`libIn` 跟着重播。只守住 `onEnter` 不够，左键回退路径仍能碰到重建。
+- 修法（防御性）：`renderLibContent(force)` 加「内容签名」——分类 + err/loading + 条目数 + 全量 id 哈希；签名相同且容器已有子节点就直接返回，不动 DOM，`libIn` 不重播。数据真变了（喜欢/取消喜欢、切分类、加载完成）签名变，照常重建。
+- 验证：→← 反复进出内容区，`#l-content` 零 DOM 变更、无 libIn；↓ 换分类仍 libIn（.97→1）；e2e 24/24。app.js → v67。
