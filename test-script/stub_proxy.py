@@ -3,6 +3,12 @@ ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','public')
 HOME={"shelves":[
  {"title":"推荐歌单","note":"","items":[{"id":"p%d"%k,"attributes":{"name":"歌单%d"%k,"curatorName":"x","artwork":{"url":"https://p1.music.126.net/x.jpg"}}} for k in range(4)]},
  {"title":"新歌速递","note":"","items":[{"id":"t%d"%k,"attributes":{"name":"新歌%d"%k,"artistName":"y","artwork":{"url":"https://p1.music.126.net/x.jpg"}}} for k in range(6)]}]}
+LIB={"loggedIn":True,"likedIds":["t0","t1","t2"],
+ "albums":[{"id":"al1","name":"专辑A","sub":"歌手A","art":"https://p1.music.126.net/x.jpg","trackCount":3},
+           {"id":"al2","name":"专辑B","sub":"歌手B","art":"https://p1.music.126.net/x.jpg","trackCount":3}],
+ "artists":[],"playlists":[],
+ "liked":[{"id":"t%d"%k,"type":"songs","attributes":{"name":"最近%d"%k,"artistName":"测试","artwork":{"url":"https://p1.music.126.net/x.jpg"}}} for k in range(8)]}
+ALBUM={"album":{"attributes":{"name":"专辑A","artistName":"歌手A","trackCount":3}},"tracks":[{"id":"t%d"%k,"attributes":{"name":"曲目%d"%k,"artistName":"歌手A","durationInMillis":200000}} for k in range(3)]}
 SEARCH={"items":[{"id":"s%d"%k,"type":"songs","attributes":{"name":"歌%d"%k,"artistName":"测试"}} for k in range(6)]}
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a,**k): super().__init__(*a,directory=ROOT,**k)
@@ -17,6 +23,10 @@ class H(http.server.SimpleHTTPRequestHandler):
                 return self._j({"loggedIn":False,"nickname":""})
             return self._j({"loggedIn":True,"user":{"nickname":"test"}})
         if p=='/json/home': return self._j(HOME)
+        if p=='/json/nm/library': return self._j(LIB)
+        if p=='/json/nm/liked': return self._j({"ids":["t0","t1","t2"]})
+        if p=='/json/album': return self._j(ALBUM)
+        if p=='/json/preview': return self._j({"previewUrl":"","stream":""})
         if p=='/json/search':
             # 以 zz 开头的查询返回空结果，用来测空状态
             q=urllib.parse.parse_qs(self.path.split('?',1)[1] if '?' in self.path else '').get('q',[''])[0]

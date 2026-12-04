@@ -102,12 +102,45 @@
      变化才是交叉淡化；只让新页淡入会显得"生硬地糊上来"。
      退场定时器不能短于动画（340ms），否则 .on 被提前摘掉，画面直接断在半路 */
   var panelTimers = {};
-  function panelIn(id) {
+  /* 从磁贴长出来：把整页按"源元素的矩形 → 全屏"做一次 FLIP，
+     视觉上就是 tvOS 那种从卡片里弹出来的效果，而不是整页平移。
+     走 CSS 动画 + CSS 变量（WAAPI 在这里会被 JS 里后续的 style/class 操作打断）：
+     加 .tilepush 关掉默认的 pushIn，演完摘掉，下次从别处进来还是 pushIn。 */
+  function tilePush(el, srcEl) {
+    if (!el || !srcEl) return false;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    var pr = el.getBoundingClientRect();
+    var sr = srcEl.rect || srcEl.getBoundingClientRect();
+    if (!pr.width || !pr.height || !sr.width || !sr.height) return false;
+    var dx = (sr.left + sr.width / 2) - (pr.left + pr.width / 2);
+    var dy = (sr.top + sr.height / 2) - (pr.top + pr.height / 2);
+    var s = Math.max(sr.width / pr.width, sr.height / pr.height, 0.04);
+    el.style.setProperty("--tile-x", dx.toFixed(1) + "px");
+    el.style.setProperty("--tile-y", dy.toFixed(1) + "px");
+    el.style.setProperty("--tile-s", s.toFixed(4));
+    el.classList.remove("tilepush");
+    void el.offsetWidth;              /* 让上一次的动画先落地，class 重新起播 */
+    el.classList.add("tilepush");
+    clearTimeout(el._tileT);
+    el._tileT = setTimeout(function () {
+      el.classList.remove("tilepush");
+      el.style.removeProperty("--tile-x");
+      el.style.removeProperty("--tile-y");
+      el.style.removeProperty("--tile-s");
+    }, 520);
+    return true;
+  }
+
+  function panelIn(id, srcEl) {
     var el = document.getElementById(id);
     if (!el) return;
     clearTimeout(panelTimers[id]);
+    var wasOn = el.classList.contains("on");
     el.classList.remove("out");
     el.classList.add("on");
+    /* 已经在这一层里换内容（播放页里切下一首、详情页里换专辑）就不要 FLIP，
+       否则整页会按那颗按钮的尺寸缩一下，看着像闪 */
+    if (srcEl && !wasOn) tilePush(el, srcEl);
     document.body.classList.add("sheet-open");
   }
   function panelOut(id, ms) {
@@ -622,10 +655,10 @@
 
   /* ---------------- 专辑详情 ---------------- */
   var detailCache = {};
-  async function openDetail(id, fallback) {
+  async function openDetail(id, fallback, srcEl) {
     state.mode = "detail";
     state.act = 0; state.tr = -1;
-    panelIn("detail");
+    panelIn("detail", srcEl);
     $("#d-title").textContent = fallback.name || "";
     $("#d-sub").textContent = fallback.artist || "";
     $("#d-inner").innerHTML = "";
@@ -768,6 +801,13 @@
      主界面、资料库、播放列表停在哪儿就还停在哪儿 */
   function playAt(list, i, src, quiet) {
     if (!list || !list.length) return;
+    /* 先把"从哪块磁贴长出来"的矩形量下来，再收覆盖层：
+       资料库/播放列表一旦被 hideOverlays 关掉，元素 rect 立刻变 0×0 */
+    var srcTile = null;
+    if (!quiet) {
+      var srcEl = document.querySelector(".focus");
+      if (srcEl) srcTile = { rect: srcEl.getBoundingClientRect() };
+    }
     if (!quiet) hideOverlays();
     if (src) queueSrc = { kind: src.kind || "track", id: src.id || "", title: src.title || "" };
     else if (!queueSrc.title) queueSrc = { kind: "track", id: "", title: "单曲播放" };
@@ -784,7 +824,7 @@
       state.mode = "player"; state.ctrl = 3;
       state.qFocus = false;
       state.collapsed = false; state.zone = "ctrl";
-      panelIn("player");
+      panelIn("player", srcTile);
       hideCursor(true);     /* 播歌即进播放页：鼠标跟着一起收掉 */
       paint();
       fsmAlign();           /* 视图已进播放页，状态机当场切层，别等下一次按键 */
@@ -1293,7 +1333,7 @@
       case "open":
         closeMenu();
         if (el.classList.contains("card")) {
-          openDetail(el.dataset.id, { name: $(".info .t", el).textContent, artist: $(".info .s", el).textContent, art: (($("img", el) || {}).src ? decodeURIComponent(($("img", el).getAttribute("src") || "").replace("/img?u=", "")) : "") });
+          openDetail(el.dataset.id, { name: $(".info .t", el).textContent, artist: $(".info .s", el).textContent, art: (($("img", el) || {}).src ? decodeURIComponent(($("img", el).getAttribute("src") || "").replace("/img?u=", "")) : "") }, el);
         } else {
           playAt(list, idx);
         }
@@ -1390,7 +1430,7 @@
         name: $(".info .t", el).textContent,
         artist: $(".info .s", el).textContent,
         art: window.__lastArt
-      });
+      }, el);
     }
   }
 
@@ -1820,6 +1860,9 @@
       return '<div class="lcat' + (i === LIB.cat ? " on" : "") + '" data-cat="' + i + '">' + c.t + "</div>";
     }).join("");
     renderLibContent();
+    /* 重渲染会把刚画好的 .focus 一起冲掉（数据是异步回来的，
+       渲染完这一次没人再画，页面就变成"有内容但没有焦点框"） */
+    if (state.mode === "library") paint();
   }
 
   function libNote(cat) {
@@ -1926,7 +1969,7 @@
     }
     if (it.type === "al" || it.type === "ar") {
       detailFrom = "library";
-      openDetail(it.id, { name: it.name, artist: it.sub, art: it.art });
+      openDetail(it.id, { name: it.name, artist: it.sub, art: it.art }, $$("#l-content .lcard, #l-content .lrow")[libIndex()]);
       return;
     }
   }

@@ -157,3 +157,13 @@
 - 原因：keepVisible 对第一栏也套 topPad（PAD_TOP + 标题高），算出的目标小于 0，把整屏顶上去
 - 处理：`shelf === inner.firstElementChild` 时目标恒为 0
 - 状态：已修（app.js v61）
+
+### TV-2612-018 资料库进专辑 / 最近喜欢播歌没有"磁贴弹出"动画
+- 复现：资料库 → 专辑 → Enter；资料库 → 最近喜欢 → 选歌 → Enter
+- 期望：像 tvOS 一样从那张卡/那一行"长"到全屏；实际：只有整页 2.6% 的平移
+- 处理：新增 tilePush()，按源元素矩形做 FLIP（CSS 变量 + tileIn .48s），
+  detail / player / library / s-page / pl 都支持；`panelIn(id, srcEl)` 传入源。
+  播放路径要先量矩形再 hideOverlays（资料库一关 rect 就是 0×0）。
+  已在该层内换内容（播放页切下一首）不重复 FLIP。
+- 顺带修：资料库数据异步回来后 renderLibrary 没人重画，焦点框消失
+- 状态：已修（app.js v62 / style.css v51）
