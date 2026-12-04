@@ -670,6 +670,50 @@
     .tile.pushing{ animation:none; }
     #appHost.on{ animation:none; }
   }
+
+  /* ===== App 切换器（长按 Home） ===== */
+  #switcher{
+    position:absolute; inset:0; z-index:70; display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.42);
+    -webkit-backdrop-filter:blur(28px) saturate(120%);
+    backdrop-filter:blur(28px) saturate(120%);
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity var(--dur-page) var(--ease-page), visibility 0s linear var(--dur-page);
+  }
+  #switcher.on{ opacity:1; visibility:visible; pointer-events:auto; transition:opacity var(--dur-page) var(--ease-page), visibility 0s linear 0s; }
+  #switcher .swWrap{ width:100%; padding:0 calc(80 * var(--u)); }
+  #switcher .swTitle{
+    font-size:calc(15 * var(--u)); font-weight:600; letter-spacing:.02em;
+    color:rgba(255,255,255,.62); margin-bottom:calc(18 * var(--u));
+  }
+  #switcher .swRow{ display:flex; gap:calc(22 * var(--u)); }
+  #switcher .swCard{
+    flex:none; width:calc(340 * var(--u)); height:calc(196 * var(--u));
+    border-radius:calc(18 * var(--u)); overflow:hidden; position:relative;
+    background:linear-gradient(160deg,#2c2c2e,#1c1c1e);
+    box-shadow:0 calc(10 * var(--u)) calc(28 * var(--u)) rgba(0,0,0,.45);
+    transition:transform var(--dur-focus) var(--ease-focus), box-shadow var(--dur-focus) var(--ease-focus);
+    display:flex; flex-direction:column; justify-content:flex-end;
+    padding:calc(16 * var(--u));
+  }
+  #switcher .swCard .swArt{ position:absolute; inset:0; opacity:.92; }
+  #switcher .swCard .swIco{ position:absolute; left:calc(18 * var(--u)); top:calc(16 * var(--u)); opacity:.95; }
+  #switcher .swCard .swName{
+    position:relative; font-size:calc(17 * var(--u)); font-weight:600;
+    text-shadow:0 calc(1 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.5);
+  }
+  #switcher .swCard.on{
+    transform:scale(1.07) translateY(calc(-2 * var(--u)));
+    box-shadow:0 calc(20 * var(--u)) calc(48 * var(--u)) rgba(0,0,0,.6);
+  }
+  #switcher .swCard.on::after{
+    content:""; position:absolute; inset:0; border-radius:inherit;
+    box-shadow:inset 0 0 0 calc(3 * var(--u)) rgba(255,255,255,.92);
+  }
+  #switcher .swFoot{
+    margin-top:calc(20 * var(--u)); text-align:center;
+    font-size:calc(13 * var(--u)); color:rgba(255,255,255,.5);
+  }
 </style>
 <!-- 壁纸首帧：直接从上次的缓存同步上色，避免先画内置航拍图再换 -->
 <script>
@@ -808,7 +852,14 @@ addEventListener('keydown', function (e) {
   </div>
 
   <!-- 文件夹子页面 -->
-  <div id="folder">
+  <div id="switcher" aria-hidden="true">
+  <div class="swWrap">
+    <div class="swTitle">正在运行</div>
+    <div class="swRow" id="swRow"></div>
+    <div class="swFoot">方向键选择 · Enter 切换 · Home 或返回关闭</div>
+  </div>
+</div>
+<div id="folder">
     <div class="fpanel">
       <div class="fTitle" id="fTitle">系统应用</div>
       <div class="fgrid" id="fGrid"></div>
@@ -1864,6 +1915,64 @@ function moveSwap(dir){
   sndMove();
 }
 
+
+/* ================= App 切换器（长按 Home） ================= */
+/* tvOS 是双击 Home 拉后台卡片；这里没有双击手势，按项目约定改成「长按 Home」。
+   Home 短按仍然是"回桌面"，切换器里按 Home 或返回键关闭。 */
+const RUNNING = ['Apple Music'];      // 至少音乐常驻，其余开过就加进来
+let swOpen = false, swIdx = 0;
+const swEl = document.getElementById('switcher');
+const swRow = document.getElementById('swRow');
+
+function runningApps(){
+  return RUNNING.map(n => apps.find(a => a.name === n)).filter(Boolean);
+}
+function buildSwitcher(){
+  swRow.innerHTML = '';
+  runningApps().forEach(a => {
+    const art = artFor(a);
+    const el = document.createElement('div');
+    el.className = 'swCard';
+    el.dataset.name = a.name;
+    el.innerHTML = '<div class="swArt" style="background:linear-gradient(150deg,' + art.c1 + ',' + art.c2 + ')"></div>'
+                 + '<div class="swName">' + dispName(a) + '</div>';
+    swRow.appendChild(el);
+  });
+  swPaint();
+}
+function swPaint(){
+  [...swRow.children].forEach((el, i) => el.classList.toggle('on', i === swIdx));
+}
+function openSwitcher(){
+  if (swOpen) return;
+  swOpen = true; swIdx = 0;
+  buildSwitcher();
+  swEl.classList.add('on');
+  swEl.setAttribute('aria-hidden', 'false');
+  sndMove();
+}
+function closeSwitcher(){
+  if (!swOpen) return;
+  swOpen = false;
+  swEl.classList.remove('on');
+  swEl.setAttribute('aria-hidden', 'true');
+  sndBack();
+}
+function swActivate(){
+  const a = runningApps()[swIdx];
+  closeSwitcher();
+  if (!a) return;
+  if (a.name === lastApp) return;         // 已经在那个应用里，不重复开
+  setTimeout(() => openApp(a.name), 120);
+}
+/* 返回"这张卡片背后的应用"：从切换器直接开，不再走桌面推入动画 */
+function swSwitchNow(name){
+  const a = apps.find(x => x.name === name);
+  if (!a) return;
+  if (a.href && a.href.indexOf('/music') === 0) openMusic();
+  else if (a.href) openTool(a.href, name);
+}
+
 /* ================= 屏保 & 壁纸 ================= */
 const saver = document.getElementById('saver');
 let saverOpen = false, wallDrifting = false;
@@ -2160,6 +2269,7 @@ const KEY_ACT = {
   Home:'home', BrowserHome:'home'
 };
 let holdTimer = null, holdFired = false;
+let homeTimer = null, homeFired = false;
 /* 屏保被按键唤醒的时刻。keydown 里已经把屏保关掉了，等 keyup 到达时 saverOpen 已是 false，
    同一次 Enter 就会被当成"点磁贴"开应用（以前的 bug）。这条时间窗用来吞掉唤醒的那一下。 */
 let saverDismissAt = 0;
@@ -2170,6 +2280,34 @@ addEventListener('keydown', e => {
 
   /* 刚被屏保吞掉的那次按键还在余波里：连发的重复键（遥控按住不放）也一起忽略 */
   if (saverDismissAt && performance.now() - saverDismissAt < SAVER_WAKE_GUARD) return;
+
+  /* 切换器开着时独占按键：方向键选、Enter 切、Home/返回关闭 */
+  if (swOpen){
+    e.preventDefault();
+    if (k === 'ArrowLeft' || k === 'ArrowRight'){
+      const n = swRow.children.length;
+      if (n){ swIdx = (swIdx + (k === 'ArrowRight' ? 1 : -1) + n) % n; swPaint(); sndMove(); }
+      return;
+    }
+    if (k === 'Enter' || k === ' '){ swActivate(); return; }
+    if (k === 'Home' || k === 'BrowserHome' || k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'GoBack'){
+      closeSwitcher(); return;
+    }
+    return;
+  }
+
+  /* Home：短按回桌面，长按 600ms 拉出 App 切换器（tvOS 是双击，我们没有双击手势） */
+  if (k === 'Home' || k === 'BrowserHome'){
+    if (e.repeat) { e.preventDefault(); return; }
+    homeFired = false;
+    clearTimeout(homeTimer);
+    homeTimer = setTimeout(function(){
+      homeFired = true;
+      openSwitcher();
+    }, 600);
+    e.preventDefault();
+    return;
+  }
 
   /* 主页内视图（网络/遥控器）自己处理按键：它挂在 document 捕获阶段，
      先于这里执行；这里直接让路，避免同一次按键被桌面再消化一遍 */
@@ -2234,6 +2372,12 @@ addEventListener('keydown', e => {
 });
 
 addEventListener('keyup', e => {
+  if (e.key === 'Home' || e.key === 'BrowserHome'){
+    clearTimeout(homeTimer);
+    if (!homeFired && !swOpen && anyAppOn()) backHome();
+    homeFired = false;
+    return;
+  }
   if (e.key !== 'Enter' && e.key !== ' ') return;
   clearTimeout(holdTimer);
   if (holdFired) return;
@@ -2476,6 +2620,7 @@ function playCard(){
 }
 
 function openMusic(){
+  if (RUNNING.indexOf('Apple Music') < 0) RUNNING.push('Apple Music');
   // 磁贴进入本项目自建的 Apple Music（后端走网易云，界面/遥控交互复刻 tvOS）
   // 用 iframe 驻留：回桌面只隐藏不卸载，音乐继续播放
   const host = document.getElementById('appHost');
@@ -2595,6 +2740,7 @@ function closeView(){
 
 /* 设置类页面用第二个 iframe，关掉即销毁——不占音乐那份驻留实例 */
 function openTool(url, name){
+  if (name && RUNNING.indexOf(name) < 0) RUNNING.push(name);
   const host = document.getElementById('appHost');
   let f = document.getElementById('toolFrame');
   if (!f){

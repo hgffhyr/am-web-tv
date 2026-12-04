@@ -751,3 +751,23 @@ html.nocursor, html.nocursor *, body.nocursor, body.nocursor *{ cursor: none !im
   transition:opacity var(--dur-page) var(--ease-page),filter var(--dur-page) var(--ease-page);
 }
 .is-disabled.focus,.is-disabled.pressed{transform:none !important;box-shadow:none !important;background:inherit}
+/* ---------- 焦点 3D 视差（对齐 tvOS：卡片随焦点方向轻微倾斜，落定后回正） ---------- */
+.card, .trow{ transform-style:preserve-3d; }
+.card.focus{
+  transform:perspective(1000px)
+            rotateY(calc(var(--tx,0) * 1deg))
+            rotateX(calc(var(--ty,0) * 1deg))
+            scale(1.045);
+  transition:transform .28s cubic-bezier(.32,.72,0,1), box-shadow .28s ease;
+}
+.trow.focus{
+  transform:perspective(1400px)
+            rotateY(calc(var(--tx,0) * .5deg))
+            rotateX(calc(var(--ty,0) * .4deg))
+            scale(1.015);
+  transition:background .18s, transform .24s cubic-bezier(.32,.72,0,1), box-shadow .24s;
+}
+@media (prefers-reduced-motion: reduce){
+  .card.focus, .trow.focus{ transform:scale(1.045); }
+  .trow.focus{ transform:scale(1.015); }
+}
