@@ -2517,11 +2517,30 @@
     pg.classList.add("out");
     setTimeout(function () { pg.classList.remove("on", "out"); }, 340);
   }
+  /* 结果区滚动：和主货架同一个临界阻尼弹簧（response 0.4），只改目标。
+     以前是直接写 scrollTop，按一下方向键整块位移 76px，生硬到像掉帧。 */
+  var spScroll = null, spScrollEl = null;
+  function spScroller() {
+    var wrap = $("#s-body .sp-wrap");
+    if (!wrap || !window.ScrollEngine) return null;
+    if (!spScroll || spScrollEl !== wrap) {
+      spScroll = ScrollEngine.forEl(wrap, { axis: "y", response: 0.4, damping: 1 });
+      spScrollEl = wrap;
+      spScroll.sync();
+    }
+    return spScroll;
+  }
   function spKeepVisible(el) {
     var box = $("#s-body"); if (!box || !el) return;
-    var top = el.offsetTop, h = el.offsetHeight, vh = box.clientHeight;
-    if (top < box.scrollTop) box.scrollTop = top;
-    else if (top + h > box.scrollTop + vh) box.scrollTop = top + h - vh;
+    var sc = spScroller(); if (!sc) return;
+    var vh = box.clientHeight, h = el.offsetHeight;
+    var cur = sc.pos(), y = el.offsetTop;      /* wrap 内布局位置，不受滚动位移影响 */
+    var top = y + cur, bottom = top + h;
+    var target = cur;
+    if (top < 0) target = -y;
+    else if (bottom > vh) target = vh - h - y;
+    if (target > 0) target = 0;
+    sc.setTarget(target);
   }
   function spPaint() {
     var bar = $("#sp-bar"), go = $("#s-go");
@@ -2548,16 +2567,20 @@
       body.innerHTML = emptyState("search", "没有找到「" + q + "」", "换个说法试试：歌名、歌手、专辑名都可以");
       SP.i = 0;
     } else {
-      body.innerHTML = '<div class="sp-rows">' + SP.items.map(function (it, i) {
+      body.innerHTML = '<div class="sp-wrap">' + SP.items.map(function (it, i) {
         var a = it.attributes || {};
-        return '<div class="sp-row" data-i="' + i + '">' +
+        /* 入场：淡入 + 8px 上浮，逐行错峰 14ms（最多 160ms），像 tvOS 结果铺开那样 */
+        var delay = Math.min(i * 14, 160);
+        return '<div class="sp-row" data-i="' + i + '" style="animation-delay:' + delay + 'ms">' +
           '<div class="art"><img decoding="async" src="' + proxy(artOf(a)) + '" alt=""></div>' +
           '<div class="meta"><div class="t">' + esc(a.name || "") + '</div>' +
           '<div class="s">' + esc(a.artistName || a.albumName || a.curatorName || "") + '</div></div></div>';
       }).join("") + "</div>";
       SP.i = 2;
     }
-    body.scrollTop = 0;
+    spScroll = null; spScrollEl = null;
+    var sc0 = spScroller();
+    if (sc0) sc0.jumpTo(0); else body.scrollTop = 0;
     spPaint();
   }
   /* 只吃方向/确认/返回，其余键留给输入框自己输入 */
@@ -2566,11 +2589,21 @@
     if (k === "Escape" || k === "Backspace" && !(($("#s-q") || {}).value || "").length) {
       closeSearchPage(); return true;
     }
-    if (k === "ArrowDown") { if (SP.i < 1 + SP.items.length) SP.i++; spPaint(); return true; }
-    /* 结果区上键直接回搜索框（中间那枚「搜索」按钮是左右相邻，不占纵向） */
-    if (k === "ArrowUp") { SP.i = SP.i > 1 ? 0 : Math.max(0, SP.i - 1); spPaint(); return true; }
-    if (k === "ArrowLeft") { if (SP.i === 1) SP.i = 0; spPaint(); return true; }
-    if (k === "ArrowRight") { if (SP.i === 0 && SP.items.length) SP.i = 2; spPaint(); return true; }
+    /* 纵向一档一档走：输入框 ↔ 搜索按钮 ↔ 结果行。
+       以前结果区按 ↑ 一步跳回输入框，跨过了按钮，看着像"跳了一帧" */
+    var last = 1 + SP.items.length;
+    if (k === "ArrowDown") { if (SP.i < last) SP.i++; spPaint(); return true; }
+    if (k === "ArrowUp") { if (SP.i > 0) SP.i--; spPaint(); return true; }
+    if (k === "ArrowLeft") {
+      if (SP.i === 1) SP.i = 0;
+      else if (SP.i > 1) SP.i = 1;
+      spPaint(); return true;
+    }
+    if (k === "ArrowRight") {
+      if (SP.i === 0) SP.i = 1;
+      else if (SP.i === 1 && SP.items.length) SP.i = 2;
+      spPaint(); return true;
+    }
     if (k === "Enter") {
       if (SP.i <= 1) { runSearchPage(); return true; }
       var it = SP.items[SP.i - 2];
