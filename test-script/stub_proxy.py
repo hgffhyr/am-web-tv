@@ -1,4 +1,4 @@
-import http.server,json,urllib.request,os
+import http.server,json,urllib.request,urllib.parse,os
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','public')
 HOME={"shelves":[
  {"title":"推荐歌单","note":"","items":[{"id":"p%d"%k,"attributes":{"name":"歌单%d"%k,"curatorName":"x","artwork":{"url":"https://p1.music.126.net/x.jpg"}}} for k in range(4)]},
@@ -13,7 +13,10 @@ class H(http.server.SimpleHTTPRequestHandler):
         p=self.path.split('?')[0]
         if p=='/json/nm/state': return self._j({"loggedIn":True,"user":{"nickname":"test"}})
         if p=='/json/home': return self._j(HOME)
-        if p=='/json/search': return self._j(SEARCH)
+        if p=='/json/search':
+            # 以 zz 开头的查询返回空结果，用来测空状态
+            q=urllib.parse.parse_qs(self.path.split('?',1)[1] if '?' in self.path else '').get('q',[''])[0]
+            return self._j({"items":[]} if q.startswith('zz') else SEARCH)
         if p=='/music': self.path='/index.html'
         elif p=='/': self.path='/home.html'
         elif p=='/json/apps': pass

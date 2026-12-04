@@ -1719,7 +1719,8 @@
 
   function renderPLView() {
     if (!PL.songs.length) {
-      $("#pl-row").innerHTML = '<div class="lempty" style="padding:140px 40px;color:rgba(255,255,255,.5)">还没有播放内容</div>';
+      $("#pl-row").innerHTML = emptyState("music", "还没有播放内容",
+        "从货架选一张歌单，或搜索一首歌开始播放");
       return;
     }
     $("#pl-row").innerHTML = PL.songs.map(function (s, i) {
@@ -1784,10 +1785,10 @@
     $("#l-note").textContent = note ? note : items.length + " 项";
     if (!items.length) {
       $("#l-note").textContent = "0 项";
-      box.innerHTML = '<div class="lempty">' +
-        (cat === "albums" ? "还没有收藏专辑" : cat === "artists" ? "还没有收藏艺人" :
-          cat === "recent" || cat === "songs" ? "还没有喜欢的歌，在播放页按 ♡ 就会进这里" : "这里是空的") +
-        "</div>";
+      box.innerHTML = (cat === "albums" || cat === "artists")
+        ? emptyState("music", cat === "albums" ? "还没有收藏专辑" : "还没有收藏艺人",
+            "在专辑页按 ♡ 收藏，会出现在这里")
+        : emptyState("music", "还没有喜欢的歌", "在播放页按 ♡，喜欢的歌会进这里");
       return;
     }
 
@@ -2405,6 +2406,21 @@
       if (e.key === "Escape") closeSearch();
     });
   })();
+
+  /* 空状态插画（tvOS 的空列表不用光秃秃一行字：图标 + 标题 + 一句引导） */
+  function emptyState(kind, title, note) {
+    var art = {
+      search: '<circle cx="46" cy="46" r="27"/><path d="M66 66l22 22"/>',
+      music: '<path d="M38 74V34l44-10v40"/><circle cx="30" cy="76" r="10"/><circle cx="74" cy="66" r="10"/>',
+      list: '<path d="M30 40h56M30 60h56M30 80h36"/>'
+    }[kind] || '<circle cx="56" cy="56" r="26"/>';
+    return '<div class="empty" role="status">' +
+      '<svg class="art" viewBox="0 0 112 112" fill="none" stroke="currentColor" stroke-width="4.5" ' +
+      'stroke-linecap="round" stroke-linejoin="round">' + art + '</svg>' +
+      '<div class="t">' + esc(title) + '</div>' +
+      (note ? '<div class="n">' + esc(note) + '</div>' : '') +
+      '</div>';
+  }
   async function runSearch() {
     var q = $("#q").value.trim();
     if (!q) return;
@@ -2414,6 +2430,15 @@
     state.mode = "grid";
     var items = d.items || [];
     var isSong = !items.length || items[0].type === "songs";
+    if (!items.length) {
+      /* 空结果：独立空态，不进货架（否则是一栏空标题） */
+      $("#inner").innerHTML = emptyState("search", "没有找到「" + q + "」",
+        "换个说法试试：歌名、歌手、专辑名都可以");
+      state.row = 0; state.col = 0;
+      searchActive = true;
+      paint();
+      return;
+    }
     renderShelves([{
       title: "「" + q + "」的" + (isSong ? "歌曲" : "歌单"),
       note: items.length + (isSong ? " 首" : " 个"),

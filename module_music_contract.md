@@ -55,6 +55,19 @@
 - 约束：只写自定义属性 `--tx/--ty`，不碰 `transform`（行位移归 ScrollEngine）；`style.css?v=44`、`app.js?v=53`。
 - 证据：`test-script/shots/music-15-tilt.png`、`test-script/shots/music-16-tilt-row.png`
 
+## 6.2 换页转场（音乐页 3，2026-12-05 补）
+- 全屏页（`#detail` / `#player` / `#library` / `#account` / `#menu` / `#pl`）统一走**分层 push/pop**：`pushIn`（从 `translateX(2.6%)` 推到 0，opacity 前 38% 到位）、`pushOut`（反向 `translateX(-1.4%)` 淡出）。时长沿用 `--dur-page .34s` + `--ease-page` / `--ease-page-out`，不做缩放、不做模糊。
+- `#queue`（待播清单）与歌词层保留纯 crossfade（`panelIn`/`panelOut`），因为它们是叠在播放页上的弹层，位移会和卡片入场动画打架。
+- 只动面板自身 `transform`，不碰 `#stage`（JS 等比缩放）与行/网格（ScrollEngine）。
+- `prefers-reduced-motion` 下 push 全部关闭。
+- 实测：打开详情 `43.97px → 0`（opacity 0.37→1），关闭 `0 → -3.4 → -23.9` 收尾；`style.css?v=46`。
+
+## 6.3 空状态（音乐页 4，2026-12-05 补）
+- `emptyState(kind, title, note)` 统一组件：112px 描边 SVG（`search` 放大镜 / `music` 音符 / `list` 清单）+ 26px 标题 + 17px 引导语，颜色只用 dim，居中，入场复用 `panelIn`。
+- 覆盖三处：搜索无结果（独立空态，不渲染空货架）、播放列表为空、资料库分类为空。
+- 测试替身：`/json/search?q=zz…` 返回空列表，专测空态。
+- 证据：`test-script/shots/music-18-empty-search.png`。
+
 ## 7. 版本记录
 - 2026-12-03 23:20
   - 新增「当前播放」跨会话记忆：服务端变量 `NOW_PLAYING` + `data/now-playing.json` 落盘
@@ -270,3 +283,8 @@
 - 2026-12-05 01:20
   - 货架焦点加 3D 视差（见 §6.1）：`.card.focus` / `.trow.focus` 按方向倾斜，`tiltTo()` 在 `music.grid.onEnter` 里触发；`style.css?v=44`、`app.js?v=53`。
   - 实测：卡片焦点倾斜 `rotateX/Y` 非零（`test-script/shots/music-15-tilt.png`），列表行同样生效；e2e 24/24、contracts 53/53。
+
+- 2026-12-05 03:10
+  - 音乐页 3：全屏页换页改为分层 push/pop（`pushIn`/`pushOut`，2.6% 位移 + 淡出反向 1.4%），清单/歌词保持 crossfade
+  - 音乐页 4：新增 `emptyState()` 空状态插画组件，接入搜索无结果 / 播放列表空 / 资料库空；`style.css?v=46`、`app.js?v=54`
+  - 测试替身支持 `q=zz*` 返回空结果；e2e 24/24、contracts 53/53、压测 1 轮 0 失败

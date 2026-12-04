@@ -429,6 +429,17 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   display:grid;place-items:center;font-size:15px;color:#fff;background:rgba(255,255,255,.14)}
 #library .lrow.qrow.focus .ico{color:#17171a;background:rgba(23,23,26,.18)}
 #library .lempty{padding:40px 8px;font-size:17px;color:var(--dim)}
+/* ---------- 空状态插画 ----------
+   tvOS 的空列表：居中一枚描边图标 + 一句标题 + 一句引导，颜色只用 dim，
+   不做插画色块。入场跟整页同一组令牌，不额外做缩放。 */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;padding:120px 40px;text-align:center;color:var(--dim);
+  animation:panelIn var(--dur-page) var(--ease-page) both}
+.empty .art{width:112px;height:112px;opacity:.55}
+.empty .t{font-size:26px;font-weight:600;letter-spacing:-.2px;color:rgba(255,255,255,.72)}
+.empty .n{font-size:17px;color:var(--dim);max-width:520px;line-height:1.5}
+@media (prefers-reduced-motion: reduce){ .empty{animation:none!important} }
+
 
 /* ---------- 账号：电视内登录 ---------- */
 #account{
@@ -574,8 +585,8 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* ---------- 播放列表（顶部入口 → 歌单目录 → 歌单里的歌） ---------- */
 #pl{position:absolute;inset:0;z-index:20;display:none}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
-#pl.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
-#pl.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards}
+#pl.on{display:block;animation:pushIn var(--dur-page) var(--ease-page) both}
+#pl.out{animation:pushOut var(--dur-page) var(--ease-page-out) forwards}
 /* 进入播放列表：整排大卡从略小弹出（tvOS 模态标准，和清单同一套）
    只用独立 scale / translate：.pl-card 的 transform 留给焦点放大，.pl-row 的留给 ScrollEngine */
 #pl.on .pl-cap{animation:qRiseSm .34s var(--ease-page) both}
@@ -668,10 +679,22 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 }
 @keyframes panelIn{ from{opacity:0} to{opacity:1} }
 @keyframes panelOut{ from{opacity:1} to{opacity:0} }
+/* 分层 push/pop（tvOS 全屏页的换页方式）：新层从右侧推进来，旧层反向轻移并淡出。
+   位移量只有 2.6%，Apple 的换页是“整层平移+视差”，不做缩放、不做模糊；
+   opacity 在前 38% 就到 1，避免内容在半透明状态里读不清。 */
+@keyframes pushIn{
+  0%{opacity:0;transform:translateX(2.6%)}
+  38%{opacity:1}
+  100%{opacity:1;transform:none}
+}
+@keyframes pushOut{
+  0%{opacity:1;transform:none}
+  100%{opacity:0;transform:translateX(-1.4%)}
+}
 #detail.on,#player.on,#library.on,#account.on,#menu.on{
-  animation:panelIn var(--dur-page) var(--ease-page) both}
+  animation:pushIn var(--dur-page) var(--ease-page) both}
 #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out{
-  animation:panelOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
+  animation:pushOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
 /* 全屏页面（播放页 / 资料库 / 歌单 / 详情）本身不透明、完全盖住底层，
    所以底层绝不压暗：这些页面和货架同属 #stage 子树，压 #stage 等于把页面
    自己也拉暗——之前播放页/资料库/歌单发黑就是这个原因。交叉只发生在覆盖层。
@@ -687,8 +710,8 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #menu.on .mi:nth-child(4){animation-delay:.09s}
 #menu.on .mi:nth-child(n+5){animation-delay:.12s}
 @media (prefers-reduced-motion: reduce){
-  #detail.on,#player.on,#library.on,#account.on,#menu.on,
-  #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out,
+  #detail.on,#player.on,#library.on,#account.on,#menu.on,#pl.on,
+  #detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out,#pl.out,
   #library.on .lcard,#library.on .lrow,#menu.on .mi,#detail.on .d-head,#detail.on .d-list{animation:none!important}
 }
 
