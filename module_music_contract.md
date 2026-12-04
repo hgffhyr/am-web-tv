@@ -43,10 +43,17 @@
    - 搜索中 → 关搜索；
    - 列表页（`#pl`）开着 → 只收列表，不弹任何确认；
    - 其它内容层（详情 / 播放页 / 资料库 / 账号）→ 逐层退；
-   - 焦点在顶部「播放列表」这一项（`#tab-plist`）→ 弹「退出 Apple Music？」确认；确认退出时复位到根视图，取消则回原位。
-   - 详情、播放页、资料库、搜索**都不会**弹退出确认。
+   - 焦点在顶部「播放列表」这一项（`#tab-plist`）→ **直接回主屏**（`exitToHome()`：收列表 → 复位 `state`/滚动 → `goHomeSoft()`），tvOS 没有确认框。
+   - 详情、播放页、资料库、搜索都只逐层退，不弹任何确认。
 6. `focusPLTab()` 改完 `state` 必须 `FSM.sync()` 一次，否则状态机点位停在旧格，下一次方向键会从错误起点走（曾导致「Esc 后按方向键乱跳」）
 7. `fsmAlign()` 在 `music.grid` 分支每次对齐 `nodeId` 到 `state.row/col`，这是老分支（搜索框、库、账号）改 state 后状态机不失真的唯一保障，删掉会复发第 6 条
+
+## 6.1 3D 视差（2026-12-05 补）
+- `tiltTo(el, dx, dy)`：按移动方向写 `--tx = dx*3`、`--ty = -dy*2`，260ms 后归零；`prefers-reduced-motion` 直接跳过。
+- 触发点：`music.grid.onEnter(n, prev)` 按 `n.col-prev.col` / `n.row-prev.row` 算方向后调用，只在货架内移动时倾斜，跨行/换层不动。
+- 视觉：`.card.focus`（perspective 1000px，rotateX ±3° / rotateY ±2°，scale 1.045）、`.trow.focus`（perspective 1400px，±1.5° / ±0.8°，scale 1.015）；缓动 0.28s / 0.24s，曲线同 `--ease-focus`。
+- 约束：只写自定义属性 `--tx/--ty`，不碰 `transform`（行位移归 ScrollEngine）；`style.css?v=44`、`app.js?v=53`。
+- 证据：`test/shots/music-15-tilt.png`、`test/shots/music-16-tilt-row.png`
 
 ## 7. 版本记录
 - 2026-12-03 23:20
@@ -259,3 +266,7 @@
   - **删掉「退出 Apple Music？」确认框**，完全对齐 tvOS：焦点在顶部「播放列表」这一项按返回 = 直接回主屏。
   - 新增 `exitToHome()`（原来的 `closeQuit(true)` 分支抽出来）：收列表页 → 复位 `stage`/`state`/滚动 → `goHomeSoft()`。`openQuit()` 保留但不再被调用。
   - 用例同步：`e2e_cdp.py` 改为「返回直接回主屏 + 退出后能重进」，`stress.py` 同步；`app.js?v=52`。e2e 24/24、压测 3 轮 0 失败。
+
+- 2026-12-05 01:20
+  - 货架焦点加 3D 视差（见 §6.1）：`.card.focus` / `.trow.focus` 按方向倾斜，`tiltTo()` 在 `music.grid.onEnter` 里触发；`style.css?v=44`、`app.js?v=53`。
+  - 实测：卡片焦点倾斜 `rotateX/Y` 非零（`test/shots/music-15-tilt.png`），列表行同样生效；e2e 24/24、contracts 53/53。

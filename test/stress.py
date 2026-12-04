@@ -90,12 +90,10 @@ class Round:
         # 7. 退出音乐再重进（黑屏/按键失效的老 bug）
         c.key("Escape", True, 0.5)      # 关搜索
         c.key("Escape", True, 0.5)      # 回 tab
-        c.key("Escape", True, 0.5)
-        if frame_ev(c, "return d.getElementById('quit').classList.contains('on')"):
-            c.key("ArrowRight", True, 0.3)
-            c.key("Enter", True, 1.4)
-        self.ok("退出回桌面", not c.ev("document.getElementById('appHost').classList.contains('on')"))
-        c.key("Enter", False, 1.6)
+        c.key("Escape", True, 0.6)      # 直接回主屏（tvOS 无确认框）
+        self.ok("退出回桌面", wait_for(c, "return !document.getElementById('appHost').classList.contains('on')", 2.0, 0.15))
+        time.sleep(0.4)                 # 等退场锁释放（300ms）
+        c.key("Enter", False, 1.2)
         self.ok("重进音乐可见", c.ev("document.getElementById('appHost').classList.contains('on')"))
         self.ok("重进 stage 不透明",
                 frame_ev(c, "return getComputedStyle(d.getElementById('stage')).opacity==='1'"))

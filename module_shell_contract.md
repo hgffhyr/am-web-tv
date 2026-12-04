@@ -211,3 +211,14 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 
 版本记录
 - 2026-12-05 00:05 退出反向缩回 + 退场锁 + 换位 FLIP 补间；e2e 24/24
+
+### 7.2 App 切换器（系统级，2026-12-05 补）
+- **打开**：长按 Home 600ms（`homeTimer`）→ `openSwitcher()`；短按 Home 仍是回桌面（`homeFired` 标记，keyup 时判定）。
+- **结构**：`#switcher` 浮层（`#folder` 之前）+ `.swCard` 卡片；`RUNNING` 数组登记已打开过的 App（`openMusic`/`openTool` 里登记，默认含 Apple Music），`buildSwitcher()` 重建、`swPaint()` 上焦点。
+- **操作**：←→ 选卡，Enter 切换（`swActivate()`：先关浮层再 `openMusic`/`openTool`，走正常推入动画）；**Home / Escape / Backspace / 浏览器返回键关闭**（用户确认：长按 Home 开、Home 或返回关）。keydown 最前拦截（saver 守卫之后、其它按键之前），`swOpen` 为 true 时按键不落到主页/App。
+- **卡片关闭**：本轮不做单卡关闭（tvOS 是上滑手势，本项目只有方向键，用户未批方案）；退出 App 即从 `RUNNING` 摘除。
+- 风险点：切换器打开时必须屏蔽主页焦点移动与 App 内按键；`RUNNING` 仅内存态，刷新后重置为仅 Apple Music。
+- 证据：`test/shots/home-21-switcher.png`
+
+版本记录
+- 2026-12-05 01:20 App 切换器（长按 Home 开 / Home 或返回关 / Enter 切换）；音乐页 3D 视差同批（见 `module_music_contract.md`）；e2e 24/24、contracts 53/53、stress 1 轮 0 失败

@@ -1,0 +1,96 @@
+# JIRA 缺陷单（TV for windows / am-web-tv）
+
+维护规则：单文件按月滚；编号 `TV-YYMM-NNN`；状态：待定 / 已修 / 不修 / 观察。本文件同时是**写测试用例的唯一依据文档**，用例脚本在 `test/`，覆盖矩阵在 `test/COVERAGE.md`。
+
+当前基线：`main` 分支，`public/index.html` → `style.css?v=44` / `app.js?v=53`。
+
+| 环境 | 说明 |
+| --- | --- |
+| 运行 | `node server.js`（8787，`AM_PORT` 可改）+ `netease/node_modules/NeteaseCloudMusicApi/app.js`（3000） |
+| 测试 | `python3 test/stub_proxy.py`（8790 替身 API）+ `chromium --headless=new --remote-debugging-port=9337 --remote-allow-origins=* --user-data-dir=/tmp/cdp-e2e` |
+| 入口 | 主页 `/`（`home.html`，Aerial）、音乐页 `/music`（`index.html`） |
+| 测试口径 | 脚本写好、整轮跑一遍即可，稳定复跑由测试同学执行。**禁止同时跑两个测试进程**（见 TV-2612-007） |
+
+---
+
+## 2026-12
+
+### TV-2612-001｜退场 170ms 内重入，表现为「按返回退不出去」
+- 严重级：P0（阻断主要交互）
+- 复现：进任意 App → 按返回（此时磁贴正在 `tvReturn` 300ms 缩回、`#appHost` 在 0.18s 淡出、170ms 后才摘 `on`）→ 在这 170ms 内再触发一次打开（方向键 + Enter）。
+- 期望：退场请求一旦发起，重入被拒；返回键在任何时刻都能回到主屏。
+- 实际：应用壳被重新盖上，可见画面留在 App 内，用户视角就是「返回键失灵」。
+- 影响范围：主页 `backHome()` / `openApp()` 退场窗口。
+- 证据：`test/shots/home-19-return.png`（正常缩回）、探针 B3（退场锁内 Enter 不再重入）。
+- 状态：已修（`fc83636`）。修法：新增 `closingApp` 退场锁，300ms 内 `openApp()` 直接返回；170ms 摘 `on`。
+- 关联用例：`test/e2e_cdp.py`「退出回桌面但磁贴缩回动画在播」「退场期重入不盖回」；`test/stress.py` 第 7 步。
+
+### TV-2612-002｜切换页面时 `/log/keys` 产生 Uncaught (in promise)
+- 严重级：P2
+- 复现：音乐页内按键 → 立刻按返回回主屏或刷新，`klogFlush()` 的 `fetch("/log/keys")` 在页面卸载时被拒。
+- 期望：静默失败，不污染控制台（否则真错误会被噪音淹没）。
+- 实际：控制台一条 `Uncaught (in promise) TypeError: Failed to fetch`。
+- 影响范围：`public/app.js` `klogFlush()`。
+- 状态：已修（`d6bc954`，`app.js?v=51`）。修法：补 `.catch(()=>{})`。
+- 关联用例：`test/e2e_cdp.py` 的 console error 归零断言。
+
+### TV-2612-003｜搜索结果里按上键，焦点落在旧节点（tab 未跟着对齐）
+- 严重级：P2
+- 复现：音乐页 → 搜索 tab → 输入关键词 → 搜索结果列表按上键。
+- 期望：焦点回搜索 tab（`#2`），`fsmAlign` 与实际焦点一致。
+- 实际：视觉焦点回 tab，但 FSM 仍记在 `music.grid`，下一次方向键行为错乱。
+- 影响范围：`app.js` `fsmAlign()` 未同步 `music.grid`。
+- 证据：`test/shots/06-search-up.png`
+- 状态：已修（`ba87c59`）。修法：`fsmAlign` 内同步 `music.grid` 的 row/col。
+- 关联用例：`test/e2e_cdp.py`「搜索结果上键回搜索 tab」；`test/stress.py` 第 6 步。
+
+### TV-2612-004｜单行主屏下第 10 个 App 不可见、无法聚焦
+- 严重级：P2（边界；当前默认 5 个 App 不触发）
+- 复现：主页控制台执行 `for(var i=1;i<=6;i++)apps.push({name:'测试'+i,color:['#333','#111'],icon:'wifi'});build();layout();`（App 数到 9 以上）。
+- 期望：单行铺满后要么横向可滚动，要么明确拒绝继续添加并给提示。
+- 实际：`EFFECTIVE_COLS` 上限 9，`#plateRow` 只渲染 9 块；超出的进隐藏 `#grid`（`#tv` 无 `gridmode`），用户看不到也移不到，等于数据丢失。
+- 影响范围：`home.html` `EFFECTIVE_COLS` / `build()` / `metrics()`。
+- 证据：`test/shots/bug-b1-many-apps.png`（plate 9 块 / grid 内 3 块残留）。
+- 状态：待定（需产品定：横向滚动 or 上限提示）。
+- 关联用例：`test/probe_bugs.py` B1。
+
+### TV-2612-005｜编辑态移动 App 后按返回：顺序已保存，且直接退出编辑态
+- 严重级：P3（语义待确认）
+- 复现：主页长按 Enter（600ms）进入抖动 → 选「移动」→ 方向键换位 → 按返回。
+- 期望：按产品语义二选一——(a) 返回 = 取消并回滚顺序；(b) 返回 = 保存并退出编辑态（tvOS 行为）。
+- 实际：顺序不回滚（`影视,Apple Music,…` 被保存），同时 `editing` 变 false，一步退出到正常态，没有「先退出移动模式、再退编辑态」的中间层。
+- 影响范围：`home.html` `moveSwap()` / 返回键分支 / 编辑态状态机。
+- 状态：待定（等产品确认 a/b）。
+- 关联用例：`test/probe_bugs.py` B5。
+
+### TV-2612-006｜测试脚本读到旧 `app.js`，改了不生效（假失败）
+- 严重级：P2（测试基建）
+- 复现：改 `app.js` 但没改 `?v=` 编号 → 跑 e2e，断言按旧逻辑全挂；或 CDP 复用页面缓存 `index.html`。
+- 期望：每次运行都拿磁盘最新代码。
+- 实际：Chrome 对 `index.html` 启发式缓存 + iframe 内 `app.js?v=NN` 未变，测试跑的是旧脚本。
+- 影响范围：`test/e2e_cdp.py` `CDP.__init__`。
+- 状态：已修。修法：`Network.enable` + `Network.setCacheDisabled(true)`；同时约定**每次改 app.js/style.css 必须同步递增 `index.html` 的 `?v=`**。
+- 关联用例：所有 iframe 内断言。
+
+### TV-2612-007｜两个测试进程抢同一个 Chromium，产生大面积假失败
+- 严重级：P2（测试基建）
+- 复现：`monkey.py` 还在跑（或上一轮 `e2e` 残留）时启动 `e2e_cdp.py` / `stress.py`。
+- 期望：测试互斥。
+- 实际：CDP 页面被 monkey 抢走（URL 变成 `/?m=<seed>`），出现「home 右移不变」「退出确认框」等 7~8 条假 FAIL；单独跑立刻全绿。
+- 影响范围：测试调度。
+- 状态：已修（流程约定）。跑任何用例前先 `pgrep -af "e2e_cdp|e2e_contracts|stress.py|monkey"` 清场；`pkill -f remote-debugging-port` 会误杀 shell，必须按 pid/awk 精确 kill。
+- 关联用例：`test/HANDOVER.md` 运行前置检查。
+
+### TV-2612-008｜退出后立刻 Enter 被退场锁吞掉，需再按一次
+- 严重级：P3（行为说明，非缺陷待确认）
+- 复现：音乐页按返回回主屏 → 300ms 内立刻按 Enter 想重进。
+- 期望：要么排队重进，要么明确忽略（用户感知为「按了没反应」）。
+- 实际：忽略；再按一次可进（探针 B3：`host_on_after_quick_reenter=false`、`host_on_retry=true`）。
+- 影响范围：`home.html` `closingApp`。
+- 状态：观察（当前按「忽略」实现，等产品确认是否改成排队）。
+
+---
+
+## 功能差异（非缺陷，进度跟踪）
+
+对齐清单与逐项状态见 `APPLE_TV_PARITY.md`。本轮已交付：主页 5/6、音乐页 2/6、系统级 3（App 切换器）。未开工：音乐页 3（分层 push/pop 转场）、音乐页 7（搜索独立页面）、音乐页 4（空状态插画）。
