@@ -1349,6 +1349,7 @@
       if (topEl.id === "tab-plist") { openPL(); return; }
       if (topEl.id === "tab-playing") { openPlayerOnly(); return; }
       if (topEl.id === "tab-account") { openAccount(); return; }
+      if (topEl.dataset && topEl.dataset.tab === "2") { openSearchPage(); return; }
       if (state.col < 4 && topEl.closest("#tabs")) { switchTab(state.col); return; }
       topEl.click();
       return;
@@ -2138,6 +2139,8 @@
   document.addEventListener("keydown", function (e) {
     if (GATE.on) { e.preventDefault(); return; }   // 门禁期间任何按键都不响应
     var k = e.key;
+    /* 搜索独立页：整页接管方向/确认/返回，其它键留给输入框 */
+    if (SP.open && spKey(e)) { e.preventDefault(); return; }
     if (state.mode === "search") {
       if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") { closeSearch(); e.preventDefault(); }
       return;
@@ -2326,6 +2329,7 @@
       if (state.row === 0) {
         var topBtn = (rows[0] || [])[state.col];
         if (topBtn && topBtn.id === "tab-plist") openPL();
+        else if (topBtn && topBtn.dataset && topBtn.dataset.tab === "2") { openSearchPage(); return; }
         else if (state.col < 4) switchTab(state.col);
         else if (topBtn) topBtn.click();       // 播放中 / 账号
         return;
@@ -2397,6 +2401,105 @@
     state.wantCol = state.col;
     paint();
   }
+  /* ---------------- 搜索独立页（音乐页 7） ----------------
+     tvOS 的搜索是独立全屏页：大标题 + 一条搜索框 + 结果区。
+     输入仍走物理键盘（已在产品上确认）；焦点只有三档：搜索框 / 搜索键 / 结果行。 */
+  var SP = { open: false, i: 0, items: [], q: "" };
+  function spRowEls() { return $$("#s-body .sp-row"); }
+  function openSearchPage() {
+    if (SP.open) return;
+    SP.open = true; SP.i = 0;
+    var pg = $("#s-page");
+    pg.classList.remove("out");
+    void pg.offsetWidth;
+    pg.classList.add("on");
+    spPaint();
+    setTimeout(function () { var q = $("#s-q"); if (q) q.focus(); }, 80);
+  }
+  function closeSearchPage(instant) {
+    if (!SP.open) return;
+    SP.open = false;
+    var pg = $("#s-page");
+    var q = $("#s-q"); if (q) q.blur();
+    if (instant) { pg.classList.remove("on", "out"); return; }
+    pg.classList.add("out");
+    setTimeout(function () { pg.classList.remove("on", "out"); }, 340);
+  }
+  function spKeepVisible(el) {
+    var box = $("#s-body"); if (!box || !el) return;
+    var top = el.offsetTop, h = el.offsetHeight, vh = box.clientHeight;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + h > box.scrollTop + vh) box.scrollTop = top + h - vh;
+  }
+  function spPaint() {
+    var bar = $("#sp-bar"), go = $("#s-go");
+    if (!bar) return;
+    bar.classList.toggle("focus", SP.i === 0);
+    go.classList.toggle("focus", SP.i === 1);
+    spRowEls().forEach(function (r, i) { r.classList.toggle("focus", SP.i === i + 2); });
+    spKeepVisible(spRowEls()[SP.i - 2]);
+    var hint = $("#s-hint");
+    if (hint) hint.textContent = SP.items.length
+      ? "↑↓ 选择 · Enter 播放 · Esc 返回货架"
+      : "输入后按 Enter 搜索 · Esc 返回货架";
+  }
+  async function runSearchPage() {
+    var q = (($("#s-q") || {}).value || "").trim();
+    if (!q) return;
+    var body = $("#s-body");
+    body.innerHTML = emptyState("search", "正在搜索…", "「" + q + "」");
+    var d = {};
+    try { d = await (await fetch("/json/search?q=" + encodeURIComponent(q))).json(); }
+    catch (err) { body.innerHTML = emptyState("search", "搜索失败", "检查一下网络，再按 Enter 重试"); return; }
+    SP.q = q; SP.items = d.items || [];
+    if (!SP.items.length) {
+      body.innerHTML = emptyState("search", "没有找到「" + q + "」", "换个说法试试：歌名、歌手、专辑名都可以");
+      SP.i = 0;
+    } else {
+      body.innerHTML = '<div class="sp-rows">' + SP.items.map(function (it, i) {
+        var a = it.attributes || {};
+        return '<div class="sp-row" data-i="' + i + '">' +
+          '<div class="art"><img decoding="async" src="' + proxy(artOf(a)) + '" alt=""></div>' +
+          '<div class="meta"><div class="t">' + esc(a.name || "") + '</div>' +
+          '<div class="s">' + esc(a.artistName || a.albumName || a.curatorName || "") + '</div></div></div>';
+      }).join("") + "</div>";
+      SP.i = 2;
+    }
+    body.scrollTop = 0;
+    spPaint();
+  }
+  /* 只吃方向/确认/返回，其余键留给输入框自己输入 */
+  function spKey(e) {
+    var k = e.key;
+    if (k === "Escape" || k === "Backspace" && !(($("#s-q") || {}).value || "").length) {
+      closeSearchPage(); return true;
+    }
+    if (k === "ArrowDown") { if (SP.i < 1 + SP.items.length) SP.i++; spPaint(); return true; }
+    /* 结果区上键直接回搜索框（中间那枚「搜索」按钮是左右相邻，不占纵向） */
+    if (k === "ArrowUp") { SP.i = SP.i > 1 ? 0 : Math.max(0, SP.i - 1); spPaint(); return true; }
+    if (k === "ArrowLeft") { if (SP.i === 1) SP.i = 0; spPaint(); return true; }
+    if (k === "ArrowRight") { if (SP.i === 0 && SP.items.length) SP.i = 2; spPaint(); return true; }
+    if (k === "Enter") {
+      if (SP.i <= 1) { runSearchPage(); return true; }
+      var it = SP.items[SP.i - 2];
+      if (it) {
+        closeSearchPage(true);
+        playAt(SP.items, SP.i - 2, { kind: "search", id: SP.q, title: "搜索：" + SP.q });
+      }
+      return true;
+    }
+    return false;
+  }
+  (function bindSearchPage() {
+    var q = document.getElementById("s-q");
+    if (q) q.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); runSearchPage(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearchPage(); }
+    });
+    var go = document.getElementById("s-go");
+    if (go) go.addEventListener("click", function () { SP.i = 1; spPaint(); runSearchPage(); });
+  })();
+
   (function bindSearch() {
     var q = document.getElementById("q"), go = document.getElementById("qgo");
     if (go) go.addEventListener("click", runSearch);

@@ -68,6 +68,15 @@
 - 测试替身：`/json/search?q=zz…` 返回空列表，专测空态。
 - 证据：`test-script/shots/music-18-empty-search.png`。
 
+## 6.4 搜索独立页（音乐页 7，2026-12-05 补）
+- 结构：`#s-page`（`z-index:22`，全屏）＝ 大标题 + 搜索条（`#sp-bar` / `#s-q` / `#s-go`）+ 结果区 `#s-body` + 底部提示。**不再把结果铺在货架上**。
+- 入口：焦点在顶部「搜索」tab（`data-tab="2"`）按 Enter（`keydown` 的 grid 分支与 `activateFocused()` 两处都接了）。旧的顶部搜索胶囊 `#searchbar` 保留但不作为入口。
+- 焦点三档：`0` 搜索框 / `1` 搜索按钮 / `2..n` 结果行。↑ 从结果直接回搜索框，←→ 在 0/1 之间，↓ 进结果，Enter 执行搜索或播放选中的歌（`playAt(items, i, {kind:"search"})`）。
+- 输入仍走物理键盘（产品已确认）：`#s-q` 自己吞掉 Enter/Escape，其余按键交给系统输入法；`spKey()` 只吃方向/确认/返回。
+- 转场：进/出都走 `pushIn` / `pushOut`，与 §6.2 同一组令牌；`prefers-reduced-motion` 关闭。
+- 空结果复用 §6.3 的 `emptyState()`；`#s-body` 自身滚动、隐藏滚动条（`spKeepVisible` 保焦点行可见）。
+- `style.css?v=47`、`app.js?v=56`。证据：`test-script/shots/music-19-searchpage.png`。
+
 ## 7. 版本记录
 - 2026-12-03 23:20
   - 新增「当前播放」跨会话记忆：服务端变量 `NOW_PLAYING` + `data/now-playing.json` 落盘
@@ -288,3 +297,7 @@
   - 音乐页 3：全屏页换页改为分层 push/pop（`pushIn`/`pushOut`，2.6% 位移 + 淡出反向 1.4%），清单/歌词保持 crossfade
   - 音乐页 4：新增 `emptyState()` 空状态插画组件，接入搜索无结果 / 播放列表空 / 资料库空；`style.css?v=46`、`app.js?v=54`
   - 测试替身支持 `q=zz*` 返回空结果；e2e 24/24、contracts 53/53、压测 1 轮 0 失败
+
+- 2026-12-05 04:20
+  - 音乐页 7：搜索改成独立全屏页（`#s-page`），物理键盘输入、焦点三档、结果区独立滚动、空态复用 `emptyState()`；`style.css?v=47`、`app.js?v=56`
+  - 压测第 6 步改走新页面；上键落回搜索框；e2e 24/24、contracts 53/53、压测 1 轮 0 失败

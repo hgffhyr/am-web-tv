@@ -80,19 +80,21 @@ class Round:
         self.ok("返回后 Enter 不再进资料库",
                 frame_ev(c, "return !d.getElementById('library').classList.contains('on')"))
 
-        # 6. 搜索：从「现在收听」往右两格到搜索 tab
+        # 6. 搜索独立页：从「现在收听」往右两格到搜索 tab，Enter 开页
         c.key("ArrowRight", True, 0.3)
         c.key("ArrowRight", True, 0.35)
-        c.key("Enter", True, 1.0)
-        frame_ev(c, "d.getElementById('q').value='测试';d.getElementById('qgo').click();return 1")
-        self.ok("搜索结果已渲染", wait_for(c, "return d.querySelectorAll('#inner .trow').length>0"))
-        c.key("ArrowUp", True, 0.7)
-        got = frame_ev(c, "var f=d.querySelector('.focus');return f?(f.id||f.dataset.tab||f.className):'none'")
-        self.ok("搜索结果上键回搜索 tab", got == "2", got)
+        c.key("Enter", True, 0.9)
+        self.ok("搜索独立页打开", frame_ev(c, "return d.getElementById('s-page').classList.contains('on')"))
+        frame_ev(c, "d.getElementById('s-q').value='测试';d.getElementById('s-go').click();return 1")
+        self.ok("搜索结果已渲染", wait_for(c, "return d.querySelectorAll('#s-body .sp-row').length>0"))
+        c.key("ArrowUp", True, 0.5)
+        self.ok("结果区上键回搜索框",
+                frame_ev(c, "return d.getElementById('sp-bar').classList.contains('focus')"))
+        c.key("Escape", True, 0.7)
+        self.ok("返回收起搜索页", frame_ev(c, "return !d.getElementById('s-page').classList.contains('on')"))
 
         # 7. 退出音乐再重进（黑屏/按键失效的老 bug）
-        c.key("Escape", True, 0.5)      # 关搜索
-        c.key("Escape", True, 0.5)      # 回 tab
+        c.key("Escape", True, 0.6)      # 回到「播放列表」tab
         c.key("Escape", True, 0.6)      # 直接回主屏（tvOS 无确认框）
         self.ok("退出回桌面", wait_for(c, "return !document.getElementById('appHost').classList.contains('on')", 2.0, 0.15))
         time.sleep(0.4)                 # 等退场锁释放（300ms）

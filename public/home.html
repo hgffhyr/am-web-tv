@@ -2349,7 +2349,7 @@ addEventListener('keydown', e => {
 
   if (moveMode){
     if (k === 'Enter' || k === ' '){ moveMode = false; setEditing(false); showHint('已放下「' + movePick + '」'); sndSelect(); return; }
-    if (k === 'Escape' || k === 'Backspace'){ moveMode = false; setEditing(false); build(); focusByName(movePick); layout(); showHint('已取消移动'); sndBack(); return; }
+    if (k === 'Escape' || k === 'Backspace'){ moveMode = false; setEditing(false); build(); focusByName(movePick); layout(); showHint('已保存'); sndBack(); return; }
     if (k === 'ArrowUp') moveSwap('up');
     else if (k === 'ArrowDown') moveSwap('down');
     else if (k === 'ArrowLeft') moveSwap('left');
@@ -2658,8 +2658,10 @@ function tvPushTile(el, done){
 let lastApp = 'Apple Music';
 /* 退场锁：退出动画期间再来一次 openApp 会把应用重新盖上（表现为"按返回退不出去"） */
 let closingApp = false;
+/* 退场锁内的打开请求不丢：记下来，退场一结束就自动进（用户定：排队重进） */
+let pendingApp = null;
 function openApp(name){
-  if (closingApp) return;
+  if (closingApp){ pendingApp = name; return; }
   const a = apps.find(x => x.name === name);
   if (!a){ showHint('「' + name + '」还没有接入'); return; }
   const tileEl = (focusables[focusIdx] && focusables[focusIdx].el) || null;
@@ -2791,7 +2793,10 @@ function backHome(){
     setTimeout(() => {
       host.classList.remove('on'); host.classList.remove('leaving');
     }, 170);
-    setTimeout(() => { closingApp = false; }, 300);
+    setTimeout(() => {
+      closingApp = false;
+      if (pendingApp){ const n = pendingApp; pendingApp = null; openApp(n); }
+    }, 300);
   } else {
     host.classList.remove('on');
   }

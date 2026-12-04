@@ -583,6 +583,46 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 @keyframes spIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @keyframes spFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* ---------- 播放列表（顶部入口 → 歌单目录 → 歌单里的歌） ---------- */
+
+/* ---------- 搜索（独立全屏页） ----------
+   tvOS 的搜索是独立页面：大标题 + 一条搜索框 + 结果区，
+   不是铺在货架上的临时结果。输入仍走物理键盘，焦点用白底高亮。 */
+#s-page{position:absolute;inset:0;z-index:22;display:none;background:#0b0b0e;
+  padding:104px 90px 40px;overflow:hidden}
+#s-page.on{display:block;animation:pushIn var(--dur-page) var(--ease-page) both}
+#s-page.out{animation:pushOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
+#s-page .sp-head .kicker{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+#s-page .sp-head h2{font-size:46px;margin:10px 0 26px;letter-spacing:-.5px}
+#s-page .sp-bar{display:flex;align-items:center;gap:16px;height:78px;padding:0 26px;
+  border-radius:18px;background:rgba(255,255,255,.09);
+  transition:background var(--dur-focus) var(--ease-focus),transform var(--dur-focus) var(--ease-focus)}
+#s-page .sp-bar svg{width:26px;height:26px;flex:0 0 auto;color:var(--muted);transition:color var(--dur-focus)}
+#s-page .sp-bar input{flex:1;min-width:0;background:none;border:0;outline:0;font:inherit;font-size:22px;color:#fff}
+#s-page .sp-bar input::placeholder{color:rgba(255,255,255,.36)}
+#s-page .sp-go{font-size:17px;font-weight:600;padding:8px 16px;border-radius:12px;
+  background:rgba(255,255,255,.14);transition:background var(--dur-focus),color var(--dur-focus)}
+/* 焦点进到搜索框：整条变白底黑字，和 tvOS 选中输入框一致 */
+#s-page .sp-bar.focus{background:#fff}
+#s-page .sp-bar.focus svg{color:rgba(0,0,0,.55)}
+#s-page .sp-bar.focus input{color:#17171a}
+#s-page .sp-bar.focus input::placeholder{color:rgba(0,0,0,.35)}
+#s-page .sp-bar.focus .sp-go{background:rgba(0,0,0,.1);color:#17171a}
+#s-page .sp-go.focus{background:#fff;color:#17171a;box-shadow:0 0 0 3px #fff}
+#s-page .sp-body{margin-top:26px;height:calc(100% - 320px);overflow-y:auto;overflow-x:hidden}
+#s-page .sp-body::-webkit-scrollbar{display:none}
+#s-page .sp-rows{display:flex;flex-direction:column;gap:6px}
+#s-page .sp-row{display:flex;align-items:center;gap:18px;height:76px;padding:0 18px;border-radius:14px;
+  transition:background var(--dur-focus) var(--ease-focus),transform var(--dur-focus) var(--ease-focus)}
+#s-page .sp-row .art{width:52px;height:52px;border-radius:8px;overflow:hidden;background:#232327;flex:0 0 auto}
+#s-page .sp-row .art img{width:100%;height:100%;object-fit:cover;display:block}
+#s-page .sp-row .meta{min-width:0}
+#s-page .sp-row .t{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#s-page .sp-row .s{font-size:15px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#s-page .sp-row.focus{background:#fff;transform:scale(1.01)}
+#s-page .sp-row.focus .t{color:#17171a}
+#s-page .sp-row.focus .s{color:rgba(23,23,26,.55)}
+#s-page .sp-hint{position:absolute;left:90px;bottom:34px;font-size:15px;color:var(--dim)}
+@media (prefers-reduced-motion: reduce){ #s-page.on,#s-page.out{animation:none!important} }
 #pl{position:absolute;inset:0;z-index:20;display:none}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
 #pl.on{display:block;animation:pushIn var(--dur-page) var(--ease-page) both}
@@ -691,9 +731,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   0%{opacity:1;transform:none}
   100%{opacity:0;transform:translateX(-1.4%)}
 }
-#detail.on,#player.on,#library.on,#account.on,#menu.on{
+#detail.on,#player.on,#library.on,#account.on,#menu.on,#s-page.on{
   animation:pushIn var(--dur-page) var(--ease-page) both}
-#detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out{
+#detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out,#s-page.out{
   animation:pushOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
 /* 全屏页面（播放页 / 资料库 / 歌单 / 详情）本身不透明、完全盖住底层，
    所以底层绝不压暗：这些页面和货架同属 #stage 子树，压 #stage 等于把页面

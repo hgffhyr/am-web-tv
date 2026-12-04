@@ -6,7 +6,7 @@
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
-<link rel="stylesheet" href="/style.css?v=46">
+<link rel="stylesheet" href="/style.css?v=47">
 <script>
 addEventListener('keydown', function (e) {
   if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
@@ -142,6 +142,21 @@ addEventListener('keydown', function (e) {
     </div>
   </div>
 
+  <!-- 搜索：独立全屏页（物理键盘输入 + 独立结果区），tvOS 的搜索是独立页面而不是货架上的临时层 -->
+  <div id="s-page">
+    <div class="sp-head">
+      <div class="kicker">Apple Music</div>
+      <h2>搜索</h2>
+    </div>
+    <div class="sp-bar" id="sp-bar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L20 20"/></svg>
+      <input id="s-q" type="text" placeholder="歌曲、歌手、专辑" autocomplete="off" spellcheck="false">
+      <span class="sp-go" id="s-go">搜索</span>
+    </div>
+    <div class="sp-body" id="s-body"></div>
+    <div class="sp-hint" id="s-hint">输入后按 Enter 搜索 · Esc 返回货架</div>
+  </div>
+
   <!-- 播放列表：只有一层，直接是当前正在播的那份列表（封面大卡横排） -->
   <div id="pl">
     <div class="pl-sheet" id="pl-sheet">
@@ -206,7 +221,7 @@ addEventListener('keydown', function (e) {
 </div>
 <script src="/focusfsm.js"></script>
 <script src="/scroll-engine.js"></script>
-<script src="/app.js?v=54"></script>
+<script src="/app.js?v=56"></script>
 <!-- 心跳：每秒告诉后端页面还在；窗口关掉后后端 3s 内自己退 -->
 <script>
 (function(){
