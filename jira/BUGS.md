@@ -123,3 +123,13 @@
 - 期望：Apple tvOS 式平滑滚回顶部，焦点交接有过渡；实际：一帧切
 - 处理：resetGridScroll(true) 走弹簧（长距离 response 0.55，落位后回 0.42）＋ tab handoff 动画 .3s
 - 状态：已修
+
+### TV-2612-013 播放列表里按 Enter 只重开列表 / 点歌不进播放页
+- 复现：主页 → 播放列表 → 选一首 → Enter（或鼠标点卡片）
+- 期望：直接进播放页并从这首开始播；实际：键盘只把列表再开一次，不播
+- 原因 1：fsmAlign 里 plist 与货架同级不进栈，Enter 被 grid 的 activateFocused 接走
+  （已把 plist 按键提到状态机之前）
+- 原因 2：embed=1 时 hideCursor 强制 nocursor，三个鼠标监听器全部早退 → PC 上点哪都没反应
+  （改成只藏指针、不再禁用点击；鼠标一动指针回来）
+- 原因 3：播歌时没有收起 #pl，列表层留在播放页底下（新增 closePLNow，按 DOM 判断）
+- 状态：已修（app.js v59）

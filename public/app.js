@@ -770,6 +770,9 @@
     setPlayerUI(a);
     loadLyrics(a, queue[qi].id);
     if (!quiet) {
+      /* 列表 → 播放页：列表层当场收掉，别留在播放页底下（按 DOM 判断，不靠 PL.open 标志） */
+      var plEl = $("#pl");
+      if (plEl && plEl.classList.contains("on")) closePLNow();
       state.mode = "player"; state.ctrl = 3;
       state.qFocus = false;
       state.collapsed = false; state.zone = "ctrl";
@@ -1157,6 +1160,7 @@
     var from = playFrom;
     playFrom = "grid";
     if (from === "plist") {
+      PL.open = true;
       $("#pl").classList.add("on");
       setPLLevel(1);
       state.mode = "plist";
@@ -1562,6 +1566,10 @@
     void el.offsetWidth;                        /* 让 display:none 先落地，入场动画才会重新起播 */
     el.classList.add("on");
     showQueuePL();            // 只有这一层：当前正在播的那份列表
+    syncHint();               // 提示跟着切：「↑↓ 选择 · Enter 播放」
+    /* 状态机必须跟着切到 plist：不然下一次 Enter 还会被 grid 的 activateFocused
+       接走，变成"再开一次播放列表"，而不是播放选中的那首 */
+    fsmAlign();
   }
   function showQueuePL() {
     var a = ((queue[qi] || queue[0] || {}).attributes) || {};
@@ -1730,7 +1738,17 @@
       state.row = 0; state.col = plTabIndex(); state.wantCol = state.col;
       resetGridScroll();          // 退出来主页也回到初始位置，不留在下面那截
       paint();
+      fsmAlign();
     }, 400);   /* 退场动画 340ms，这里必须等它演完再摘 .on，否则黑一下断在半路 */
+  }
+  /* 立即收起（不播 340ms 收回动画、不动 state.mode）：从列表里点歌进播放页时用，
+     否则 #pl 会一直挂着 on 藏在播放页底下，退出播放又会莫名其妙弹回来 */
+  function closePLNow() {
+    clearTimeout(plTimer);
+    plClosing = false;
+    var el = $("#pl");
+    if (el) el.classList.remove("out", "on", "level0", "level1");
+    PL.open = false;
   }
   function setPLLevel(n) {
     PL.level = n;
@@ -2210,6 +2228,12 @@
       return;
     }
 
+    /* 播放列表页有自己的按键模型（← → 选卡、Enter 播、Esc 收），
+       必须抢在状态机之前：状态机里 plist 跟货架同级、不进栈，
+       交给它的话 Enter 会被 grid 的 activateFocused 接走，表现就是
+       "在列表里按 Enter 只会再开一次列表，歌永远播不出来"。 */
+    if (state.mode === "plist") { plKey(k); e.preventDefault(); return; }
+
     /* 各视图的焦点点位/边都在文件末尾的「焦点状态机」里声明。
        这里只做两件事：把栈对齐到当前 mode，然后把按键交给状态机。
        状态机不认的键继续往下走老分支（输入框、账号表单这类先保持原样）。 */
@@ -2627,12 +2651,12 @@
      指针留在屏幕上既挡画面，又会因为手碰到鼠标把焦点抢走。
      用一个 body class 同时管两件事：CSS 里 cursor:none，下面三个监听器直接 return。 */
   var NO_CURSOR = "nocursor";
-  /* 嵌在 Aerial 桌面里（embed=1）就是"双击进应用"的形态：整页都不给鼠标，
-     只有单独在浏览器打开 /music 时才按播放页临时隐藏。 */
+  /* embed=1 是"从 Aerial 桌面双击进应用"的形态。以前这里把整页鼠标都关了，
+     结果 PC 上根本点不动（点 tab、点歌都没反应）。现在只做"指针隐形"：
+     进播放页才藏，鼠标一动就回来；点击事件始终有效。 */
   var EMBED = /[?&]embed=1/.test(location.search);
   function mouseOff() { return document.body.classList.contains(NO_CURSOR); }
   function hideCursor(on) {
-    if (EMBED) on = true;
     /* html 和 body 都要挂：body 不满屏时，指针落在 html 的空白区就会漏出一个箭头 */
     var de = document.documentElement;
     if (on) {
@@ -2646,7 +2670,11 @@
      鼠标底下划过的卡片会把焦点抢走，看起来像自己往右跳。 */
   var mouseMovedAt = 0, lastMX = -1, lastMY = -1;
   document.addEventListener("mousemove", function (e) {
-    if (mouseOff()) return;
+    /* 指针被藏起来了：只要不在播放页，鼠标一动就还回来（TV 上永远不会动，等于没影响） */
+    if (mouseOff()) {
+      if (state.mode !== "player") hideCursor(false);
+      else return;
+    }
     if (Math.abs(e.clientX - lastMX) > 2 || Math.abs(e.clientY - lastMY) > 2) mouseMovedAt = Date.now();
     lastMX = e.clientX; lastMY = e.clientY;
   });
@@ -2666,7 +2694,6 @@
     }
   });
   document.addEventListener("click", function (e) {
-    if (mouseOff()) return;                        // 播放页里鼠标是关掉的
     var qb = e.target.closest("#quit .qbtn");
     if (qb && state.mode === "quit") { QUIT.i = +qb.dataset.a; paintQuit(); closeQuit(QUIT.i === 1); return; }
     if (e.target.closest("#tab-plist")) { openPL(); return; }
