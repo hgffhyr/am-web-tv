@@ -186,8 +186,10 @@ def main():
     check("music: 退出后回到桌面",
           not c.ev("document.getElementById('appHost').classList.contains('on')"),
           c.ev("document.getElementById('appHost').className"))
-    check("home: 退出后 #stage 没有残留 leaving",
-          c.ev("(function(){try{var s=document.getElementById('appFrame').contentDocument.getElementById('stage');return !s.classList.contains('leaving')}catch(e){return true}})()"))
+    # 退场淡出现在故意留着（撤早了会在缩小的壳里闪一帧主页），
+    # 由宿主显示时 postMessage('am-show') 撤销 —— 所以这里只校验"退出过程没有回弹"
+    check("home: 退出过程中 #stage 没有回弹到不透明",
+          c.ev("(function(){try{var s=document.getElementById('appFrame').contentDocument.getElementById('stage');return +getComputedStyle(s).opacity < 0.05}catch(e){return true}})()"))
     c.shot("09-desktop")
 
     c.key("Enter", False, 2.2)     # 重新进音乐

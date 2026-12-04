@@ -1180,10 +1180,15 @@
     if (st) st.classList.add("leaving");
     setTimeout(function () {
       goHome();
-      /* 桌面已经接住（或页面即将卸载）：这时撤掉淡出，下次进来是干净的一帧 */
-      setTimeout(resetLeave, 260);
+      /* 注意：这里不能马上撤掉淡出。宿主把应用壳收回还要 420ms，
+         这时候 #stage 一恢复不透明，就会在正在缩小的壳里闪一帧音乐主页
+         （"退回桌面时闪一下主页"就是这么来的）。恢复交给宿主显示时发的
+         am-show，下面只留一个很长的兜底，防止消息没到永远黑着 */
+      setTimeout(resetLeave, 1600);
     }, 260);
   }
+  /* 宿主把应用壳重新显示出来时才撤销退场淡出（见 goHomeSoft 的注释） */
+  window.addEventListener("message", function (e) { if (e.data === "am-show") resetLeave(); });
   window.addEventListener("focus", resetLeave);
   window.addEventListener("pageshow", resetLeave);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) resetLeave(); });

@@ -273,3 +273,9 @@
 - 做法：`@keyframes trkIn{from{opacity:0;scale:.97}to{opacity:1;scale:1}}`，`#detail.on .tracks{animation:trkIn .3s var(--ease-page) both;transform-origin:0 0}`。与资料库 `libIn` 同一条曲线、同一档 0.97→1，整块一起动、不逐行错峰（tvOS 语义）。从左上角起落，像从第一行"长"出来。
 - 关键坑：只能用独立的 `scale` 属性，#d-inner 的 transform 归弹簧滚动，碰它会按方向键时整块跳动。动画挂在 `.tracks` 上，`#detail` 每次 `.on` 才起播，滚动/换焦点/画焦点都不会重播。
 - 验证：开场 opacity 0→.31→.82→.97→1、scale .97→.9946→.999→1（约 320ms）；↓×4 无二次 animationstart；关掉重开再播一次；reduced-motion 下关闭。e2e 24/24。style.css → v56。
+
+## TV-2612-030 退出到桌面时闪一帧音乐主页
+- 现象：在音乐主页按返回退出，应用壳缩小淡出的过程中，壳里会短暂出现一帧完整的音乐主页。
+- 根因：音乐页退场是 `#stage.leaving`（opacity → 0，约 300ms），但 `goHomeSoft()` 在发完 `am-home` 后只等 260ms 就 `resetLeave()`。宿主把壳收回要 420ms，于是 0.5s 左右 `#stage` 恢复不透明，而壳还在淡出（实测 host opacity 0.71→0.20），中间那 200ms 就是那一帧主页。
+- 修法：退场不再自己撤淡出，改成宿主握手 —— `appHostShow()` 里给 iframe `postMessage('am-show')`，音乐页收到才 `resetLeave()`；原定时器从 260ms 拉到 1600ms 只作兜底（防止消息丢了永远黑屏）。
+- 验证：退出全程 `#stage` opacity 稳定 0，host 0.71→0→移除，无回弹；重进 `#stage` opacity 1、`leaving` 已清。e2e 断言同步改为"退出过程 stage 不回弹"（原断言要求退出后立刻没 leaving，与新的握手契约冲突）。e2e 24/24。app.js → v69，home.html 同步。

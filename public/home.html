@@ -2652,6 +2652,12 @@ function appHostPrepare(host){
 }
 function appHostShow(host){
   if (!host.classList.contains('waiting') && host.classList.contains('entering')) return;
+  /* 告诉页面"壳已经重新显示"：音乐页退场时给 #stage 加了淡出，
+     必须等这一刻再撤，早了会在缩小的壳里闪一帧主页 */
+  try {
+    const fr = document.getElementById('appFrame');
+    if (fr && fr.contentWindow) fr.contentWindow.postMessage('am-show', '*');
+  } catch (e) {}
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   host.classList.remove('waiting', 'entering');
   void host.offsetWidth;          /* 让上一次的动画先落地，class 重新起播 */
