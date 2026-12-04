@@ -636,36 +636,47 @@
   }
 
   /* ===== 打开 App：磁贴放大推出 ===== */
+  /* 推入节奏（tvOS 观感）：0.46s，前 62% 保持不透明，靠缩放拉近；
+     最后 38% 才淡出，避免"图标还没放大就没了"的一闪。
+     缩放值 7 太大、亮度 1.5 太亮，都会像闪光；改成 5.6 + 1.1。 */
   @keyframes tvPush{
-    from{ transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.06); }
-    to  { transform:scale(7); opacity:0; filter:brightness(1.5); }
+    0%  { transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.02); }
+    62% { opacity:1; filter:brightness(1.06); }
+    100%{ transform:scale(5.6); opacity:0; filter:brightness(1.1); }
   }
   .tile.pushing{
-    animation:tvPush .28s cubic-bezier(.32,.72,0,1) forwards;
-    z-index:40; pointer-events:none;
+    animation:tvPush .46s cubic-bezier(.34,.8,.28,1) forwards;
+    z-index:40; pointer-events:none; will-change:transform,opacity;
   }
   /* 退出：图标从放大态收回来（与推入成对，方向和缓动都反过来） */
+  /* 退出严格倒放：从 5.6 收回聚焦尺寸，前 40% 淡入，41% 之后回到实心图标 */
   @keyframes tvReturn{
-    from{ transform:scale(7); opacity:0; filter:brightness(1.5); }
-    to  { transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.06); }
+    0%  { transform:scale(5.6); opacity:0; filter:brightness(1.1); }
+    40% { opacity:1; }
+    100%{ transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.02); }
   }
   .tile.returning{
-    animation:tvReturn .3s cubic-bezier(.32,.72,0,1) both;
-    z-index:40; pointer-events:none;
+    animation:tvReturn .42s cubic-bezier(.32,.72,0,1) both;
+    z-index:40; pointer-events:none; will-change:transform,opacity;
   }
   /* 应用壳退场：略微收回 + 淡出，给图标让出位置 */
   #appHost.leaving{
-    opacity:0 !important; transform:scale(.985);
-    transition:opacity .18s ease-out, transform .2s cubic-bezier(.32,.72,0,1);
+    opacity:0 !important; transform:scale(.99);
+    transition:opacity .26s cubic-bezier(.42,0,1,1), transform .3s cubic-bezier(.32,.72,0,1);
   }
   @media (prefers-reduced-motion: reduce){
     .tile.returning{ animation:none; }
     #appHost.leaving{ transition:none; }
   }
 
-  /* 应用壳推入：从 1.04 收到 1，配 0.34s 令牌，不做透明度硬切 */
-  #appHost.on{ animation:appIn .3s cubic-bezier(.32,.72,0,1) both; }
-  @keyframes appIn{ from{ opacity:0; transform:scale(1.04); } to{ opacity:1; transform:none; } }
+  /* 应用壳推入：磁贴推到位之后再接上来（60ms 起跑），
+     0.44s 淡入 + 1.025→1 的轻微收位；缩放幅度小、时间长，才不会"砰"地糊上来 */
+  #appHost.on{ animation:appIn .44s cubic-bezier(.32,.72,0,1) .06s both; }
+  @keyframes appIn{
+    0%  { opacity:0; transform:scale(1.025); }
+    40% { opacity:.72; }
+    100%{ opacity:1; transform:none; }
+  }
   @media (prefers-reduced-motion: reduce){
     .tile.pushing{ animation:none; }
     #appHost.on{ animation:none; }
@@ -2650,8 +2661,8 @@ function tvPushTile(el, done){
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!el || reduce){ done(); return; }
   el.classList.add('pushing');
-  setTimeout(() => { el.classList.remove('pushing'); }, 320);
-  setTimeout(done, 260);
+  setTimeout(() => { el.classList.remove('pushing'); }, 520);
+  setTimeout(done, 240);      /* 磁贴推到一半就把应用挂上，后半程在磁贴淡出下面透出来，不会空一帧 */
 }
 
 /* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
@@ -2785,18 +2796,31 @@ function backHome(){
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (backEl && !reduce){
     backEl.classList.add('returning');
-    setTimeout(() => backEl.classList.remove('returning'), 380);
+    setTimeout(() => backEl.classList.remove('returning'), 470);
   }
   if (!reduce){
     closingApp = true;
-    host.classList.add('leaving');
+    /* 入场动画的 fill 会把 opacity 钉在 1，CSS transition 抢不过它，
+       所以先取消残留动画，再用 WAAPI 显式做这一下淡出（0.26s + 轻微收位） */
+    try { host.getAnimations().forEach(a => a.cancel()); } catch (e) {}
+    host.style.opacity = '1';
+    let _fade = null;
+    try {
+      _fade = host.animate(
+        [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.99)' }],
+        { duration: 260, easing: 'cubic-bezier(.42,0,1,1)', fill: 'forwards' }
+      );
+    } catch (e) {}
     setTimeout(() => {
-      host.classList.remove('on'); host.classList.remove('leaving');
-    }, 170);
+      host.classList.remove('on');
+      try { if (_fade) { _fade.cancel(); } } catch (e) {}
+      host.style.opacity = ''; host.style.transform = '';
+    }, 260);
+
     setTimeout(() => {
       closingApp = false;
       if (pendingApp){ const n = pendingApp; pendingApp = null; openApp(n); }
-    }, 300);
+    }, 440);                       /* 与收回动画 0.42s 对齐，锁解开前不接受重入 */
   } else {
     host.classList.remove('on');
   }

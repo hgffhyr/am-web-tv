@@ -197,15 +197,16 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 ## 7. 主页交互（2026-12-04 晚）
 - **单行主屏**：`EFFECTIVE_COLS` 在 `build()` 里按可见 App 数自适应（上限 9），全部 App 摆同一排，不再往 `#grid` 折行；`SETTINGS.cols/rows` 仍钉死为 5/1，只作磁贴尺寸基准。
 - **长按编辑态**：长按（600ms）或右键 → `setEditing(true)`，`#tv` 加 `.editing`，所有磁贴 `tvJiggle` 抖动（每块 `--jd` 错相位），同时弹原有长按菜单；关菜单/放下/取消/回桌面都 `setEditing(false)`。
-- **进入 App 推入**：`tvPushTile(el, done)` 给磁贴加 `.pushing`（`tvPush` 280ms，z-index 40 盖过底板），260ms 后才执行真正的 `openMusic/openTool`；`#appHost.on` 用 `appIn` 从 1.04 收到 1。`prefers-reduced-motion` 下两段动画都跳过。
+- **进入 App 推入**（2026-12-05 重做节奏）：`tvPushTile(el, done)` 给磁贴加 `.pushing` —— `tvPush` **460ms**、`cubic-bezier(.34,.8,.28,1)`，缩放 1.16→**5.6**（原来 7 太大像闪光），opacity 前 62% 保持 1、后段才淡出，brightness 只到 1.1（原来 1.5 会发白）。240ms 时就把应用挂上（`openMusic/openTool`），后半程应用在磁贴淡出底下透出来，不会中间空一帧。
+- **应用壳入场**：`#appHost.on` 用 `appIn` **440ms**、延迟 60ms，`1.025→1` + opacity 0→1；`prefers-reduced-motion` 下两段都跳过。
 - 风险点：`.pushing` 期间 `pointer-events:none`，连点不会重复开应用；`setEditing` 与 `moveMode` 互斥（移动模式保持抖动，结束才收）。
 
 版本记录
 - 2026-12-04 23:40 主页按 tvOS 补齐：单行主屏、长按抖动编辑态、进入 App 图标放大推入；`home.html` 内联脚本语法自检通过，e2e 24/24、monkey 单轮 0 失败
 
 ### 7.1 退出与换位（2026-12-05 补）
-- **退出反向缩回**：`backHome()` 先给磁贴加 `.returning`（`tvReturn` 300ms，从 scale(7)+透明 收回到聚焦缩放），同时 `#appHost` 加 `.leaving`（0.18s 淡出 + 收到 0.985），170ms 后才摘 `on`。
-- **退场锁**：`closingApp` 在退场 300ms 内为 true。锁内到来的打开请求不丢弃，记进 `pendingApp`，300ms 解锁后自动打开（产品决定：排队重进）。没有这把锁时，退场期间任何一次重入（连发按键、iframe focus 回调）都会把应用重新盖上，表现成“按返回退不出去”。
+- **退出反向缩回**：`backHome()` 给磁贴加 `.returning`（`tvReturn` **420ms**，scale 5.6 + 透明 → 聚焦尺寸，前 40% 淡入），应用壳用 **WAAPI** 显式淡出（0.26s + 收到 0.99），260ms 后摘 `on`、470ms 后摘 `.returning`。之所以不用 CSS transition：`appIn` 的 `fill: both` 把 opacity 钉在 1，transition 抢不过动画，实测会从 1 直接跳到 0。
+- **退场锁**：`closingApp` 在退场 **440ms** 内为 true（与 0.42s 收回对齐）。锁内到来的打开请求不丢弃，记进 `pendingApp`，300ms 解锁后自动打开（产品决定：排队重进）。没有这把锁时，退场期间任何一次重入（连发按键、iframe focus 回调）都会把应用重新盖上，表现成“按返回退不出去”。
 - **编辑态换位补间**：`moveSwap()` 用 FLIP——重建前记录各磁贴 `getBoundingClientRect()`，重建后用 Web Animations 从旧位置滑到新位置（340ms / `cubic-bezier(.32,.72,0,1)`），不发生位移的不动。`prefers-reduced-motion` 下跳过。
 - **移动模式返回＝保存并退出**（tvOS 行为，产品确认）：保留新顺序、退出编辑态，提示改「已保存」。
 - **编辑态不弹提示条**：会压在磁贴名字上，tvOS 也没有；菜单本身即说明。
@@ -223,3 +224,6 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 
 版本记录
 - 2026-12-05 01:20 App 切换器（长按 Home 开 / Home 或返回关 / Enter 切换）；音乐页 3D 视差同批（见 `module_music_contract.md`）；e2e 24/24、contracts 53/53、stress 1 轮 0 失败
+
+版本记录
+- 2026-12-05 13:20 进入/退出过渡重做：推入 0.46s（缩放 5.6、前 62% 不透明、亮度 1.1）、应用壳 0.44s 淡入并在 240ms 接上；退出 0.42s 收回 + WAAPI 0.26s 淡出壳（修掉动画 fill 抢 transition 导致的一跳）；退场锁 440ms。`test-script/stress.py` 等待同步 0.7s。

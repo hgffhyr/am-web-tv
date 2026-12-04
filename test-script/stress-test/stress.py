@@ -97,7 +97,7 @@ class Round:
         c.key("Escape", True, 0.6)      # 回到「播放列表」tab
         c.key("Escape", True, 0.6)      # 直接回主屏（tvOS 无确认框）
         self.ok("退出回桌面", wait_for(c, "return !document.getElementById('appHost').classList.contains('on')", 2.0, 0.15))
-        time.sleep(0.4)                 # 等退场锁释放（300ms）
+        time.sleep(0.7)                 # 等退场锁释放（440ms）与图标收回
         c.key("Enter", False, 1.2)
         self.ok("重进音乐可见", c.ev("document.getElementById('appHost').classList.contains('on')"))
         self.ok("重进 stage 不透明",
