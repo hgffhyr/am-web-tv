@@ -305,6 +305,20 @@
     if (el.textContent !== s) el.textContent = s;
   }
 
+  /* 焦点 3D 视差：tvOS 的卡片会朝焦点移动的反方向轻微倾斜，落定后回正。
+     只动 rotateX/rotateY 两度左右，不做位移，避免和滚动/缩放打架。 */
+  function tiltTo(el, dx, dy) {
+    if (!el || !el.style) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.style.setProperty("--tx", (dx * 3).toFixed(2));
+    el.style.setProperty("--ty", (-dy * 2).toFixed(2));
+    clearTimeout(el._tiltT);
+    el._tiltT = setTimeout(function () {
+      el.style.setProperty("--tx", 0);
+      el.style.setProperty("--ty", 0);
+    }, 260);
+  }
+
   function paint() {
     clearFocus();
     paintFocus();
@@ -2558,8 +2572,14 @@
     },
     onEnter: function (n, prev) {
       if (!n) return;
+      var dx = 0, dy = 0;
+      if (prev && prev.row != null && n.row != null) {
+        dx = Math.max(-1, Math.min(1, n.col - prev.col));
+        dy = Math.max(-1, Math.min(1, n.row - prev.row));
+      }
       state.row = n.row; state.col = n.col; state.wantCol = n.col;
       paint();
+      tiltTo(n.el, dx, dy);
     },
     /* 上键只上移一层：内容区 → 顶部 tab 行。
        tvOS 里 tab 行就是内容区的上一层，落点必须是"当前这颗 tab"，
