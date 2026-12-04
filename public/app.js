@@ -3075,11 +3075,30 @@
   });
 
   /* 资料库左栏：分类列表 */
+  /* 资料库/详情这类列表页的"顶到边界"反馈：和主页货架同一套（sndEdge + bump）。
+     主页的边界标签由 FSM 根据节点位置自动推，这里显式写 edge，
+     免得竖排/网格两套布局各推一套还推错。 */
+  function libBlocked(a, cur) {
+    var dir = { up: "top", down: "bottom", left: "left", right: "right" }[a];
+    if (!dir) return false;
+    var tags = (cur && cur.edge) || "";
+    if (tags.indexOf(dir) < 0) return false;
+    sndEdge();
+    bumpEdge(cur && cur.el);
+    return true;
+  }
+
   FSM.define("music.lib.cat", {
     page: "library",
     focusClass: "",
     nodes: function () {
-      return $$("#l-cats .lcat").map(function (el, i) { return { id: "c" + i, row: i, col: 0, el: el }; });
+      var n = $$("#l-cats .lcat");
+      return n.map(function (el, i) {
+        var tags = ["left"];
+        if (i === 0) tags.push("top");
+        if (i === n.length - 1) tags.push("bottom");
+        return { id: "c" + i, row: i, col: 0, el: el, edge: tags.join(" ") };
+      });
     },
     onEnter: function (n) {
       if (!n) return;
@@ -3091,7 +3110,8 @@
       if (a === "right" || a === "ok") { LIB.zone = "content"; paint(); return true; }
       if (a === "back") { closeLibrary(); return true; }
       return false;
-    }
+    },
+    onBlocked: libBlocked
   });
 
   /* 资料库内容区：卡片 5 列，歌曲/最近是竖列表 */
@@ -3102,8 +3122,16 @@
     nodes: function () {
       var els = $$("#l-content .lcard, #l-content .lrow");
       var isList = libIsList(LIB.cats[LIB.cat].k);
+      var rows = isList ? els.length : Math.ceil(els.length / COLUMNS);
       return els.map(function (el, i) {
-        return { id: "i" + i, row: isList ? i : Math.floor(i / COLUMNS), col: isList ? 0 : i % COLUMNS, el: el };
+        var r = isList ? i : Math.floor(i / COLUMNS), c = isList ? 0 : i % COLUMNS;
+        var tags = [];
+        if (r === 0) tags.push("top");
+        if (r === rows - 1) tags.push("bottom");
+        if (c === 0) tags.push("left");
+        /* 列表时每行只有一格，右边也是边界；网格时最后一列才是 */
+        if (isList || c === Math.min(COLUMNS, els.length - r * COLUMNS) - 1) tags.push("right");
+        return { id: "i" + i, row: r, col: c, el: el, edge: tags.join(" ") };
       });
     },
     onEnter: function (n) {
@@ -3118,7 +3146,8 @@
       if (a === "ok") { libActivate(); return true; }
       if (a === "left" && LIB.c === 0) { LIB.zone = "cat"; paint(); return true; }
       return false;
-    }
+    },
+    onBlocked: libBlocked
   });
 
   /* 长按菜单 */

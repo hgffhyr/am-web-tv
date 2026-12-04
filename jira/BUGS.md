@@ -167,3 +167,10 @@
   已在该层内换内容（播放页切下一首）不重复 FLIP。
 - 顺带修：资料库数据异步回来后 renderLibrary 没人重画，焦点框消失
 - 状态：已修（app.js v62 / style.css v51）
+
+### TV-2612-019 资料库顶到边界没有反馈
+- 复现：资料库分类栏第二个以后按 ↑、内容区最后一行按 ↓ / 最后一列按 →、列表行按 →
+- 期望：像主页货架一样闷响一声 + 抖一下；实际：完全没反应
+- 处理：lib.cat / lib.content 的节点显式写 edge（top/bottom/left/right），
+  两个 scope 都挂 onBlocked: libBlocked（复用 sndEdge + bumpEdge）
+- 状态：已修（app.js v63）
