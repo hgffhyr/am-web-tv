@@ -1,7 +1,7 @@
 # 压力测试报告（100 轮）
 
-脚本：`test/stress.py`（`python3 test/stress.py --rounds 100`）
-日志：`/tmp/stress100.log`　截图：`test/shots/stress-001.png` / `stress-050.png` / `stress-100.png`
+脚本：`test-script/stress-test/stress.py`（`python3 test-script/stress-test/stress.py --rounds 100`）
+日志：`/tmp/stress100.log`　截图：`test-script/shots/stress-001.png` / `stress-050.png` / `stress-100.png`
 
 ## 1. 每轮动作（全走真键盘事件，非直接调函数）
 
@@ -48,6 +48,6 @@
 
 ## 5. 与另外两套的关系
 
-- `test/e2e_cdp.py`：24 条历史 bug 回归 —— 24 / 24 通过
-- `test/e2e_contracts.py`：按四份契约 md 逐条覆盖 —— 53 / 53 通过
-- 覆盖边界与「未覆盖项」见 `test/COVERAGE.md`（8788 控制口、splash、鼠标钩子、Alt+1、任务栏图标需要 `AM-TV.exe` 才能测）
+- `test-script/e2e_cdp.py`：24 条历史 bug 回归 —— 24 / 24 通过
+- `test-script/e2e_contracts.py`：按四份契约 md 逐条覆盖 —— 53 / 53 通过
+- 覆盖边界与「未覆盖项」见 `test-script/COVERAGE.md`（8788 控制口、splash、鼠标钩子、Alt+1、任务栏图标需要 `AM-TV.exe` 才能测）

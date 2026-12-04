@@ -17,6 +17,8 @@
 前置同 e2e_cdp.py：server 8787 + stub_proxy 8790 + chromium 9337
 """
 import argparse, json, os, random, sys, threading, time
+tsys = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, tsys)
 from e2e_cdp import CDP, BASE
 import e2e_cdp
 

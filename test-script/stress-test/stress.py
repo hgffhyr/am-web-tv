@@ -10,6 +10,9 @@
 用法：python3 test/stress.py --rounds 100
 """
 import argparse, json, os, sys, time
+# 公共 CDP 客户端在上一层
+tsys = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, tsys)
 from e2e_cdp import CDP, BASE, SHOTS
 
 FRAME = "document.getElementById('appFrame')"

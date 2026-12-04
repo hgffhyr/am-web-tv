@@ -179,8 +179,8 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
   - 修两个实测出来的坑：网格左右用对象身份找当前项 → 改成按 id 比较；桌面重建时 `sync` 无条件改栈顶 → 加 scope 校验
 
 - 2026-12-04 18:05
-  - 新增契约级自动化用例 `test/e2e_contracts.py`：FSM 接口面、home/cc/pers/menu/icons 五态、`crossRowFirst`、`onBlocked`、`lvl/page` 全部真跑（CDP），53 条断言全过
-  - 覆盖矩阵与未覆盖项见 `test/COVERAGE.md`；`link()/goto()` 目前无调用点，未单测
+  - 新增契约级自动化用例 `test-script/e2e_contracts.py`：FSM 接口面、home/cc/pers/menu/icons 五态、`crossRowFirst`、`onBlocked`、`lvl/page` 全部真跑（CDP），53 条断言全过
+  - 覆盖矩阵与未覆盖项见 `test-script/COVERAGE.md`；`link()/goto()` 目前无调用点，未单测
 
 - 2026-12-04 19:10
   - 压测发现的接入层问题（不在 FSM 本体）：`fsmAlign()` 稳定态没给 `music.grid` 同步 nodeId，导致 state 与状态机节点不一致、方向键按旧节点算边。修在 `public/app.js`，FSM 接口行为未变

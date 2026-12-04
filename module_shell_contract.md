@@ -187,12 +187,12 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
     3. 动画令牌统一到文档：`--dur-focus .28s` / `--ease-focus cubic-bezier(.32,.72,0,1)` / `--dur-page .34s`，与音乐模块同一套曲线，禁止再写零散时长。
     4. 尊重系统「减弱动态效果」：`prefers-reduced-motion: reduce` 下关闭缩放与位移，只保留焦点样式（tvOS 同一行为）。
   - `openMusic()` / `backHome()` 里补 `syncHeroVis()`：应用盖上来或退回桌面时 Top Shelf 立刻让位/复位，不等下一次焦点移动。
-  - 新增回归脚本 `test/e2e_cdp.py`（CDP）：按 `module_music_contract.md` 与本文档记录过的 bug 逐条断言，输出 `test/shots/*.png`。实测 24/24 通过、无页面异常。
+  - 新增回归脚本 `test-script/e2e_cdp.py`（CDP）：按 `module_music_contract.md` 与本文档记录过的 bug 逐条断言，输出 `test-script/shots/*.png`。实测 24/24 通过、无页面异常。
   - 注意：桌面「打开 App」挂在 **keyup** 上（按住 600ms 是长按菜单），自动化测试必须补发 keyup，只发 keydown 会得到"按 Enter 没反应"的假失败。
 
 - 2026-12-04 18:05
-  - 契约用例（`test/e2e_contracts.py`）覆盖：`/json/ping`、`/json/alive`（SSE）、`/json/minimize`、`/json/aerial/show` 的三字段返回、进应用/回桌面 nocursor、F11 拦截——全过
-  - 8788 控制口、启动过渡层、鼠标钩子、`Alt+1`、任务栏图标、WebView2 内核回落需要 `AM-TV.exe`，云主机无法覆盖，见 `test/COVERAGE.md` 的"未覆盖"清单
+  - 契约用例（`test-script/e2e_contracts.py`）覆盖：`/json/ping`、`/json/alive`（SSE）、`/json/minimize`、`/json/aerial/show` 的三字段返回、进应用/回桌面 nocursor、F11 拦截——全过
+  - 8788 控制口、启动过渡层、鼠标钩子、`Alt+1`、任务栏图标、WebView2 内核回落需要 `AM-TV.exe`，云主机无法覆盖，见 `test-script/COVERAGE.md` 的"未覆盖"清单
 
 ## 7. 主页交互（2026-12-04 晚）
 - **单行主屏**：`EFFECTIVE_COLS` 在 `build()` 里按可见 App 数自适应（上限 9），全部 App 摆同一排，不再往 `#grid` 折行；`SETTINGS.cols/rows` 仍钉死为 5/1，只作磁贴尺寸基准。
@@ -218,7 +218,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - **操作**：←→ 选卡，Enter 切换（`swActivate()`：先关浮层再 `openMusic`/`openTool`，走正常推入动画）；**Home / Escape / Backspace / 浏览器返回键关闭**（用户确认：长按 Home 开、Home 或返回关）。keydown 最前拦截（saver 守卫之后、其它按键之前），`swOpen` 为 true 时按键不落到主页/App。
 - **卡片关闭**：本轮不做单卡关闭（tvOS 是上滑手势，本项目只有方向键，用户未批方案）；退出 App 即从 `RUNNING` 摘除。
 - 风险点：切换器打开时必须屏蔽主页焦点移动与 App 内按键；`RUNNING` 仅内存态，刷新后重置为仅 Apple Music。
-- 证据：`test/shots/home-21-switcher.png`
+- 证据：`test-script/shots/home-21-switcher.png`
 
 版本记录
 - 2026-12-05 01:20 App 切换器（长按 Home 开 / Home 或返回关 / Enter 切换）；音乐页 3D 视差同批（见 `module_music_contract.md`）；e2e 24/24、contracts 53/53、stress 1 轮 0 失败

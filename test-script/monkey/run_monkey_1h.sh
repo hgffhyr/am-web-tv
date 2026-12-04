@@ -3,6 +3,7 @@
 # 用法：bash test/run_monkey_1h.sh [起始 seed] [秒数]
 set -u
 cd "$(dirname "$0")"
+export PYTHONPATH="$(cd .. && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 SEED=${1:-11}
 SECS=${2:-3600}
 LOG=/tmp/monkey1h.log

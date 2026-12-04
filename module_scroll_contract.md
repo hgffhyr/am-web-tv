@@ -67,5 +67,5 @@ row.setTarget(-560);                 // 行内横向平移
 - 2026-12-04 02:30 新建：Apple 弹簧滚动引擎，替代 CSS transition 方案；纵向 `#inner`、每行横向各一个实例，统一 `response=0.42 / damping=1`
 
 - 2026-12-04 18:05
-  - 契约用例 `test/e2e_contracts.py` 覆盖：模块注册、`forEl` 同实例、`registry`、`setTarget` 收敛到 target（moving=false）、`jumpTo` 落位、`style.css` 无 `#inner/.row` transform 过渡——全过
+  - 契约用例 `test-script/e2e_contracts.py` 覆盖：模块注册、`forEl` 同实例、`registry`、`setTarget` 收敛到 target（moving=false）、`jumpTo` 落位、`style.css` 无 `#inner/.row` transform 过渡——全过
   - `sync()/stop()` 无调用点，未单测；"不过冲"只按终点判等

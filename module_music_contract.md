@@ -53,7 +53,7 @@
 - 触发点：`music.grid.onEnter(n, prev)` 按 `n.col-prev.col` / `n.row-prev.row` 算方向后调用，只在货架内移动时倾斜，跨行/换层不动。
 - 视觉：`.card.focus`（perspective 1000px，rotateX ±3° / rotateY ±2°，scale 1.045）、`.trow.focus`（perspective 1400px，±1.5° / ±0.8°，scale 1.015）；缓动 0.28s / 0.24s，曲线同 `--ease-focus`。
 - 约束：只写自定义属性 `--tx/--ty`，不碰 `transform`（行位移归 ScrollEngine）；`style.css?v=44`、`app.js?v=53`。
-- 证据：`test/shots/music-15-tilt.png`、`test/shots/music-16-tilt-row.png`
+- 证据：`test-script/shots/music-15-tilt.png`、`test-script/shots/music-16-tilt-row.png`
 
 ## 7. 版本记录
 - 2026-12-03 23:20
@@ -254,13 +254,13 @@
   - 新增 `APPLE_TV_PARITY.md`：列出与 tvOS 标准不一致的项（顶部行混排、首栏上键、退出确认、搜索临时层、播放列表层级等）。
 
 - 2026-12-04 18:05
-  - 契约用例（`test/e2e_contracts.py`）：`/json/now-playing` GET/POST/`at` 取新、返回语义、搜索结果、资料库落点、边界 blocked、重进黑屏全部覆盖并通过；`test/e2e_cdp.py` 24 条历史 bug 回归同样全过
+  - 契约用例（`test-script/e2e_contracts.py`）：`/json/now-playing` GET/POST/`at` 取新、返回语义、搜索结果、资料库落点、边界 blocked、重进黑屏全部覆盖并通过；`test-script/e2e_cdp.py` 24 条历史 bug 回归同样全过
   - 未覆盖：`restoreLast()` 真实出声（替身环境无音源）
 
 - 2026-12-04 19:10
   - 修压测暴露的真 bug：`fsmAlign()` 的「稳定态」分支只在 `music.player` 时 `FSM.sync()`，`music.grid` 被漏掉。搜索结果 / 资料库 / 账号这些老分支是直接改 `state.row/col` 的，于是状态机停在旧节点（如 `g0_2`），下一次方向键按旧位置算边——实测「搜索结果里按上键，焦点原地不动、trace 是 `g0_2>g0_2 edge:*:up`」。
   - 现在 `music.grid` 也每次对齐 `nodeId` 到 `state.row/col`，与 §6.7 的约定一致；`index.html` 的 `app.js?v` 升到 50。
-  - 复测：搜索结果里上键 → 落 `g0_2`（搜索 tab）；100 轮压测见 `test/STRESS.md`。
+  - 复测：搜索结果里上键 → 落 `g0_2`（搜索 tab）；100 轮压测见 `test-script/STRESS.md`。
 
 - 2026-12-05 00:30
   - **删掉「退出 Apple Music？」确认框**，完全对齐 tvOS：焦点在顶部「播放列表」这一项按返回 = 直接回主屏。
@@ -269,4 +269,4 @@
 
 - 2026-12-05 01:20
   - 货架焦点加 3D 视差（见 §6.1）：`.card.focus` / `.trow.focus` 按方向倾斜，`tiltTo()` 在 `music.grid.onEnter` 里触发；`style.css?v=44`、`app.js?v=53`。
-  - 实测：卡片焦点倾斜 `rotateX/Y` 非零（`test/shots/music-15-tilt.png`），列表行同样生效；e2e 24/24、contracts 53/53。
+  - 实测：卡片焦点倾斜 `rotateX/Y` 非零（`test-script/shots/music-15-tilt.png`），列表行同样生效；e2e 24/24、contracts 53/53。

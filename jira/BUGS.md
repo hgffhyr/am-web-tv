@@ -1,13 +1,13 @@
 # JIRA 缺陷单（TV for windows / am-web-tv）
 
-维护规则：单文件按月滚；编号 `TV-YYMM-NNN`；状态：待定 / 已修 / 不修 / 观察。本文件同时是**写测试用例的唯一依据文档**，用例脚本在 `test/`，覆盖矩阵在 `test/COVERAGE.md`。
+维护规则：单文件按月滚；编号 `TV-YYMM-NNN`；状态：待定 / 已修 / 不修 / 观察。本文件同时是**写测试用例的唯一依据文档**，用例脚本在 `test/`，覆盖矩阵在 `test-script/COVERAGE.md`。
 
 当前基线：`main` 分支，`public/index.html` → `style.css?v=44` / `app.js?v=53`。
 
 | 环境 | 说明 |
 | --- | --- |
 | 运行 | `node server.js`（8787，`AM_PORT` 可改）+ `netease/node_modules/NeteaseCloudMusicApi/app.js`（3000） |
-| 测试 | `python3 test/stub_proxy.py`（8790 替身 API）+ `chromium --headless=new --remote-debugging-port=9337 --remote-allow-origins=* --user-data-dir=/tmp/cdp-e2e` |
+| 测试 | `python3 test-script/stub_proxy.py`（8790 替身 API）+ `chromium --headless=new --remote-debugging-port=9337 --remote-allow-origins=* --user-data-dir=/tmp/cdp-e2e` |
 | 入口 | 主页 `/`（`home.html`，Aerial）、音乐页 `/music`（`index.html`） |
 | 测试口径 | 脚本写好、整轮跑一遍即可，稳定复跑由测试同学执行。**禁止同时跑两个测试进程**（见 TV-2612-007） |
 
@@ -21,9 +21,9 @@
 - 期望：退场请求一旦发起，重入被拒；返回键在任何时刻都能回到主屏。
 - 实际：应用壳被重新盖上，可见画面留在 App 内，用户视角就是「返回键失灵」。
 - 影响范围：主页 `backHome()` / `openApp()` 退场窗口。
-- 证据：`test/shots/home-19-return.png`（正常缩回）、探针 B3（退场锁内 Enter 不再重入）。
+- 证据：`test-script/shots/home-19-return.png`（正常缩回）、探针 B3（退场锁内 Enter 不再重入）。
 - 状态：已修（`fc83636`）。修法：新增 `closingApp` 退场锁，300ms 内 `openApp()` 直接返回；170ms 摘 `on`。
-- 关联用例：`test/e2e_cdp.py`「退出回桌面但磁贴缩回动画在播」「退场期重入不盖回」；`test/stress.py` 第 7 步。
+- 关联用例：`test-script/e2e_cdp.py`「退出回桌面但磁贴缩回动画在播」「退场期重入不盖回」；`test-script/stress-test/stress.py` 第 7 步。
 
 ### TV-2612-002｜切换页面时 `/log/keys` 产生 Uncaught (in promise)
 - 严重级：P2
@@ -32,7 +32,7 @@
 - 实际：控制台一条 `Uncaught (in promise) TypeError: Failed to fetch`。
 - 影响范围：`public/app.js` `klogFlush()`。
 - 状态：已修（`d6bc954`，`app.js?v=51`）。修法：补 `.catch(()=>{})`。
-- 关联用例：`test/e2e_cdp.py` 的 console error 归零断言。
+- 关联用例：`test-script/e2e_cdp.py` 的 console error 归零断言。
 
 ### TV-2612-003｜搜索结果里按上键，焦点落在旧节点（tab 未跟着对齐）
 - 严重级：P2
@@ -40,9 +40,9 @@
 - 期望：焦点回搜索 tab（`#2`），`fsmAlign` 与实际焦点一致。
 - 实际：视觉焦点回 tab，但 FSM 仍记在 `music.grid`，下一次方向键行为错乱。
 - 影响范围：`app.js` `fsmAlign()` 未同步 `music.grid`。
-- 证据：`test/shots/06-search-up.png`
+- 证据：`test-script/shots/06-search-up.png`
 - 状态：已修（`ba87c59`）。修法：`fsmAlign` 内同步 `music.grid` 的 row/col。
-- 关联用例：`test/e2e_cdp.py`「搜索结果上键回搜索 tab」；`test/stress.py` 第 6 步。
+- 关联用例：`test-script/e2e_cdp.py`「搜索结果上键回搜索 tab」；`test-script/stress-test/stress.py` 第 6 步。
 
 ### TV-2612-004｜单行主屏下第 10 个 App 不可见、无法聚焦
 - 严重级：P2（边界；当前默认 5 个 App 不触发）
@@ -50,9 +50,9 @@
 - 期望：单行铺满后要么横向可滚动，要么明确拒绝继续添加并给提示。
 - 实际：`EFFECTIVE_COLS` 上限 9，`#plateRow` 只渲染 9 块；超出的进隐藏 `#grid`（`#tv` 无 `gridmode`），用户看不到也移不到，等于数据丢失。
 - 影响范围：`home.html` `EFFECTIVE_COLS` / `build()` / `metrics()`。
-- 证据：`test/shots/bug-b1-many-apps.png`（plate 9 块 / grid 内 3 块残留）。
+- 证据：`test-script/shots/bug-b1-many-apps.png`（plate 9 块 / grid 内 3 块残留）。
 - 状态：待定（需产品定：横向滚动 or 上限提示）。
-- 关联用例：`test/probe_bugs.py` B1。
+- 关联用例：`test-script/probe_bugs.py` B1。
 
 ### TV-2612-005｜编辑态移动 App 后按返回：顺序已保存，且直接退出编辑态
 - 严重级：P3（语义待确认）
@@ -61,14 +61,14 @@
 - 实际：顺序不回滚（`影视,Apple Music,…` 被保存），同时 `editing` 变 false，一步退出到正常态，没有「先退出移动模式、再退编辑态」的中间层。
 - 影响范围：`home.html` `moveSwap()` / 返回键分支 / 编辑态状态机。
 - 状态：待定（等产品确认 a/b）。
-- 关联用例：`test/probe_bugs.py` B5。
+- 关联用例：`test-script/probe_bugs.py` B5。
 
 ### TV-2612-006｜测试脚本读到旧 `app.js`，改了不生效（假失败）
 - 严重级：P2（测试基建）
 - 复现：改 `app.js` 但没改 `?v=` 编号 → 跑 e2e，断言按旧逻辑全挂；或 CDP 复用页面缓存 `index.html`。
 - 期望：每次运行都拿磁盘最新代码。
 - 实际：Chrome 对 `index.html` 启发式缓存 + iframe 内 `app.js?v=NN` 未变，测试跑的是旧脚本。
-- 影响范围：`test/e2e_cdp.py` `CDP.__init__`。
+- 影响范围：`test-script/e2e_cdp.py` `CDP.__init__`。
 - 状态：已修。修法：`Network.enable` + `Network.setCacheDisabled(true)`；同时约定**每次改 app.js/style.css 必须同步递增 `index.html` 的 `?v=`**。
 - 关联用例：所有 iframe 内断言。
 
