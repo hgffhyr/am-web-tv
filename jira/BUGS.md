@@ -236,3 +236,16 @@
 - 验证：切分类时 scale .97 → .9946 → .9986 → 1，opacity 0 → .82 → .95 → 1，约 300ms；
   e2e_cdp 24/24
 - 状态：已修（style.css v54）
+
+### TV-2612-025 进推荐歌单时闪一帧音乐主页
+- 复现：音乐页 → 推荐歌单 → 选中任一歌单按 Enter
+- 现象：磁贴 FLIP 刚结束，整页又淡入一遍，中间露出底下货架（看起来像闪了一帧主页）
+- 原因：tilePush 演完（520ms）会摘掉 .tilepush，此时 #detail.on 的默认
+  pushIn 从 0% 重新起播（opacity 0 → 1、translateX 2.6%，340ms）。
+  逐帧记录证实：689ms 时 animationName 从 tileIn 变 pushIn、opacity 掉到 0.37
+- 处理：FLIP 收尾时改挂 .settled（`#detail.settled.on` 等 5 个层 animation:none!important），
+  把默认动画钉死；panelIn 里只有 !wasOn（真正的新一次打开）才摘 .settled，
+  panelOut 落地时也一并摘掉，下一次从非磁贴来源打开仍走 pushIn
+- 验证：入场 tileIn → 566ms 起 on settled / animation none / opacity 1，不再二次淡入；
+  返回后再进仍走 tileIn；e2e_cdp 24/24
+- 状态：已修（app.js v65 / style.css v55）

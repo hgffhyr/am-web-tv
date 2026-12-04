@@ -756,6 +756,10 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
    替代默认的 pushIn；演完 JS 摘掉 .tilepush，动画自然回到 pushIn */
 #detail.tilepush.on,#player.tilepush.on,#library.tilepush.on,#s-page.tilepush.on,#pl.tilepush.on{
   animation:tileIn .48s cubic-bezier(.32,.72,0,1) both!important}
+/* 磁贴 FLIP 演完：把默认的 pushIn 钉死，否则摘掉 .tilepush 的一瞬间
+   pushIn 会从 opacity 0 重新起播，出现"整页又淡入一遍"的闪帧 */
+#detail.settled.on,#player.settled.on,#library.settled.on,#s-page.settled.on,#pl.settled.on{
+  animation:none!important}
 @keyframes tileIn{
   0%{transform:translate3d(var(--tile-x,0),var(--tile-y,0),0) scale(var(--tile-s,1));opacity:0}
   32%{opacity:1}

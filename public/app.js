@@ -123,7 +123,11 @@
     el.classList.add("tilepush");
     clearTimeout(el._tileT);
     el._tileT = setTimeout(function () {
+      /* 摘掉 .tilepush 后，默认的 pushIn 会从 0% 重新起播——表现为整页再淡入一遍，
+         也就是"闪一帧音乐主页"。补一个 .settled 把默认动画钉死，
+         等下一次真正从这个来源以外的地方打开时（panelIn 里 !wasOn）再放开 */
       el.classList.remove("tilepush");
+      el.classList.add("settled");
       el.style.removeProperty("--tile-x");
       el.style.removeProperty("--tile-y");
       el.style.removeProperty("--tile-s");
@@ -137,6 +141,7 @@
     clearTimeout(panelTimers[id]);
     var wasOn = el.classList.contains("on");
     el.classList.remove("out");
+    if (!wasOn) el.classList.remove("settled");   /* 新一次打开：允许默认 pushIn 起播 */
     el.classList.add("on");
     /* 已经在这一层里换内容（播放页里切下一首、详情页里换专辑）就不要 FLIP，
        否则整页会按那颗按钮的尺寸缩一下，看着像闪 */
@@ -157,6 +162,7 @@
     clearTimeout(panelTimers[id]);
     panelTimers[id] = setTimeout(function () {
       el.classList.remove("on", "out");
+      el.classList.remove("settled");
     }, Math.max(ms || 0, 380));
   }
   function fmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
