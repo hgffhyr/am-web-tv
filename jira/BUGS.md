@@ -174,3 +174,12 @@
 - 处理：lib.cat / lib.content 的节点显式写 edge（top/bottom/left/right），
   两个 scope 都挂 onBlocked: libBlocked（复用 sndEdge + bumpEdge）
 - 状态：已修（app.js v63）
+
+### TV-2612-020 资料库入场动画要回到今天 03:55 那版（不要横移）
+- 复现：资料库 tab 按 Enter 进资料库
+- 期望：像 26ae402（12-04 03:55）那版一样纯交叉淡化；实际：d53366b 起并入
+  了 pushIn（整页 translateX 2.6%），整块内容被"推"进来，卡片网格显得发飘
+- 处理：#library 从 pushIn/pushOut 选择器里摘出来，单独沿用 375 行的
+  panelIn（.34s，--ease-page）与对称的 panelOut；内容块仍是 libIn .24s 淡入
+  详情/播放页/账号/菜单/搜索页继续走 pushIn，不受影响
+- 状态：已修（style.css v52）

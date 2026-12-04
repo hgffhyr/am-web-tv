@@ -744,7 +744,10 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   0%{opacity:1;transform:none}
   100%{opacity:0;transform:translateX(-1.4%)}
 }
-#detail.on,#player.on,#library.on,#account.on,#menu.on,#s-page.on{
+/* 资料库不跟这一套横移：它是一整页内容（左分类 + 右网格/列表），
+   2.6% 的平移会把整块内容"推"进来，跟卡片网格的静态感打架；
+   回到 tvOS 分层页里最稳的那一版——纯交叉淡化（见上面 #library.on 的 panelIn） */
+#detail.on,#player.on,#account.on,#menu.on,#s-page.on{
   animation:pushIn var(--dur-page) var(--ease-page) both}
 /* 从磁贴长出来的那一层：用源卡片的矩形做一次 FLIP（变量由 JS 写在元素上），
    替代默认的 pushIn；演完 JS 摘掉 .tilepush，动画自然回到 pushIn */
@@ -755,8 +758,10 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   32%{opacity:1}
   100%{transform:none;opacity:1}
 }
-#detail.on.out,#player.on.out,#library.on.out,#account.on.out,#menu.on.out,#s-page.out{
+#detail.on.out,#player.on.out,#account.on.out,#menu.on.out,#s-page.out{
   animation:pushOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
+/* 资料库退场也对称地只做淡化，不反向轻移 */
+#library.on.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
 /* 全屏页面（播放页 / 资料库 / 歌单 / 详情）本身不透明、完全盖住底层，
    所以底层绝不压暗：这些页面和货架同属 #stage 子树，压 #stage 等于把页面
    自己也拉暗——之前播放页/资料库/歌单发黑就是这个原因。交叉只发生在覆盖层。
