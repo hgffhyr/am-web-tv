@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+data/
+logs/
+out/
+netease/node_modules/

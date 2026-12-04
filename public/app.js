@@ -2984,7 +2984,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(b),
         keepalive: true
-      });
+      }).catch(function () { /* 页面卸载/切页时这个 POST 会被 abort，不算错误 */ });
     } catch (e) {}
   }
   function klogPush(o) {
