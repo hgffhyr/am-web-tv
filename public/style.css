@@ -817,7 +817,10 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   40%{box-shadow:0 0 0 4px #fff,0 0 0 18px rgba(52,193,174,.5)}
   100%{box-shadow:0 0 0 4px #fff,0 0 0 4px rgba(52,193,174,0)}
 }
-.card.bump,.trow.bump,.pill .tab.bump,.qcard.bump,.pl-card.bump,.lcard.bump,#detail .btn.bump,#detail .tr.bump{
+.card.bump,.trow.bump,.pill .tab.bump,.qcard.bump,.pl-card.bump,.lcard.bump,
+/* 资料库左栏分类（专辑/歌曲/最近喜欢）与列表行：边界反馈也要看得见，
+   不只是响一声——之前 libBlocked 已经在调 bumpEdge，但样式漏了这两个选择器 */
+.lcat.bump,.lrow.bump,#detail .btn.bump,#detail .tr.bump{
   animation:bumpRing .22s ease;
 }
 /* 沉浸态（播放页）鼠标隐藏：body.nocursor 由 app.js 加/去 */

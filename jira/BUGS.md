@@ -197,3 +197,12 @@
 - 验证：入场 40 帧采样 壳 opacity 0→.30→.47→.70→.87→1、scale .99→.993→.995→.997→1，
   磁贴 scale 1.2→1.3→1.4→1.6 同步放大；退出仍 tvReturn 2.24→…、壳 op .80→0；退出后重进正常
 - 状态：已修（home.html）
+
+### TV-2612-022 资料库左栏「专辑 / 歌曲 / 最近喜欢」按到边界没有弹跳
+- 复现：资料库 → 分类栏任一项，首项按 ↑ / 末项按 ↓
+- 期望：像主页货架一样响一声 + 闪一圈青边；实际：只有声音，没有视觉
+- 原因：libBlocked 一直在调 bumpEdge（bump class 挂得上），但 style.css 的
+  bumpRing 选择器里只有 .lcard，漏了 .lcat / .lrow，class 加了也不会动
+- 处理：bumpRing 选择器补 .lcat.bump、.lrow.bump（列表行顺带一起修）
+- 验证：末项按 ↓ / 首项按 ↑ 时 box-shadow 走到 white 4px + 青色光晕，截图可见
+- 状态：已修（style.css v53）
