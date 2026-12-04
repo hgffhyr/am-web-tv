@@ -174,3 +174,7 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
   - 元素改成 `data-focus` 标记、按 id 成图：`tile` / `.ccBtn` / `.ccSlider` / `.ccWide` / `.pRow` / `.mItem` / `.cand` 都带上
   - 音乐页 10 个状态登记；`mode → 状态` 在按键时对齐，`state.mode = ...` 的 30 处赋值一处没动
   - 修两个实测出来的坑：网格左右用对象身份找当前项 → 改成按 id 比较；桌面重建时 `sync` 无条件改栈顶 → 加 scope 校验
+
+- 2026-12-04 18:05
+  - 新增契约级自动化用例 `test/e2e_contracts.py`：FSM 接口面、home/cc/pers/menu/icons 五态、`crossRowFirst`、`onBlocked`、`lvl/page` 全部真跑（CDP），53 条断言全过
+  - 覆盖矩阵与未覆盖项见 `test/COVERAGE.md`；`link()/goto()` 目前无调用点，未单测

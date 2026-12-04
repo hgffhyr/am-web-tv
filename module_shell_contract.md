@@ -186,3 +186,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - `openMusic()` / `backHome()` 里补 `syncHeroVis()`：应用盖上来或退回桌面时 Top Shelf 立刻让位/复位，不等下一次焦点移动。
   - 新增回归脚本 `test/e2e_cdp.py`（CDP）：按 `module_music_contract.md` 与本文档记录过的 bug 逐条断言，输出 `test/shots/*.png`。实测 24/24 通过、无页面异常。
   - 注意：桌面「打开 App」挂在 **keyup** 上（按住 600ms 是长按菜单），自动化测试必须补发 keyup，只发 keydown 会得到"按 Enter 没反应"的假失败。
+
+- 2026-12-04 18:05
+  - 契约用例（`test/e2e_contracts.py`）覆盖：`/json/ping`、`/json/alive`（SSE）、`/json/minimize`、`/json/aerial/show` 的三字段返回、进应用/回桌面 nocursor、F11 拦截——全过
+  - 8788 控制口、启动过渡层、鼠标钩子、`Alt+1`、任务栏图标、WebView2 内核回落需要 `AM-TV.exe`，云主机无法覆盖，见 `test/COVERAGE.md` 的"未覆盖"清单
