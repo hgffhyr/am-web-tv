@@ -10,7 +10,8 @@ test-script/
 ├── stub_proxy.py         替身 API（8790）：登录态 / 首页 / 搜索，摆脱真实网易云
 ├── shot_sw.py            切换器截图
 ├── shot_tilt.py          3D 视差截图
-├── HANDOVER.md           本文件：起环境、跑法、假失败清单
+├── SETUP.md              从零搭测试环境（测试同学先看这个）
+├── HANDOVER.md           本文件：目录结构、跑法、假失败清单
 ├── COVERAGE.md           覆盖矩阵 + 未覆盖清单
 ├── STRESS.md             100 轮压测报告
 ├── shots/                用例产出的截图证据
@@ -24,6 +25,8 @@ test-script/
 `stress-test/` 与 `monkey/` 里的脚本会自己把上一层加进 `sys.path`，直接 `python3 test-script/stress-test/stress.py` 跑即可，不用 `cd`。
 
 `test/` 下遗留的 `probe-*.js`、`diag-*.js` 是历史上一次性排查脚本，不再维护，别当用例用。
+
+> 从零搭环境（装依赖、起进程、校验、故障对照）见 **[SETUP.md](SETUP.md)**，本文只讲目录与跑法。
 
 ## 一、起环境（三个进程，缺一不可）
 

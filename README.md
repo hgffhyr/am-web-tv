@@ -411,3 +411,7 @@ node test\regression.js
 - R9 会临时改内存里的 `SETTINGS.saverSec`（不落盘），跑完自己复原。
 - 无头 Edge 解不了 H.264，播放器只验证到 UI 层，实际解码得在真窗口看。
 - 窗口小于约 1200×700 时整屏截图会全黑，诊断脚本一律用 1600×900。
+
+## 测试
+
+测试脚本在 `test-script/`，环境搭建步骤见 **`test-script/SETUP.md`**，用例与覆盖见 `test-script/HANDOVER.md`、`test-script/COVERAGE.md`，缺陷单在 `jira/BUGS.md`。

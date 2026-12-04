@@ -15,7 +15,7 @@ import websocket
 
 PORT = int(os.environ.get("CDP_PORT", "9337"))
 BASE = os.environ.get("APP_BASE", "http://127.0.0.1:8790")
-SHOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")
+SHOTS = os.environ.get("SHOTS_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")
 os.makedirs(SHOTS, exist_ok=True)
 
 RESULT = []
