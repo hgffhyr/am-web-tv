@@ -230,6 +230,12 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   transition:transform var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus) var(--ease-focus),background var(--dur-focus) var(--ease-focus)}
 #detail .btn.primary{background:#fa2d48}
 #detail .btn.focus{transform:scale(1.05);box-shadow:0 0 0 3px #fff}
+/* 曲目区入场：整块微缩放落位（和资料库 libIn 同一条曲线、同一档 0.97→1）。
+   tvOS 语义：一块内容整体落位，不逐行错峰。注意只能用独立的 scale 属性，
+   #d-inner 的 transform 归弹簧滚动所有，碰它会跟滚动位移打架 */
+@keyframes trkIn{from{opacity:0;scale:.97}to{opacity:1;scale:1}}
+#detail.on .tracks{animation:trkIn .3s var(--ease-page) both;transform-origin:0 0}
+@media (prefers-reduced-motion: reduce){ #detail.on .tracks{animation:none!important} }
 /* 曲目列表：滚动交给弹簧（#d-inner 平移），容器本身不再溢出滚动，
    所以也不会有系统那条白色滚动条 */
 #detail .tracks{flex:1;overflow:hidden;margin-top:18px;padding-right:12px}

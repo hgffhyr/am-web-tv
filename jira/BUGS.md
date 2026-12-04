@@ -267,3 +267,9 @@
 - 根因：`spKeepVisible()` 只做「贴边就滚」：`target = vh - h - y / -y`，滚动位置是任意值，视口顶部和行边界没对齐。
 - 修法：改成整行对齐（tvOS 列表语义）。用相邻两行 `offsetTop` 差算 `step`，`fit = floor(vh/step)` 算一屏能放几整行；视口顶部按行号取整（`round(-pos/step)`），目标在上方就贴顶、在下方就贴底，再 `setTarget(-row*step)`，并夹到 `maxRow` 防止越界。
 - 验证：14 条结果下逐行下移，transform 全是 -82 的整数倍（-76→-158→-240→…→-568，行高 76 + 间距 6），每行完整可见；回上同样对齐；e2e 24/24。app.js → v68。
+
+## TV-2612-029 歌单详情的曲目区加入场落位动画
+- 需求：截图绿框圈住歌单详情的曲目列表区，要求这一块也有弹出动画。
+- 做法：`@keyframes trkIn{from{opacity:0;scale:.97}to{opacity:1;scale:1}}`，`#detail.on .tracks{animation:trkIn .3s var(--ease-page) both;transform-origin:0 0}`。与资料库 `libIn` 同一条曲线、同一档 0.97→1，整块一起动、不逐行错峰（tvOS 语义）。从左上角起落，像从第一行"长"出来。
+- 关键坑：只能用独立的 `scale` 属性，#d-inner 的 transform 归弹簧滚动，碰它会按方向键时整块跳动。动画挂在 `.tracks` 上，`#detail` 每次 `.on` 才起播，滚动/换焦点/画焦点都不会重播。
+- 验证：开场 opacity 0→.31→.82→.97→1、scale .97→.9946→.999→1（约 320ms）；↓×4 无二次 animationstart；关掉重开再播一次；reduced-motion 下关闭。e2e 24/24。style.css → v56。
