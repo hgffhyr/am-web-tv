@@ -249,3 +249,9 @@
 - 验证：入场 tileIn → 566ms 起 on settled / animation none / opacity 1，不再二次淡入；
   返回后再进仍走 tileIn；e2e_cdp 24/24
 - 状态：已修（app.js v65 / style.css v55）
+
+## TV-2612-026 从分类栏进右侧内容区，内容整块重刷
+- 现象：资料库左栏停在「专辑」按 → 进右侧时，网格淡入+缩放重播一遍（"从红框进绿框就刷新"）。
+- 根因：`music.lib.cat.onEnter` 无条件 `renderLibrary()`。进入内容区时 `fsmAlign()` 收栈重建（`FSM.pop()` → 再 push），重入同名 scope 触发 `onEnter` → 重建 DOM → `.lgrid/.llist` 的 `libIn` 从 scale .97 / opacity 0 重播。
+- 修法：`onEnter` 里比对 `LIB.cat === cat && LIB.drawn === cat`，是同一个分类就直接返回，不重建、不清 r/c；`renderLibContent()` 里写 `LIB.drawn = LIB.cat`。真正切分类（↑↓）才重建。
+- 验证：→ 进内容区 op/scale 恒 1、无 childList 变更；← 回分类栏同样不重建；↓ 换分类仍 libIn .97→1。e2e 24/24。app.js → v66。

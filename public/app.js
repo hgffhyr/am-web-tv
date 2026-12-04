@@ -1880,6 +1880,7 @@
 
   function renderLibContent() {
     var cat = LIB.cats[LIB.cat].k;
+    LIB.drawn = LIB.cat;      /* 记下右侧内容现在画的是哪个分类，切分类才重建 */
     var box = $("#l-content");
     var items = LIB.items = libItems(cat);
     box.classList.toggle("list", libIsList(cat));
@@ -3108,7 +3109,12 @@
     },
     onEnter: function (n) {
       if (!n) return;
-      LIB.cat = +String(n.id).slice(1) || 0;
+      var cat = +String(n.id).slice(1) || 0;
+      /* 同一个分类：只可能是"从右侧内容区按了 ← 回来"或者状态机收栈时重入。
+         这时绝不能重建 —— 重建会让 .lgrid/.llist 的 libIn 重播一遍，
+         表现就是"一进内容区右侧整块刷新"，而且会把 focus 位置清零 */
+      if (LIB.cat === cat && LIB.drawn === cat) return;
+      LIB.cat = cat;
       LIB.filter = ""; LIB.r = 0; LIB.c = 0;
       renderLibrary();
     },
