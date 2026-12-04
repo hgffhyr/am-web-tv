@@ -498,9 +498,17 @@
     /* 落点规则：一行一个位置，永远对齐到标题下沿往下一点点。
        同一行左右移动时 pos.y 不变 → 目标不变 → 根本不会滚；
        换行时滚动量正好等于行高差，速度自然一致，也不会贴在屏幕最下沿。 */
-    var topPad = PAD_TOP + headH;
-    y = topPad - pos.y;
-    if (y > 0) y = 0;
+    /* 第一个货架永远回 0：它本来就在自然位置（标题就在顶栏下面），
+       再按公式算会算出个负值，把整屏往上顶一下——就是"从 tab 栏按 ↓
+       到推荐歌单有个上移动画、按 ↑ 又不还原"的那个距离。 */
+    var firstShelf = inner.firstElementChild;
+    if (shelf && shelf === firstShelf) {
+      y = 0;
+    } else {
+      var topPad = PAD_TOP + headH;
+      y = topPad - pos.y;
+      if (y > 0) y = 0;
+    }
     var maxUp = Math.max(0, inner.scrollHeight - vh + PAD_BOTTOM);
     if (-y > maxUp) y = -maxUp;
 
