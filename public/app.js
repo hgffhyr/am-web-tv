@@ -2599,17 +2599,28 @@
     }
     return spScroll;
   }
+  /* 结果区滚动：整行对齐（tvOS 列表语义）。
+     以前是"贴边就滚"：一行只露出一小条也会停在半行位置，看起来就是
+     "磁贴显示不全"。现在把视口顶部对齐到行边界，要么整行在，要么整行不在 */
+  function spRowStep(rows, h) {
+    return rows.length > 1 ? (rows[1].offsetTop - rows[0].offsetTop) : (h + 6);
+  }
   function spKeepVisible(el) {
     var box = $("#s-body"); if (!box || !el) return;
     var sc = spScroller(); if (!sc) return;
-    var vh = box.clientHeight, h = el.offsetHeight;
-    var cur = sc.pos(), y = el.offsetTop;      /* wrap 内布局位置，不受滚动位移影响 */
-    var top = y + cur, bottom = top + h;
-    var target = cur;
-    if (top < 0) target = -y;
-    else if (bottom > vh) target = vh - h - y;
-    if (target > 0) target = 0;
-    sc.setTarget(target);
+    var vh = box.clientHeight;
+    var rows = spRowEls();
+    var i = rows.indexOf(el);
+    if (i < 0) i = 0;
+    var step = spRowStep(rows, el.offsetHeight) || (el.offsetHeight + 6);
+    var fit = Math.max(1, Math.floor(vh / step));      /* 一屏能放下几整行 */
+    var curRow = Math.round(-sc.pos() / step);         /* 视口顶部现在落在第几行 */
+    var row = curRow;
+    if (i < curRow) row = i;                            /* 目标在上方：贴顶 */
+    else if (i >= curRow + fit) row = i - fit + 1;      /* 目标在下方：贴底 */
+    var maxRow = Math.max(0, Math.ceil((rows.length * step - vh) / step));
+    row = Math.max(0, Math.min(row, maxRow));
+    sc.setTarget(-row * step);
   }
   function spPaint() {
     var bar = $("#sp-bar"), go = $("#s-go");
