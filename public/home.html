@@ -644,6 +644,25 @@
     animation:tvPush .28s cubic-bezier(.32,.72,0,1) forwards;
     z-index:40; pointer-events:none;
   }
+  /* 退出：图标从放大态收回来（与推入成对，方向和缓动都反过来） */
+  @keyframes tvReturn{
+    from{ transform:scale(7); opacity:0; filter:brightness(1.5); }
+    to  { transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.06); }
+  }
+  .tile.returning{
+    animation:tvReturn .3s cubic-bezier(.32,.72,0,1) both;
+    z-index:40; pointer-events:none;
+  }
+  /* 应用壳退场：略微收回 + 淡出，给图标让出位置 */
+  #appHost.leaving{
+    opacity:0 !important; transform:scale(.985);
+    transition:opacity .18s ease-out, transform .2s cubic-bezier(.32,.72,0,1);
+  }
+  @media (prefers-reduced-motion: reduce){
+    .tile.returning{ animation:none; }
+    #appHost.leaving{ transition:none; }
+  }
+
   /* 应用壳推入：从 1.04 收到 1，配 0.34s 令牌，不做透明度硬切 */
   #appHost.on{ animation:appIn .3s cubic-bezier(.32,.72,0,1) both; }
   @keyframes appIn{ from{ opacity:0; transform:scale(1.04); } to{ opacity:1; transform:none; } }
@@ -1659,7 +1678,7 @@ function menuAct(){
     showHint('已从主屏幕隐藏「' + name + '」');
   } else if (act === 'move'){
     movePick = name; moveMode = true;
-    showHint('移动「' + name + '」：方向键换位置 · Enter 放下 · 返回键取消');
+    // 编辑态里不再弹提示条：会压在磁贴名字上，tvOS 也没有这条
   } else if (act === 'boot'){
     showHint('已设为开机时打开「' + name + '」');
   } else if (act === 'icons'){
@@ -1820,8 +1839,28 @@ function moveSwap(dir){
   if (!target) return;
   const to = apps.findIndex(a => a.name === target.el.dataset.name);
   if (from < 0 || to < 0) return;
+  // FLIP：先记住每块磁贴的旧位置，重建后从旧位置补间到新位置（tvOS 换位是滑过去的，不是瞬移）
+  const oldRects = {};
+  focusables.forEach(f => { oldRects[f.el.dataset.name] = f.el.getBoundingClientRect(); });
   const tmp = apps[from]; apps[from] = apps[to]; apps[to] = tmp;
   build(); focusByName(movePick); layout();
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce){
+    focusables.forEach(f => {
+      const old = oldRects[f.el.dataset.name];
+      if (!old) return;
+      const r = f.el.getBoundingClientRect();
+      const dx = old.left - r.left, dy = old.top - r.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      try {
+        f.el.animate(
+          [{ transform: 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(var(--fs,1))' },
+           { transform: 'translate3d(0,0,0) scale(var(--fs,1))' }],
+          { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)' }
+        );
+      } catch (e) {}
+    });
+  }
   sndMove();
 }
 
@@ -2472,7 +2511,10 @@ function tvPushTile(el, done){
 
 /* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
 let lastApp = 'Apple Music';
+/* 退场锁：退出动画期间再来一次 openApp 会把应用重新盖上（表现为"按返回退不出去"） */
+let closingApp = false;
 function openApp(name){
+  if (closingApp) return;
   const a = apps.find(x => x.name === name);
   if (!a){ showHint('「' + name + '」还没有接入'); return; }
   const tileEl = (focusables[focusIdx] && focusables[focusIdx].el) || null;
@@ -2589,7 +2631,24 @@ function backHome(){
   // 视图直接摘掉即可：壁纸一直在底下，不存在换图/黑一下
   closeView();
   setEditing(false);
-  host.classList.remove('on');
+  // 退出与进入成对：应用壳先收回淡出，图标从放大态收回原位（tvOS 的逆过程）
+  const backName = lastApp || 'Apple Music';
+  const backEl = (focusables.find(f => f.el.dataset.name === backName) || {}).el;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (backEl && !reduce){
+    backEl.classList.add('returning');
+    setTimeout(() => backEl.classList.remove('returning'), 380);
+  }
+  if (!reduce){
+    closingApp = true;
+    host.classList.add('leaving');
+    setTimeout(() => {
+      host.classList.remove('on'); host.classList.remove('leaving');
+    }, 170);
+    setTimeout(() => { closingApp = false; }, 300);
+  } else {
+    host.classList.remove('on');
+  }
   syncHeroVis();
   document.body.classList.remove('nocursor'); document.documentElement.classList.remove('nocursor');
   const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));

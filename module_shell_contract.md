@@ -202,3 +202,12 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 
 版本记录
 - 2026-12-04 23:40 主页按 tvOS 补齐：单行主屏、长按抖动编辑态、进入 App 图标放大推入；`home.html` 内联脚本语法自检通过，e2e 24/24、monkey 单轮 0 失败
+
+### 7.1 退出与换位（2026-12-05 补）
+- **退出反向缩回**：`backHome()` 先给磁贴加 `.returning`（`tvReturn` 300ms，从 scale(7)+透明 收回到聚焦缩放），同时 `#appHost` 加 `.leaving`（0.18s 淡出 + 收到 0.985），170ms 后才摘 `on`。
+- **退场锁**：`closingApp` 在退场 300ms 内为 true，`openApp()` 直接返回。没有这把锁时，退场期间任何一次重入（连发按键、iframe focus 回调）都会把应用重新盖上，表现成“按返回退不出去”。
+- **编辑态换位补间**：`moveSwap()` 用 FLIP——重建前记录各磁贴 `getBoundingClientRect()`，重建后用 Web Animations 从旧位置滑到新位置（340ms / `cubic-bezier(.32,.72,0,1)`），不发生位移的不动。`prefers-reduced-motion` 下跳过。
+- **编辑态不弹提示条**：会压在磁贴名字上，tvOS 也没有；菜单本身即说明。
+
+版本记录
+- 2026-12-05 00:05 退出反向缩回 + 退场锁 + 换位 FLIP 补间；e2e 24/24
