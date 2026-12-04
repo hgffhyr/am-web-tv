@@ -193,3 +193,12 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - 2026-12-04 18:05
   - 契约用例（`test/e2e_contracts.py`）覆盖：`/json/ping`、`/json/alive`（SSE）、`/json/minimize`、`/json/aerial/show` 的三字段返回、进应用/回桌面 nocursor、F11 拦截——全过
   - 8788 控制口、启动过渡层、鼠标钩子、`Alt+1`、任务栏图标、WebView2 内核回落需要 `AM-TV.exe`，云主机无法覆盖，见 `test/COVERAGE.md` 的"未覆盖"清单
+
+## 7. 主页交互（2026-12-04 晚）
+- **单行主屏**：`EFFECTIVE_COLS` 在 `build()` 里按可见 App 数自适应（上限 9），全部 App 摆同一排，不再往 `#grid` 折行；`SETTINGS.cols/rows` 仍钉死为 5/1，只作磁贴尺寸基准。
+- **长按编辑态**：长按（600ms）或右键 → `setEditing(true)`，`#tv` 加 `.editing`，所有磁贴 `tvJiggle` 抖动（每块 `--jd` 错相位），同时弹原有长按菜单；关菜单/放下/取消/回桌面都 `setEditing(false)`。
+- **进入 App 推入**：`tvPushTile(el, done)` 给磁贴加 `.pushing`（`tvPush` 280ms，z-index 40 盖过底板），260ms 后才执行真正的 `openMusic/openTool`；`#appHost.on` 用 `appIn` 从 1.04 收到 1。`prefers-reduced-motion` 下两段动画都跳过。
+- 风险点：`.pushing` 期间 `pointer-events:none`，连点不会重复开应用；`setEditing` 与 `moveMode` 互斥（移动模式保持抖动，结束才收）。
+
+版本记录
+- 2026-12-04 23:40 主页按 tvOS 补齐：单行主屏、长按抖动编辑态、进入 App 图标放大推入；`home.html` 内联脚本语法自检通过，e2e 24/24、monkey 单轮 0 失败

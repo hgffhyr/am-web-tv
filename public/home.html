@@ -617,6 +617,40 @@
     .tile.focused{ transform:none; }
     .tile.focused .art, .tile.focused .ico{ transform:none; }
   }
+
+  /* ===== tvOS 编辑态：长按 → 所有图标轻微抖动 ===== */
+  .tile{ --fs:1; }
+  .tile.focused{ --fs:1.16; }
+  @keyframes tvJiggle{
+    from{ transform:scale(var(--fs,1)) rotate(-.55deg) translateY(0); }
+    to  { transform:scale(var(--fs,1)) rotate(.55deg) translateY(calc(-1 * var(--u))); }
+  }
+  #tv.editing .tile{
+    animation:tvJiggle .3s cubic-bezier(.36,.07,.19,.97) infinite alternate;
+    animation-delay:var(--jd,0s);
+  }
+  /* 抖动时内层不要再跟着动，否则两层叠加会“抖成果冻” */
+  #tv.editing .tile .art, #tv.editing .tile .ico{ transition:none; }
+  @media (prefers-reduced-motion: reduce){
+    #tv.editing .tile{ animation:none; }
+  }
+
+  /* ===== 打开 App：磁贴放大推出 ===== */
+  @keyframes tvPush{
+    from{ transform:scale(var(--fs,1.16)); opacity:1; filter:brightness(1.06); }
+    to  { transform:scale(7); opacity:0; filter:brightness(1.5); }
+  }
+  .tile.pushing{
+    animation:tvPush .28s cubic-bezier(.32,.72,0,1) forwards;
+    z-index:40; pointer-events:none;
+  }
+  /* 应用壳推入：从 1.04 收到 1，配 0.34s 令牌，不做透明度硬切 */
+  #appHost.on{ animation:appIn .3s cubic-bezier(.32,.72,0,1) both; }
+  @keyframes appIn{ from{ opacity:0; transform:scale(1.04); } to{ opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce){
+    .tile.pushing{ animation:none; }
+    #appHost.on{ animation:none; }
+  }
 </style>
 <!-- 壁纸首帧：直接从上次的缓存同步上色，避免先画内置航拍图再换 -->
 <script>
@@ -1055,8 +1089,11 @@ let focusIdx = 0;
 // 那时候调 setFocus → layout() 会抛 TDZ 错误把整段脚本崩掉。所以初始化阶段先不碰焦点。
 let focusReady = false;
 
+/* 单行模式：一行放得下多少就按多少算，全部 App 都摆在同一排（tvOS 主屏只有一行）。
+   超过 9 个才会自动缩小磁贴，避免把图标压得太小失了可读性 */
+let EFFECTIVE_COLS = 0;   // 0 表示用设置里的列数
 function metrics(){
-  const cols = SETTINGS.cols;
+  const cols = EFFECTIVE_COLS || SETTINGS.cols;
   const gap = Math.max(16, Math.min(72, Number(SETTINGS.gap) || (cols >= 6 ? 26 : (cols === 4 ? 40 : 34))));
   const scale = Math.max(0.8, Math.min(1.2, Number(SETTINGS.scale) || 1));
   const avail = DP_W - GRID_LEFT - GRID_RIGHT;
@@ -1111,14 +1148,18 @@ function build(){
   // 表现为"刚进桌面没有选中框，第一下方向键画面跳一下"。
   const keepName = (focusables[focusIdx] && focusables[focusIdx].el && focusables[focusIdx].el.dataset)
     ? focusables[focusIdx].el.dataset.name : '';
-  applyMetrics();
   applySettings();
+  // 单行：先数一遍可见 App，列数直接取 App 数（<=9 时磁贴保持原尺寸）
+  const _vis = apps.filter(a => appsHidden.indexOf(a.name) < 0 && FOLDER_ITEMS.indexOf(a.name) < 0);
+  const _n = Math.max(1, Math.min(9, _vis.length || 1));
+  EFFECTIVE_COLS = Math.max(SETTINGS.cols, _n);
+  applyMetrics();
   const m = metrics();
   plateRow.innerHTML = '';
   grid.innerHTML = '';
   focusables = [];
 
-  const visible = apps.filter(a => appsHidden.indexOf(a.name) < 0 && FOLDER_ITEMS.indexOf(a.name) < 0);
+  const visible = _vis;
   const plateCount = m.cols * SETTINGS.rows;
 
   // 第一排放进玻璃底板（双排时前两排都在底板里，aerial 的原版行为）
@@ -1572,8 +1613,22 @@ function persChange(d){
 /* ================= 长按菜单 ================= */
 const menu = document.getElementById('menu');
 let menuOpen = false, menuIdx = 0, menuTarget = null;
+/* 编辑态：tvOS 长按后整屏图标轻微抖动。退出菜单/放下/开应用都要收掉 */
+let editing = false;
+function setEditing(on){
+  if (editing === on) return;
+  editing = on;
+  const tv = document.getElementById('tv');
+  tv.classList.toggle('editing', on);
+  if (on){
+    // 每块磁贴错开一点相位，抖起来才像"各抖各的"，不是整排一起晃
+    focusables.forEach((f, i) => f.el.style.setProperty('--jd', (-(i % 5) * 0.06) + 's'));
+
+  }
+}
 function openMenu(el){
   menuTarget = el;
+  setEditing(true);
   menuOpen = true; menuIdx = 0;
   document.getElementById('menuTitle').textContent = el.dataset.name || '应用';
   menu.classList.add('open');
@@ -1593,7 +1648,7 @@ function openMenu(el){
 function paintMenu(){
   [...menu.querySelectorAll('.mItem')].forEach((m,i)=>m.classList.toggle('on', i===menuIdx));
 }
-function closeMenu(){ menuOpen = false; menu.classList.remove('open'); fsmLeave('menu'); }
+function closeMenu(){ menuOpen = false; menu.classList.remove('open'); fsmLeave('menu'); if (!moveMode) setEditing(false); }
 function menuAct(){
   const act = menu.querySelectorAll('.mItem')[menuIdx].dataset.act;
   const name = menuTarget ? menuTarget.dataset.name : '';
@@ -2116,8 +2171,8 @@ addEventListener('keydown', e => {
   if (FSM.depth > 1 && ACT && FSM.key(ACT, e)){ e.preventDefault(); return; }
 
   if (moveMode){
-    if (k === 'Enter' || k === ' '){ moveMode = false; showHint('已放下「' + movePick + '」'); sndSelect(); return; }
-    if (k === 'Escape' || k === 'Backspace'){ moveMode = false; build(); focusByName(movePick); layout(); showHint('已取消移动'); sndBack(); return; }
+    if (k === 'Enter' || k === ' '){ moveMode = false; setEditing(false); showHint('已放下「' + movePick + '」'); sndSelect(); return; }
+    if (k === 'Escape' || k === 'Backspace'){ moveMode = false; setEditing(false); build(); focusByName(movePick); layout(); showHint('已取消移动'); sndBack(); return; }
     if (k === 'ArrowUp') moveSwap('up');
     else if (k === 'ArrowDown') moveSwap('down');
     else if (k === 'ArrowLeft') moveSwap('left');
@@ -2405,17 +2460,31 @@ async function minimizeToDesktop(){
   setTimeout(() => { minimizing = false; }, 600);
 }
 
+/* 图标放大推入：tvOS 里开 App 是磁贴朝观众推过来再切走，不是硬切。
+   动画 280ms，之后才挂 #appHost，避免"桌面还在动，应用已经盖上来"的重影 */
+function tvPushTile(el, done){
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!el || reduce){ done(); return; }
+  el.classList.add('pushing');
+  setTimeout(() => { el.classList.remove('pushing'); }, 320);
+  setTimeout(done, 260);
+}
+
 /* 真应用统一入口：有 view 的挂进主页，有 href 的开 iframe */
 let lastApp = 'Apple Music';
 function openApp(name){
   const a = apps.find(x => x.name === name);
   if (!a){ showHint('「' + name + '」还没有接入'); return; }
+  const tileEl = (focusables[focusIdx] && focusables[focusIdx].el) || null;
   lastApp = name;
-  if (a.action === 'minimize'){ minimizeToDesktop(); return; }
-  if (a.view){ openView(a.view, name); return; }
-  if (!a.href){ showHint('「' + name + '」还没有接入'); return; }
-  if (a.href.indexOf('/music') === 0){ openMusic(); return; }
-  openTool(a.href, name);
+  const go = () => {
+    if (a.action === 'minimize'){ minimizeToDesktop(); return; }
+    if (a.view){ openView(a.view, name); return; }
+    if (!a.href){ showHint('「' + name + '」还没有接入'); return; }
+    if (a.href.indexOf('/music') === 0){ openMusic(); return; }
+    openTool(a.href, name);
+  };
+  tvPushTile(tileEl, go);
 }
 
 /* 视图：同一个 document 里挂一块 UI，壁纸/键盘/焦点都在主页这一层，
@@ -2519,6 +2588,7 @@ function backHome(){
   }
   // 视图直接摘掉即可：壁纸一直在底下，不存在换图/黑一下
   closeView();
+  setEditing(false);
   host.classList.remove('on');
   syncHeroVis();
   document.body.classList.remove('nocursor'); document.documentElement.classList.remove('nocursor');

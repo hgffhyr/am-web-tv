@@ -31,7 +31,10 @@ def target():
 
 class CDP:
     def __init__(self):
-        self.ws = websocket.create_connection(target()["webSocketDebuggerUrl"], timeout=40)
+        self.ws = websocket.create_connection(target()["webSocketDebuggerUrl"], timeout=40,
+                                     skip_utf8_validation=True)
+        # 单次收发 20s 超时：宁可报错重连，也不要把整轮测试挂死
+        self.ws.settimeout(20)
         self.i = 0
         self.ws.send(json.dumps({"id": 0, "method": "Runtime.enable"}))
         self.ws.send(json.dumps({"id": -1, "method": "Page.enable"}))
