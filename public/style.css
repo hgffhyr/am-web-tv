@@ -42,6 +42,12 @@ body{
 .pill .tab.focus{background:#fff;color:#17171a;transform:scale(1.05);
   box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(52,193,174,.92),0 14px 30px rgba(0,0,0,.45)}
 .pill .tab.on.focus{color:#17171a;box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(52,193,174,.92),0 10px 26px rgba(0,0,0,.5)}
+.pill .tab.handoff{animation:tabHandoff .3s cubic-bezier(.32,.72,0,1) both}
+@keyframes tabHandoff{
+  0%{transform:scale(.9);opacity:0}
+  55%{opacity:1}
+  100%{transform:scale(1.05);opacity:1}
+}
 .pill .tab .mag{font-size:24px;line-height:1}
 .pill.right .tab{padding:0 30px}
 

@@ -73,6 +73,13 @@
 
     return {
       setEl: function (node) { if (node !== el) { el = node; } },
+      /* 换手感：只换弹簧常数，当前位置/速度保留，不会重新起跑
+         （回顶部这种长距离用更长的 response，短距离按键仍是利落的 0.42） */
+      setResponse: function (r, d) {
+        if (!(r > 0)) return;
+        spring = makeSpring(r, d == null ? 1 : d);
+        kick();
+      },
       pos: function () { return pos; },
       target: function () { return target; },
       moving: function () { return Math.abs(pos - target) > eps || Math.abs(vel) > epsV; },

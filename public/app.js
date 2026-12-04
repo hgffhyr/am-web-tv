@@ -1596,31 +1596,60 @@
     }
     return 0;
   }
-  function focusPLTab() {
+  function focusPLTab(handoff) {
     state.row = 0;
     state.col = plTabIndex();
     state.wantCol = state.col;
     paint();
+    if (handoff) {
+      var tab = (rows[0] || [])[state.col];
+      if (tab) {
+        tab.classList.remove("handoff");
+        void tab.offsetWidth;          /* 重新起播 keyframes */
+        tab.classList.add("handoff");
+        setTimeout(function () { tab.classList.remove("handoff"); }, 300);
+      }
+    }
     // state 变了就把状态机的点位一起挪过去，否则下一次按键的起点还是旧位置
     if (window.FSM && FSM.sync) FSM.sync("g0_" + state.col, "music.grid");
   }
 
   /* 按返回键退出内容区时，主页整体回到初始状态：
      纵向滚回顶部、每行的横向偏移清零，别留在下面那截 */
-  function resetGridScroll() {
+  function resetGridScroll(animate) {
     if (!inner) return;
-    if (innerScroll) innerScroll.jumpTo(0);
-    inner.style.transform = "translate3d(0,0,0)";
+    /* animate=true：带回弹的"回到顶部"。tvOS 里按返回是从任意深度平滑滚回顶栏，
+       不是一帧切过去。这里走同一个临界阻尼弹簧，只换目标：
+       长距离给它更长的 response（0.55），短按仍用 0.42，落位后自动换回来。 */
+    if (animate && innerScroll) {
+      innerScroll.setResponse(0.55);
+      innerScroll.setTarget(0);
+      clearTimeout(returnT);
+      returnT = setTimeout(function () {
+        if (innerScroll) innerScroll.setResponse(SPRING_RESPONSE);
+      }, 900);
+    } else if (innerScroll) {
+      innerScroll.jumpTo(0);
+      inner.style.transform = "translate3d(0,0,0)";
+    }
     inner.dataset.ty = "0";
     $$("#inner .row").forEach(function (r) {
       r.dataset.tx = "0";
       var s = rowScrolls.get(r);
-      if (s) s.jumpTo(0);
-      r.style.transform = "translate3d(0,0,0)";
+      if (!s) { r.style.transform = "translate3d(0,0,0)"; return; }
+      if (animate) { s.setResponse(0.55); s.setTarget(0); }
+      else s.jumpTo(0);
     });
+    if (animate) {
+      clearTimeout(rowReturnT);
+      rowReturnT = setTimeout(function () {
+        rowScrolls.forEach(function (s) { s.setResponse(SPRING_RESPONSE); });
+      }, 900);
+    }
     var sc = document.getElementById("scroller");
     if (sc) sc.scrollTop = 0;
   }
+  var returnT = 0, rowReturnT = 0;
 
   /* ---------------- 退出确认（快速两下返回） ---------------- */
   var QUIT = { open: false, i: 0, closing: false, timer: null };
@@ -2355,7 +2384,11 @@
       if (searchActive) { closeSearch(); return; }
       /* 列表页开着：返回就是收起列表；「是否退出」只在主界面「播放列表」那一项上问 */
       if ($("#pl").classList.contains("on")) { closePL(); return; }
-      if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return; }
+      if (state.row > 0 || state.col !== plTabIndex()) {
+        resetGridScroll(true);      /* 平滑滚回顶部，不要一帧切 */
+        focusPLTab(true);           /* 焦点交接：淡入 + 由小放大 */
+        return;
+      }
       exitToHome();
       return;
     }
@@ -2777,7 +2810,9 @@
         /* 「是否退出」只在主界面「播放列表」这一项上问；
            列表页开着时返回只收列表，其它层级逐层退 */
         if ($("#pl").classList.contains("on")) { closePL(); return true; }
-        if (state.row > 0 || state.col !== plTabIndex()) { resetGridScroll(); focusPLTab(); return true; }
+        if (state.row > 0 || state.col !== plTabIndex()) {
+          resetGridScroll(true); focusPLTab(true); return true;
+        }
         exitToHome();
         return true;
       }
