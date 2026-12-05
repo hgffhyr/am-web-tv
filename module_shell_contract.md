@@ -94,6 +94,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - `DEFAULTS.saverSec` 改为 120（2 分钟），`pickSettings` 允许 120；旧默认 60 自动迁移到 120
   - 手机入口 `PHONE_PREFIX` 改指向 `public/phone-looks.html`，只保留「外观」：壁纸、暗化、漂移、屏保内容与时长；`public/arrange.html` 删除
   - 删除手机端 `POST /r/<token>/api/layout`；`/json/layout` 仅保留给电视端长按移动
+  - 桌面删除「网络」磁贴，`apps` 只剩 Apple Music / Apple TV / Windows 桌面；网络/蓝牙功能保留在控制中心
   - `/arrange` 仍 302 到手机入口；`/arrange.html` 404
   - 截图：`test-script/shots/phone-looks-390.png`
 - 2026-12-06 当前（控制中心）

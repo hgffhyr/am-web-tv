@@ -132,7 +132,7 @@
 **桌面不会跟应用抢键**：应用在前台时，桌面的按键处理直接短路——方向键只会把焦点交回 iframe，返回键才收起应用。否则 iframe 焦点一丢，你按方向键动的是背后那排磁贴。
 ## 已移除：影视 App 与手机遥控器
 
-2026-12-06 起，原「影视」（`/netflix.html` + `video.js` + `public/video-img/`）与手机遥控器控制台（`/remote.html`、`/remote-control.html`、`/json/remote/keys`）已整体删除。桌面只剩 Apple Music / Apple TV / 网络 / Windows 桌面四个磁贴。
+2026-12-06 起，原「影视」（`/netflix.html` + `video.js` + `public/video-img/`）与手机遥控器控制台（`/remote.html`、`/remote-control.html`、`/json/remote/keys`）已整体删除；「网络」磁贴也从桌面移除。桌面只剩 Apple Music / Apple TV / Windows 桌面三个磁贴。网络和蓝牙仍在右上角控制中心里。
 
 手机扫码入口仍保留，但只打开「外观」页 `phone-looks.html`，用于换壁纸、调暗化/漂移和屏保，不再提供主屏幕排序、改名、隐藏或按键遥控。物理键盘/蓝牙遥控器仍按 HID 键盘处理，方向键、Enter、Esc 逻辑不变。
 

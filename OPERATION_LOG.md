@@ -377,3 +377,10 @@
   - 手机页 HTML 不含“控制主屏幕/更多”，含“外观”“2分”；390×844 截图正常，三列壁纸不溢出
   - TV CDP 实测调用“个性化”路径：phone=true、persOpen=false，标题“用手机设置外观”，keyVol=200、saverSec=120
 - 证据：`test-script/shots/cc-pers-qr.png`、`test-script/shots/phone-looks-390.png`
+## 2026-12-06 当前 删除桌面「网络」磁贴
+- 需求：删除主页底部「网络」磁贴，网络功能仍保留在右上角控制中心。
+- `public/home.html`：`apps` 删除 `{ name:'网络', view:'network' }`，桌面只剩 Apple Music / Apple TV / Windows 桌面。
+- `public/apps.json`：同步删除「网络」，补上「Windows 桌面」，保持与桌面一致。
+- 文档：README 桌面磁贴数量改为三个；`module_shell_contract.md` 版本记录补一条。
+- 自测：CDP 强制刷新 8787 后 `apps = ["Apple Music","Apple TV","Windows 桌面"]`，`#plateRow .tile` 同样只剩三个；控制中心「网络」圆钮仍可用。
+- 证据：`test-script/shots/home-no-network-tile.png`
