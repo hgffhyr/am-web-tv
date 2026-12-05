@@ -10,11 +10,17 @@
        GET /json/appletv/search?q=<关键词>         全站搜索（keke1 action=search）
        GET /json/appletv/detail?id=<vid>           片源详情 + 剧集直链
        GET /json/appletv/prefetch                  播放地址预热进度
-       GET /json/appletv/hls?u=<base64url>         清单（自动重写分片地址）
-       GET /json/appletv/seg?u=<base64url>         分片/密钥（透传 Range）
+       GET /json/appletv/hls?u=<base64url>         清单（立即下发；fresh=1 删已知广告片）
+       GET /json/appletv/admap?u=<base64url>       当前播放清单的广告区间
+       GET /json/appletv/seg?u=<base64url>         分片/密钥（缓存优先，支持 Range）
        GET /json/appletv/img?u=<base64url>         海报（旧源自动 Referer）
    ========================================================================= */
 "use strict";
+
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const { probeSegmentHead, findAdRuns } = require("./appletv-adscan");
 
 const SITE = "https://keke1.my";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -34,6 +40,36 @@ const TOPICS = {
 const PREFETCH = { queue: [], seen: new Set(), timer: 0, total: 0, done: 0, failed: 0, current: "", pauseUntil: 0 };
 
 const cache = new Map();
+/* 片源硬插广告：分片头探针结果按 m3u8 地址缓存，避免每次播放都扫整集 */
+const HLS_AD = {
+  cache: new Map(), pending: new Map(), ttl: 6 * 60 * 60 * 1000,
+  headBytes: 16384, concurrency: 64, scanTimeout: 25000, failTtl: 5 * 60 * 1000
+};
+/* 播放分片缓存：HLS 预取约 2 分钟，服务端只保留这一小段；命中缓存不再回源 */
+const SEG_CACHE = { map: new Map(), pending: new Map(), bytes: 0, maxSegs: 40, maxBytes: 80 * 1024 * 1024 };
+/* 已下发的媒体清单：记录分片顺序、缓存探针和识别出的广告区间 */
+const PLAYLISTS = new Map();
+const SEG_INDEX = new Map();
+const MASTER_CHILDREN = new Map();
+const SEG_PARENT = new Map();
+const FILTERED = new Set();
+let ACTIVE_PL = null;
+
+/* 广告区间落盘：首次边看边识别，后续同清单直接命中，不再等探针 */
+const AD_MAP_FILE = path.join(__dirname, "build", "atv-admap.json");
+const AD_MAP = (() => {
+  try {
+    const o = JSON.parse(fs.readFileSync(AD_MAP_FILE, "utf8"));
+    return o && typeof o === "object" ? o : {};
+  } catch (e) { return {}; }
+})();
+let adMapSaveTimer = 0;
+function saveAdMap() {
+  clearTimeout(adMapSaveTimer);
+  try { fs.writeFileSync(AD_MAP_FILE, JSON.stringify(AD_MAP)); console.error("[appletv] 广告区间已落盘 " + Object.keys(AD_MAP).length + " 条 -> " + AD_MAP_FILE); } catch (e) {
+    console.error("[appletv] 广告区间落盘失败：" + (e && e.message || e));
+  }
+}
 /* keke1 搜索/详情接口有频率限制：串行排队，避免预热把 429 打出来 */
 const KEKE = { nextAt: 0, gap: 1600 };
 async function kekeGate() {
@@ -453,16 +489,360 @@ function safeUrl(raw) {
 
 function proxy(kind, url) { return `/json/appletv/${kind}?u=` + b64u(url); }
 
-function rewritePlaylist(text, base) {
-  return text.split(/\r?\n/).map((line) => {
-    const t = line.trim();
-    if (!t) return line;
-    if (t.startsWith("#")) {
-      return line.replace(/URI="([^"]+)"/g, (m, u) => 'URI="' + proxy("seg", new URL(u, base).href) + '"');
+function parsePlaylistSegments(text) {
+  const lines = text.split(/\r?\n/);
+  const segs = [];
+  let dur = 0, start = 0;
+  for (const line of lines) {
+    if (/^#EXTINF:/i.test(line)) dur = parseFloat(line.split(":")[1]) || 0;
+    else if (line && !line.startsWith("#")) {
+      segs.push({ i: segs.length, start, dur, url: line.trim() });
+      start += dur;
     }
-    const abs = new URL(t, base).href;
-    return proxy(/\.m3u8(\?|$)/i.test(abs) ? "hls" : "seg", abs);
-  }).join("\n");
+  }
+  return segs;
+}
+
+function hashText(text) {
+  return crypto.createHash("sha1").update(text).digest("hex");
+}
+
+/* 只读分片头，Range 不被支持时读到 16KB 就主动断开，避免把整片拉下来 */
+async function readSegmentHead(url) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(url, {
+      redirect: "follow",
+      signal: ctl.signal,
+      headers: {
+        "User-Agent": UA,
+        "Referer": REF_HOME,
+        "Range": "bytes=0-" + (HLS_AD.headBytes - 1),
+        "Accept": "*/*"
+      }
+    });
+    if (!r.ok && r.status !== 206) throw new Error("probe HTTP " + r.status);
+    if (!r.body) {
+      const buf = Buffer.from(await r.arrayBuffer());
+      return buf.subarray(0, HLS_AD.headBytes);
+    }
+    const reader = r.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (total < HLS_AD.headBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || !value.length) continue;
+      const take = Math.min(value.length, HLS_AD.headBytes - total);
+      chunks.push(Buffer.from(value.buffer, value.byteOffset, take));
+      total += take;
+    }
+    try { await reader.cancel(); } catch (e) {}
+    return Buffer.concat(chunks, total);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function mapLimit(items, limit, fn) {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+}
+
+/* ---------- 播放分片缓存 + 缓存内广告探针 ---------- */
+function absUrl(base, u) {
+  try { return new URL(u, base).href; } catch (e) { return ""; }
+}
+
+function plKey(r) { return `${r.from}-${r.to}`; }
+function mergeRanges(list) {
+  const sorted = list.slice().sort((a, b) => a.start - b.start);
+  const out = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end + 0.05) {
+      last.end = Math.max(last.end, r.end);
+      last.to = Math.max(last.to || 0, r.to || 0);
+    } else out.push({ start: r.start, end: r.end, from: r.from, to: r.to });
+  }
+  return out;
+}
+
+function parentOf(src) {
+  const parents = SEG_PARENT.get(src);
+  return parents && parents.size ? [...parents][0] : "";
+}
+
+function registerPlaylist(src, text, segs) {
+  const abs = segs.map((s) => ({ i: s.i, start: s.start, dur: s.dur, url: absUrl(src, s.url) })).filter((s) => s.url);
+  if (/#EXT-X-STREAM-INF/i.test(text)) {
+    MASTER_CHILDREN.set(src, new Set(abs.map((s) => s.url)));
+    abs.forEach((s) => {
+      if (!SEG_PARENT.has(s.url)) SEG_PARENT.set(s.url, new Set());
+      SEG_PARENT.get(s.url).add(src);
+    });
+    return;
+  }
+  if (!abs.length || !/#EXT-X-ENDLIST/i.test(text)) return;
+  const hash = hashText(text);
+  let pl = PLAYLISTS.get(src);
+  if (!pl) {
+    const saved = AD_MAP[hash];
+    const ranges = saved && Array.isArray(saved.ranges) ? saved.ranges.filter((r) => r && Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start) : [];
+    pl = {
+      src, hash, segs: abs, probes: new Array(abs.length).fill(null),
+      adRanges: ranges,
+      lastAt: Date.now()
+    };
+    PLAYLISTS.set(src, pl);
+  } else {
+    pl.hash = hash;
+    pl.segs = abs;
+    if (pl.probes.length !== abs.length) pl.probes = new Array(abs.length).fill(null);
+    pl.lastAt = Date.now();
+  }
+  abs.forEach((s, i) => SEG_INDEX.set(s.url, { pl, idx: i }));
+  /* 已下发的清单不再重复扫整集；只保留最近 24 集，避免内存膨胀 */
+  if (PLAYLISTS.size > 24) {
+    for (const [k, p] of PLAYLISTS) {
+      if (p === ACTIVE_PL) continue;
+      PLAYLISTS.delete(k);
+      p.segs.forEach((s) => { const e = SEG_INDEX.get(s.url); if (e && e.pl === p) SEG_INDEX.delete(s.url); });
+      break;
+    }
+  }
+}
+
+function noteSegment(url, buf) {
+  const ent = SEG_INDEX.get(url);
+  if (!ent) return;
+  const pl = ent.pl, idx = ent.idx, seg = pl.segs[idx];
+  if (!seg) return;
+  const m = probeSegmentHead(buf);
+  pl.probes[idx] = { i: idx, start: seg.start, dur: seg.dur, pts: m.pts, sps: m.sps };
+  pl.lastAt = Date.now();
+  ACTIVE_PL = pl;
+  const runs = findAdRuns(pl.probes);
+  if (!runs.length) return;
+  const old = new Set(pl.adRanges.map(plKey));
+  let added = false;
+  runs.forEach((r) => {
+    if (!old.has(plKey(r))) { pl.adRanges.push({ start: r.start, end: r.end, from: r.from, to: r.to }); added = true; }
+  });
+  if (!added) return;
+  pl.adRanges = mergeRanges(pl.adRanges);
+  if (pl.hash) {
+    AD_MAP[pl.hash] = { src: pl.src, ranges: pl.adRanges, updated: Date.now() };
+    saveAdMap();
+  }
+  console.error(`[appletv] 缓存内识别广告 ${pl.src} ${runs.map((r) => r.start.toFixed(1) + "-" + r.end.toFixed(1) + "s").join(",")}`);
+}
+
+function segCacheGet(url) {
+  const item = SEG_CACHE.map.get(url);
+  if (!item) return null;
+  if (Date.now() - item.at > 30 * 60 * 1000) { SEG_CACHE.map.delete(url); SEG_CACHE.bytes -= item.buf.length; return null; }
+  SEG_CACHE.map.delete(url); SEG_CACHE.map.set(url, item);   // LRU
+  return item;
+}
+
+function segCachePut(url, item) {
+  const old = SEG_CACHE.map.get(url);
+  if (old) SEG_CACHE.bytes -= old.buf.length;
+  SEG_CACHE.map.delete(url);
+  SEG_CACHE.map.set(url, item);
+  SEG_CACHE.bytes += item.buf.length;
+  while (SEG_CACHE.map.size > SEG_CACHE.maxSegs || SEG_CACHE.bytes > SEG_CACHE.maxBytes) {
+    const k = SEG_CACHE.map.keys().next().value;
+    const v = SEG_CACHE.map.get(k);
+    SEG_CACHE.map.delete(k);
+    SEG_CACHE.bytes -= v.buf.length;
+  }
+}
+
+async function loadSegment(url) {
+  const hit = segCacheGet(url);
+  if (hit) return hit;
+  if (SEG_CACHE.pending.has(url)) return SEG_CACHE.pending.get(url);
+  const task = (async () => {
+    const r = await request(url, { referer: REF_HOME });
+    if (!r.ok && r.status !== 206) throw new Error("上游分片 HTTP " + r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    const item = {
+      buf,
+      type: r.headers.get("content-type") || (/\.ts(\?|$)/i.test(url) ? "video/mp2t" : "application/octet-stream"),
+      at: Date.now()
+    };
+    segCachePut(url, item);
+    noteSegment(url, buf);
+    return item;
+  })().finally(() => SEG_CACHE.pending.delete(url));
+  SEG_CACHE.pending.set(url, task);
+  return task;
+}
+
+function parseRange(h, len) {
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(String(h || "").trim());
+  if (!m) return null;
+  let start = m[1] === "" ? null : Number(m[1]);
+  let end = m[2] === "" ? null : Number(m[2]);
+  if (start == null) { start = Math.max(0, len - (end || 0)); end = len - 1; }
+  else if (end == null || end >= len) end = len - 1;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= len) return null;
+  return { start, end };
+}
+
+function sendSegment(req, res, item) {
+  const range = parseRange(req.headers.range, item.buf.length);
+  const body = range ? item.buf.subarray(range.start, range.end + 1) : item.buf;
+  const h = {
+    "Content-Type": item.type,
+    "Content-Length": body.length,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, max-age=600",
+    "Access-Control-Allow-Origin": "*"
+  };
+  if (range) h["Content-Range"] = `bytes ${range.start}-${range.end}/${item.buf.length}`;
+  res.writeHead(range ? 206 : 200, h);
+  res.end(body);
+}
+
+function adRangesFor(src) {
+  const all = [];
+  const collect = (pl) => { if (pl) all.push(...pl.adRanges); };
+  collect(PLAYLISTS.get(src));
+  const children = MASTER_CHILDREN.get(src);
+  if (children) children.forEach((child) => collect(PLAYLISTS.get(child)));
+  if (!all.length && ACTIVE_PL) collect(ACTIVE_PL);
+  return mergeRanges(all);
+}
+
+function isFiltered(src) {
+  if (FILTERED.has(src)) return true;
+  const children = MASTER_CHILDREN.get(src);
+  if (children) return [...children].some((child) => FILTERED.has(child));
+  return false;
+}
+
+/*
+ * 抽样探针 + 命中附近补扫：
+ * 硬插广告通常连续 5~6 个 4 秒分片，先每 2/3 片抽一个，命中 SPS 变化后再补扫周边。
+ * 这样 700 片约 3~5 秒，2000 片约 8~12 秒；结果按 m3u8 地址缓存 6 小时。
+ */
+async function scanAdCuts(src, text, segs) {
+  const n = segs.length;
+  const step = n >= 1200 ? 3 : 2;
+  const probes = new Array(n).fill(null);
+  const sampleAt = [];
+  for (let i = 0; i < n; i += step) sampleAt.push(i);
+
+  const readOne = async (i) => {
+    if (probes[i]) return;
+    const p = { i, start: segs[i].start, dur: segs[i].dur, pts: null, sps: null };
+    try {
+      Object.assign(p, probeSegmentHead(await readSegmentHead(new URL(segs[i].url, src).href)));
+    } catch (e) {
+      p.err = e && e.message || String(e);
+    }
+    probes[i] = p;
+  };
+
+  await mapLimit(sampleAt, HLS_AD.concurrency, readOne);
+  const freq = {};
+  sampleAt.forEach((i) => { const p = probes[i]; if (p && p.sps && Number.isFinite(p.pts)) freq[p.sps] = (freq[p.sps] || 0) + 1; });
+  const base = Object.entries(freq).sort((a, b) => b[1] - a[1])[0];
+  if (!base || base[1] < 3) return { cuts: new Set(), ranges: [], base: null };
+
+  const hits = sampleAt.filter((i) => probes[i] && probes[i].sps && probes[i].sps !== base[0] && Number.isFinite(probes[i].pts));
+  if (!hits.length) return { cuts: new Set(), ranges: [], base: base[0] };
+
+  const ranges = [];
+  hits.forEach((i) => {
+    const from = Math.max(0, i - step - 8);
+    const to = Math.min(n - 1, i + step + 8);
+    if (!ranges.length || from > ranges[ranges.length - 1][1] + 1) ranges.push([from, to]);
+    else ranges[ranges.length - 1][1] = Math.max(ranges[ranges.length - 1][1], to);
+  });
+  const refine = [];
+  ranges.forEach(([a, b]) => { for (let i = a; i <= b; i++) refine.push(i); });
+  await mapLimit(refine, HLS_AD.concurrency, readOne);
+
+  const runs = findAdRuns(probes);
+  const cuts = new Set();
+  runs.forEach((r) => { for (let i = r.from; i <= r.to; i++) cuts.add(i); });
+  return { cuts, ranges: runs, base: base[0] };
+}
+
+async function getAdCuts(src, text, segs) {
+  const hash = hashText(text);
+  const now = Date.now();
+  const hit = HLS_AD.cache.get(src);
+  if (hit && hit.hash === hash && hit.exp > now) return hit.cuts;
+  if (HLS_AD.pending.has(src)) return HLS_AD.pending.get(src);
+
+  const task = (async () => {
+    if (!segs.length || !/#EXT-X-ENDLIST/i.test(text)) return new Set();
+    const timeout = new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), HLS_AD.scanTimeout));
+    const scan = scanAdCuts(src, text, segs).catch((e) => ({ error: e && e.message || String(e) }));
+    const res = await Promise.race([scan, timeout]);
+    if (res.timeout || res.error) {
+      const msg = res.timeout ? "扫描超时" : res.error;
+      console.error("[appletv] 去广告扫描失败：" + msg + " " + src);
+      HLS_AD.cache.set(src, { hash, cuts: new Set(), exp: Date.now() + HLS_AD.failTtl, failed: true });
+      return new Set();
+    }
+    HLS_AD.cache.set(src, { hash, cuts: res.cuts, exp: Date.now() + HLS_AD.ttl });
+    if (res.cuts.size) {
+      const ranges = (res.ranges || []).map((r) => `${r.start.toFixed(1)}-${r.end.toFixed(1)}s`).join(",");
+      console.error(`[appletv] 去广告 ${src} 跳过 ${res.cuts.size} 个分片 (${ranges})`);
+    }
+    return res.cuts;
+  })().finally(() => HLS_AD.pending.delete(src));
+
+  HLS_AD.pending.set(src, task);
+  return task;
+}
+
+function rewritePlaylist(text, base, skip, fresh) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  const pending = [];
+  let idx = -1;
+  let dropped = false;
+  const ref = (u) => {
+    const abs = new URL(u, base).href;
+    const kind = /\.m3u8(\?|$)/i.test(abs) ? "hls" : "seg";
+    return proxy(kind, abs) + (fresh && kind === "hls" ? "&fresh=1" : "");
+  };
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { if (pending.length) pending.push(line); else out.push(line); continue; }
+    if (/^#EXTINF:/i.test(t)) { pending.push(line); continue; }
+    if (t.startsWith("#")) {
+      const mapped = line.replace(/URI="([^"]+)"/g, (m, u) => 'URI="' + ref(u) + '"');
+      if (pending.length) pending.push(mapped);
+      else out.push(mapped);
+      continue;
+    }
+    idx++;
+    if (skip && skip.has(idx)) { pending.length = 0; dropped = true; continue; }
+    if (dropped) {
+      if (out[out.length - 1] !== "#EXT-X-DISCONTINUITY") out.push("#EXT-X-DISCONTINUITY");
+      dropped = false;
+    }
+    for (const p of pending) out.push(p);
+    pending.length = 0;
+    out.push(ref(t));
+  }
+  for (const p of pending) out.push(p);
+  return out.join("\n");
 }
 
 function sendJson(res, obj, code) {
@@ -482,7 +862,24 @@ async function handleHls(u, req, res) {
   const r = await request(src, { referer: REF_HOME });
   if (!r.ok) throw new Error("上游清单 HTTP " + r.status);
   const text = await r.text();
-  const out = rewritePlaylist(text, src);
+  const segs = parsePlaylistSegments(text);
+  registerPlaylist(src, text, segs);
+  /* 首次播放立即下发；已落盘的广告区间只在 fresh=1 时直接删片，续播保留原时间轴 */
+  let skip = null;
+  if (u.searchParams.get("fresh") === "1" && segs.length >= 10 && /#EXT-X-ENDLIST/i.test(text)) {
+    const saved = AD_MAP[hashText(text)];
+    if (saved && Array.isArray(saved.ranges) && saved.ranges.length) {
+      skip = new Set();
+      saved.ranges.forEach((rg) => {
+        const from = Number(rg.from), to = Number(rg.to);
+        if (Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from) {
+          for (let i = from; i <= to; i++) skip.add(i);
+        }
+      });
+    }
+  }
+  if (skip && skip.size) FILTERED.add(src); else FILTERED.delete(src);
+  const out = rewritePlaylist(text, src, skip, u.searchParams.get("fresh") === "1");
   const body = Buffer.from(out, "utf8");
   res.writeHead(200, {
     "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
@@ -496,22 +893,8 @@ async function handleHls(u, req, res) {
 async function handleSeg(u, req, res) {
   const src = safeUrl(unb64u(u.searchParams.get("u")));
   if (!src) return sendJson(res, { ok: false, error: "bad url" }, 400);
-  const headers = {};
-  if (req.headers.range) headers.Range = req.headers.range;
-  const r = await request(src, { referer: REF_HOME, headers });
-  if (!r.ok && r.status !== 206) throw new Error("上游分片 HTTP " + r.status);
-  const buf = Buffer.from(await r.arrayBuffer());
-  const h = {
-    "Content-Type": r.headers.get("content-type") || (/\.ts(\?|$)/i.test(src) ? "video/mp2t" : "application/octet-stream"),
-    "Content-Length": buf.length,
-    "Accept-Ranges": "bytes",
-    "Cache-Control": "public, max-age=604800",
-    "Access-Control-Allow-Origin": "*"
-  };
-  const cr = r.headers.get("content-range");
-  if (cr) h["Content-Range"] = cr;
-  res.writeHead(r.status === 206 ? 206 : 200, h);
-  res.end(buf);
+  const item = await loadSegment(src);
+  sendSegment(req, res, item);
 }
 
 async function handleImg(u, req, res) {
@@ -556,6 +939,19 @@ async function handleAppletv(u, req, res) {
       return sendJson(res, { ok: true, data: det }), true;
     }
     if (p === "/json/appletv/hls") { await handleHls(u, req, res); return true; }
+    if (p === "/json/appletv/admap") {
+      const src = safeUrl(unb64u(u.searchParams.get("u") || ""));
+      return sendJson(res, {
+        ok: true,
+        data: {
+          source: src || (ACTIVE_PL && ACTIVE_PL.src) || "",
+          ranges: adRangesFor(src),
+          filtered: isFiltered(src),
+          cached: SEG_CACHE.map.size,
+          probes: ACTIVE_PL ? ACTIVE_PL.probes.filter(Boolean).length : 0
+        }
+      }), true;
+    }
     if (p === "/json/appletv/seg") { await handleSeg(u, req, res); return true; }
     if (p === "/json/appletv/img") { await handleImg(u, req, res); return true; }
     return sendJson(res, { ok: false, error: "未知接口" }, 404), true;
@@ -567,4 +963,4 @@ async function handleAppletv(u, req, res) {
   }
 }
 
-module.exports = { handleAppletv };
+module.exports = { handleAppletv, __test: { parsePlaylistSegments, rewritePlaylist, scanAdCuts } };

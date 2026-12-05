@@ -82,6 +82,17 @@
 | 21:46 | 末行焦点与底部留白 | `#scroll` 加 `scroll-padding-bottom:9vh`，`#rails` 加 `padding-bottom:9vh`；边界测试新增末行留白断言 | 末行焦点卡片底部距视口 85px，白环不被裁切；边界 8/8、全量 24/24；WebView2 已重载 |
 | 22:18 | 纵向焦点居中 | 货架 `scrollIntoView` 由 `block:"nearest"` 改为 `block:"center"`；回主视觉时 `#scroll` 平滑回顶；边界测试补两项 | 上移后焦点顶部距视口 330px，不再压顶栏；连续上移回顶 scroll=0；边界 10/10、全量 24/24 |
 | 22:41 | 修复第二排焦点裁切 | 定位到 `.rail.cont .row` 顶部仅 `.2vw`，卡片 1.08 缩放 + 4px 白环被本排 `overflow-y:hidden` 裁掉；顶部内边距改为 `1.4vw`，并补两条白环完整性断言 | 第二排焦点距上沿 15px、下沿 5px，白环完整；边界 12/12、全量 24/24；WebView2 已重载 |
+| 19:10 | 分析广告来源 | 对《大明王朝1566》第一集 711 个分片做 16KB `Range` 头扫描：第 135–139 片 SPS 从正片 `640028…` 变为 `64001f…`，首片 PTS 从 538.04s 回绕到 1.48s，第 140 片恢复到 542.28s；m3u8 无 CUE/DATERANGE/SCTE-35 | 确认是站点把广告 TS 硬切进分片，清单标签过滤无效；广告 540.8–559.8s 约 19s；第二集广告 132–137 片、约 21s，不能用固定 9 分钟偏移 |
+| 19:20 | 新增广告识别模块 | 新建 `appletv-adscan.js`：`probeSegmentHead()` 解析 PAT/PMT、首个视频 PES PTS、H.264/HEVC SPS；`findAdRuns()` 用最高频 SPS 作正片基线，连续非基线 ≥2 片且 ≥5s、PTS 回绕并接回才判广告 | 真实样本识别出第 135–139 片、19s；SPS 变化但 PTS 连续时返回 0 段 |
+| 19:28 | 服务端清单剔除（方案 1） | `appletv-source.js` 增加 `HLS_AD` 缓存、16KB Range 头读取、抽样 2/3 片 + 命中区 ±8 片补扫、`rewritePlaylist()` 按索引跳过广告、按需补 `#EXT-X-DISCONTINUITY`、导出 `__test` | 单测首轮 7/8，定位到跳过分片时 `#EXTINF` 仍留在输出；补 `#EXTINF` 待处理分支后 8/8 |
+| 19:32 | 重启服务加载广告模块 | 停旧 `node server.js` PID 23912，启动新 PID 13532；请求首页 200 | 首次请求《大明王朝1566》第一集清单 10.1s，711→706 片，5 个广告分片全部消失；第二集 8.0s，715→709 片 |
+| 19:34 | 修复相对分片地址 | 首次真实扫描返回 0 段，定位到媒体清单分片是相对文件名，`readSegmentHead()` 直接 fetch 失败；改为 `new URL(segs[i].url, src).href` 后再探针 | 重新扫描得到 135–139 五片、19s；真实接口清单 706 片、无广告文件 |
+| 19:36 | 回归验证 | `node test-script/atv-ad-check.js`、`atv-check.js`、`atv-edge-check.js` 全部跑一遍 | 广告专项 8/8、全量 24/24、边界 12/12；服务端仍为新代码 PID 13532 |
+| 19:55 | 方案改为边看边缓存 | 放弃 `handleHls` 开播前 `getAdCuts` 阻塞；新增 `SEG_CACHE`、`PLAYLISTS`、`SEG_INDEX`，`loadSegment` 首次回源整片缓存，`noteSegment` 缓存内探针 | 清单立即下发；`atv-cache-check` 首帧约 1.5s；命中缓存 3ms |
+| 20:05 | 新增 admap 与前端跳过 | 新增 `GET /json/appletv/admap`；HLS `maxBufferLength=120`；前端 `startAdMap()` 每 900ms 轮询，`skipAd()` 到广告起点 seek 终点 | 广告区间 `540.8–559.8s`；538s 起播 9 秒后到 566.3s；duration 仍 2842.92s（首播原时间轴） |
+| 20:14 | 广告区间落盘 | `AD_MAP` 按清单 hash 写 `build/atv-admap.json`；`registerPlaylist` 启动时回填已有区间；`fresh=1` 时直接删广告片 | 文件 208 字节，记录 135–139；二次 fresh 706 片、duration 2823.92s，广告文件不出现 |
+| 20:18 | 续播进度保护 | `startVideo` 仅 `at=0` 带 `fresh=1`；`closePlayer` 用 `tSave = P.t + removedBefore(P.t)` 写回原时间轴；`ADMAP.filtered` 时不再重复 seek | 首次/二次播放共用同一份原始进度；避免删 19 秒后进度前移 |
+| 20:22 | 回归 | `atv-check` 24/24、`atv-edge-check` 12/12、`atv-ad-check` 8/8 | 全部通过；服务端已加载最新代码，桌面入口保持可用 |
 
 ## 失败记录
 
@@ -93,3 +104,9 @@
 | 17:07 | 首次 CDP 验证读错 iframe（读了 `appFrame`，Apple TV 在 `toolFrame`） | 改用 `toolFrame` 后拿到 `ATV` 与页面 DOM |
 | 17:11 | `raw.githubusercontent.com` 域名解析失败，LICENSE 未下载 | 改从 jsdelivr npm 包取 `LICENSE`，成功 |
 | 17:50 | 首版预热 48 部时 keke1 搜索连续返回 429 | 加 1.6s 串行闸门 + 429 退避；用户请求优先暂停预热；二次预热 failed=0 |
+| 19:28 | 广告单测「剔除广告分片后保留正片」失败，输出仍含 4 条 `#EXTINF` | 跳过 URI 时只清空了 `pending`，但 `#EXTINF` 被当普通标签直接写出；补 `#EXTINF` 入 `pending` 后通过 |
+| 19:32 | 首次真实接口过滤后仍 711 片、0 段广告 | 媒体清单分片为相对地址，扫描直连 fetch 失败；按清单地址补全绝对 URL 后识别 135–139 片 |
+| 19:39 | 首次扫描约 8–10 秒，播放前会等待 | 已加清单 hash 缓存（成功 6h、失败 5m）；超时 25s 放行原清单；后续可考虑详情页预热，当前先保证可播 |
+| 20:05 | 渐进识别曾在只缓存 2 个广告片时就下发区间 | `findAdRuns()` 在下一片未缓存时不再确认结束，等下一片正片进缓存后再出完整区间 |
+| 20:14 | `fresh=1` 只加在主清单，子清单 URL 没带 fresh，二次播放仍 711 片 | `rewritePlaylist()` 给子清单代理 URL 也追加 `&fresh=1`；实测 fresh 706 片 |
+| 20:17 | 分片先缓存、后注册清单时 `SEG_INDEX` 为空，探针不生效 | 真实 HLS 顺序是先取子清单再取分片；测试脚本改为先请求子清单注册，再填充缓存 |

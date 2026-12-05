@@ -669,12 +669,13 @@
   const player = $("#player");
   const P = {
     open: false, playing: true, t: 0, dur: 0, item: null, ep: null, real: false,
-    raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0
+    raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0, filtered: false
   };
   const pNodes = () => $$("#pCtl .k");
 
   /* --------- 真实视频：hls.js --------- */
   let hls = null;
+  const ADMAP = { url: "", ranges: [], timer: 0, filtered: false };
   function ensureHls(cb) {
     if (window.Hls) return cb();
     const s = document.createElement("script");
@@ -693,6 +694,7 @@
 
   function stopVideo() {
     const v = $("#pv");
+    stopAdMap();
     if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
     try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
     v.hidden = true;
@@ -700,17 +702,69 @@
     P.real = false;
   }
 
+  function stopAdMap() {
+    clearTimeout(ADMAP.timer);
+    ADMAP.timer = 0;
+    ADMAP.url = "";
+    ADMAP.ranges = [];
+  }
+
+  /* 边看边取广告区间：服务端只维护 2 分钟分片缓存，识别结果由 admap 轮询下发 */
+  function startAdMap(url) {
+    stopAdMap();
+    ADMAP.url = url;
+    const tick = async () => {
+      if (!P.open || !P.real || ADMAP.url !== url) return;
+      try {
+        const r = await fetch("/json/appletv/admap?u=" + b64u(url));
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const j = await r.json();
+        if (ADMAP.url !== url) return;
+        ADMAP.ranges = (j && j.data && j.data.ranges) || [];
+        ADMAP.filtered = !!(j && j.data && j.data.filtered);
+        P.filtered = ADMAP.filtered;
+      } catch (e) {}
+      if (P.open && P.real && ADMAP.url === url) ADMAP.timer = setTimeout(tick, 900);
+    };
+    tick();
+  }
+
+  function skipAd() {
+    if (ADMAP.filtered || !ADMAP.ranges.length) return;
+    const v = $("#pv");
+    if (!v || v.seeking || v.readyState < 2) return;
+    const t = v.currentTime || 0;
+    const hit = ADMAP.ranges.find((r) => t >= r.start - 0.35 && t < r.end - 0.05);
+    if (!hit) return;
+    const to = v.duration && isFinite(v.duration) ? Math.min(hit.end + 0.05, v.duration) : hit.end + 0.05;
+    try { v.currentTime = to; } catch (e) {}
+  }
+
+  /* 删片后的时间轴换算回原始时间轴，续播仍用原时长 */
+  function removedBefore(t) {
+    return ADMAP.ranges.reduce((a, r) => a + (r.end <= t + 0.001 ? Math.max(0, r.end - r.start) : 0), 0);
+  }
+
   function startVideo(url, at) {
     const v = $("#pv");
     P.real = true;
+    P.filtered = false;
     $("#mock").style.display = "none";
     v.hidden = false;
-    const src = "/json/appletv/hls?u=" + b64u(url);
+    const fresh = !(at > 0);
+    const src = "/json/appletv/hls?u=" + b64u(url) + (fresh ? "&fresh=1" : "");
+    startAdMap(url);
     ensureHls(() => {
       if (!P.open || !P.real || P.item == null) return;
       if (window.Hls && Hls.isSupported()) {
         if (hls) { try { hls.destroy(); } catch (e) {} }
-        hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60 });
+        hls = new Hls({
+          maxBufferLength: 120,
+          maxMaxBufferLength: 180,
+          manifestLoadingTimeOut: 30000,
+          levelLoadingTimeOut: 30000,
+          levelLoadingMaxRetry: 2
+        });
         hls.loadSource(src);
         hls.attachMedia(v);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -741,6 +795,7 @@
     v.addEventListener("durationchange", syncDur);
     v.addEventListener("timeupdate", () => {
       if (!P.open || !P.real) return;
+      skipAd();
       P.t = v.currentTime || 0;
       syncDur();
       paintTime();
@@ -801,14 +856,15 @@
     clearTimeout(P.endTimer);
     if (P.item) {
       const it = P.item;
+      const tSave = Math.round(P.filtered ? P.t + removedBefore(P.t) : P.t);
       if (it.kind === "series" && P.ep) {
-        EP[it.id] = { no: P.ep.no, t: Math.round(P.t) };
+        EP[it.id] = { no: P.ep.no, t: tSave };
         saveEp(EP);
         PROG[it.id] = Math.round(overall(it) * (it.dur || 0));
         saveProg(PROG);
         it.progress = overall(it);
       } else {
-        PROG[it.id] = Math.round(P.t);
+        PROG[it.id] = tSave;
         saveProg(PROG);
         if (P.dur) it.progress = Math.min(1, P.t / P.dur);
         if (P.dur && !it.dur) it.dur = Math.round(P.dur);
@@ -821,7 +877,7 @@
           dur: Math.round(it.dur || P.dur || 0),
           eps: it.eps || 0,
           no: P.ep ? P.ep.no : 0,
-          t: Math.round(P.t),
+          t: tSave,
           u: Date.now()
         };
         saveResume(RESUME);

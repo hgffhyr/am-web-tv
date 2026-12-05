@@ -13,10 +13,12 @@
 - `public/appletv.css`（样式与动画令牌）
 - `public/appletv.js`（真实目录、详情、hls 播放、焦点、播放器、音效）
 - `public/vendor/xsound.min.js`（**新增**：XSound 4.3.35，MIT，Web Audio 音效库；`xsound.LICENSE.txt` 同目录）
-- `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
+- `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发 + 2 分钟分片缓存 + admap + 二次播放删广告片）
+- `appletv-adscan.js`（**新增**：TS 分片头探针；解析 PAT/PMT、视频 PES PTS、H.264/HEVC SPS，识别连续广告分片）
 - `test-script/atv-check.js`（CDP 自测，24 项）
 - `test-script/atv-edge-check.js`（边界按键动画专项，12 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
+- `test-script/atv-ad-check.js`（硬插广告识别/清单剔除专项，8 项）
 - 本文档
 
 只读不可改：
@@ -32,8 +34,9 @@
 | `GET /json/appletv/search?q=<关键词>` | 关键词（≤40 字） | `{ok, data:{q, items:[{id,title,year,kind,sub,tag,score,poster}]}}`，最多 30 条 |
 | `GET /json/appletv/detail?id=<vid>` | 影片 id | `{ok, data:{id,title,year,area,lang,remark,score,desc,actors,director,total,duration,poster,source,eps:[{no,name,url}]}}` |
 | `GET /json/appletv/prefetch` | 无 | `{ok, data:{total,done,failed,queued,current,running}}`，播放地址预热进度 |
-| `GET /json/appletv/hls?u=<base64url>` | 清单绝对地址 | 重写后的 m3u8（分片/子清单/key 全部改走本服务） |
-| `GET /json/appletv/seg?u=<base64url>` | 分片/key 绝对地址 | 分片字节流，透传 `Range` / 206 / `Content-Range` |
+| `GET /json/appletv/hls?u=<base64url>&fresh=1` | 清单绝对地址；`fresh=1` 表示从头播放，可删已知广告片 | 重写后的 m3u8；首播立即下发，二次播放命中持久化广告区间时直接剔除广告分片 |
+| `GET /json/appletv/admap?u=<base64url>` | 主/媒体清单绝对地址 | `{ok,data:{source,ranges:[{start,end,from,to}],filtered,cached,probes}}`，前端轮询并据此跳过广告 |
+| `GET /json/appletv/seg?u=<base64url>` | 分片/key 绝对地址 | 分片字节流；首次回源后整片缓存，命中缓存直接下发，支持 `Range` / 206 |
 | `GET /json/appletv/img?u=<base64url>` | 海报绝对地址 | 图片字节流（webp/jpeg），统一带 `https://keke1.my/` Referer |
 
 - 首页发现：`https://keke1.my/topic/douban-top.html?page=1..4`（电影 Top100，实测 98 部）与 `https://keke1.my/topic/toplxj.html?page=1..3`（连续剧站长推荐，实测 65 部）；30 分钟内存缓存。
@@ -123,7 +126,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 预热会访问 keke1 详情，接口有 429 限流；已做串行 1.6s、429 退避和交互优先。若上游继续限流，`/json/appletv/prefetch` 会显示 `failed`，不影响手动打开详情。
 
 ### 6.2 播放器边界
-1. 真实播放：`hls.js` + `/json/appletv/hls` 转发的 m3u8；`<video>` 的 `timeupdate` 回写 `P.t/P.dur`，`play/pause/ended` 同步按钮与自动连播。
+1. 真实播放：`hls.js` + `/json/appletv/hls` 转发的 m3u8；`<video>` 的 `timeupdate` 回写 `P.t/P.dur`，`play/pause/ended` 同步按钮与自动连播。HLS 超时放宽到 `manifestLoadingTimeOut/levelLoadingTimeOut = 30000ms`，给首次广告扫描留出时间，避免清单还没返回就被 hls.js 判超时。
 2. 退出播放会把进度写进 localStorage；同一部片再次进入从上次位置继续（`video.currentTime` 在 `MANIFEST_PARSED` 后 seek）。
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
 4. 无 DRM、无字幕轨、无音轨切换：字幕与画中画入口已删除；当前片源只有单轨，不提供假多音轨选项。
@@ -135,6 +138,16 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
 12. 边界按键动画：`nav / hero / rail / detail / deps / sgrid / search / psheet / popt` 顶到实际边界时，给当前焦点元素加 `.bump-up|down|left|right`，用 `translate` 朝按键方向轻顶再回弹（0.5vh/0.5vw，`--dur-focus` + `--ease-focus`）；只做反馈，不移动焦点、不触发跳转。同元素同方向 320ms 内不重复起跳，避免长按连发抖动。播放器底部控件左右端是 `seek(±10)` 主动作，不套边界回弹。
+13. 硬插广告过滤（首播缓存识别 + 二次播放删片）：
+   - 首帧不再等待整集扫描：`/hls` 立即重写并返回，播放器先出画面。
+   - HLS 预取约 2 分钟分片；`/seg` 首次回源后整片缓存，命中缓存直接下发，不重复请求上游。缓存 LRU 40 片 / 80MB / 30 分钟，适配 2 分钟窗口。
+   - 每个进缓存的分片顺手解析 PAT/PMT、首个视频 PES 的 PTS 与 SPS；不额外发 16KB 探测请求，避免像爬虫。
+   - 连续非基线 SPS、总时长 ≥5 秒、广告前 PTS 回绕、广告后 PTS 接回正片，才判为广告区间；必须等下一片正片进缓存后再确认，避免只删半个广告。
+   - `/admap` 返回当前清单的广告区间与 `filtered` 状态；前端每 900ms 轮询，播到广告起点直接 seek 到终点，不阻塞播放。
+   - 广告区间按「媒体清单文本 hash」落盘 `build/atv-admap.json`；再次播放（`fresh=1`）时清单直接删除广告分片并补 `#EXT-X-DISCONTINUITY`，总时长同步变短，不再需要跳。
+   - 续播不带 `fresh`，保留原时间轴；前端保存进度时把已删除广告时长加回原始时间轴，避免二次播放进度错位。
+   - 实测《大明王朝1566》第一集：首次 711 片、`duration=2842.92s`，跳到 538s 后约 9s 到 566s（广告被跳过）；二次 `fresh=1` 为 706 片、`duration=2823.92s`，广告 135–139 已物理移除。
+   - 已知边界：首次播放广告可能已进 MSE 缓冲，只是到点跳过；广告与正片 SPS/分辨率/PTS 完全相同时检测不到。
 
 ### 6.3 主视觉轮播
 1. `HEROES` 取站内主题前 5 部（电影/剧集交替），服务端已带主题页简介/评分/海报；9s 自动换一次，播放器或详情打开时暂停轮换。
@@ -147,6 +160,22 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-05（第二十八版：首播缓存识别 + 二次播放删片）
+  - 取消开播前整集预扫描；`/hls` 立即下发，首帧恢复约 1–1.5 秒（本机实测）
+  - 新增 2 分钟分片缓存：`/seg` 首次回源整片缓存，命中缓存不再请求上游；LRU 40 片 / 80MB / 30 分钟
+  - 缓存分片直接解析 SPS/PTS，新增 `/admap` 返回广告区间；前端 HLS 预取 120 秒、每 900ms 轮询，到广告点 seek 跳过
+  - 广告区间按清单文本 hash 落盘 `build/atv-admap.json`；`fresh=1` 二次播放直接删广告片，`duration` 从 2842.92s 变 2823.92s
+  - 续播保留原时间轴；前端保存进度时加回已删除广告时长，避免进度错位
+  - `findAdRuns()` 改为等下一片正片进缓存后再确认广告区间，避免渐进识别时只跳半个广告
+  - 实测：首播 711 片，538s 起播 9 秒后到 566s；二次 fresh 706 片、广告 135–139 物理移除；全量 24/24、边界 12/12、广告单测 8/8
+- 2026-12-05（第二十七版：TS 硬插广告过滤）
+  - 新增 `appletv-adscan.js`：16KB 分片头探针，解析 PAT/PMT、首个视频 PES PTS 与 H.264/HEVC SPS；`findAdRuns()` 用正片 SPS 基线 + PTS 回绕/接回判定连续广告区间，至少 2 片且 ≥5 秒才删
+  - `appletv-source.js` 的 `/json/appletv/hls` 增加 VOD 预扫描：抽样 2/3 片、异常区补扫 ±8 片、并发 64；命中后从清单删除广告片，按需补 `#EXT-X-DISCONTINUITY`，其余片仍走同源代理
+  - 扫描结果按清单地址 + 文本 hash 缓存 6 小时，失败 5 分钟；25 秒超时或扫描失败放行原始清单，避免整片不可播
+  - 实测《大明王朝1566》第一集 711→706 片（广告 135–139，540.8–559.8s），第二集 715→709 片（广告 132–137）；真实接口首次约 8–10 秒，缓存后直接命中
+  - 新增 `test-script/atv-ad-check.js` 8 项：连续广告识别、时长、SPS 变化但 PTS 连续不误判、真实正片/广告头样本、剔除后保留正片、断点标记、同源改写；8/8 通过
+  - 回归：`atv-check` 24/24、`atv-edge-check` 12/12；服务端已重启加载新模块
+  - 已知边界：广告与正片使用完全相同 SPS/分辨率且 PTS 连续时检测不到；首次播放有 8–10 秒清单扫描等待
 - 2026-12-05（第二十六版：第二排焦点缓冲区）
   - `.rail.cont .row` 顶部内边距由 `.2vw` 改为 `1.4vw`，修复电影/剧集第二排焦点卡片白环被本排 `overflow-y:hidden` 裁掉
   - 第二排焦点实测距本排上沿 15px、下沿 5px，白环完整；两排间视觉间距同时拉开
