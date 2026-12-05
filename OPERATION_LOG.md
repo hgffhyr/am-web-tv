@@ -26,6 +26,7 @@
 | 16:34 | 调整宿主位置 | 复制 exe、pdb、三个 WebView2 dll 到项目根目录后启动 | 成功，窗口 `Aerial 桌面 · Web 复刻`，WebView2 加载 8787 |
 | 16:34 | 打开 Apple TV | 通过 CDP 9222 执行 `openApp('Apple TV')` | 成功，壳内切入 Apple TV，进程保持运行 |
 | 16:35 | 修正 VS Code 任务 | 增加 `stage: AM-TV`，运行/调试改为根目录 exe | 任务链改为 build → stage → run，符合宿主目录要求 |
+| 16:36 | 前台展示 | 将 AM-TV 窗体置顶并切到前台 | 全屏显示 Apple TV，进程 pid 23756 |
 
 ## 失败记录
 
