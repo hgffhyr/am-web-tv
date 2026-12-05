@@ -57,6 +57,15 @@
 | 17:39 | 实现最近观看最左 | `atv.resume[id]` 新增 `u: Date.now()`；`buildRails()` 按 `u` 倒序 | 实测 seed 两条进度：u 较大的「主厨的餐桌：名厨云集」排在「女佣」左边；旧数据无 u 保持目录顺序 |
 | 17:39 | 收尾清理 | 删除测试产生的 `soundtest` 记录，恢复原 `atv.resume` | 用户已有继续观看数据未动 |
 | 17:39 | 提交精简 | `git add public/appletv.js module_appletv_contract.md OPERATION_LOG.md`；`git commit -m "feat(appletv): 音效精简为环绕和低音"` | 本地提交 `794bb71`，未 push |
+| 17:44 | 探测豆瓣接口 | 请求 `m.douban.com/rexxar/v2/subject_collection/movie_top250`、`tv_hot` | 均 200；top250 250 部、tv_hot 207 部，需带浏览器 UA + `Referer: https://m.douban.com/` |
+| 17:46 | 确认片库重合 | 对比豆瓣 `movie_showing`/`tv_hot` 与 keke1 目录 156 部 | 当前热映/热剧同名 0 部；改用豆瓣 top250 电影 + tv_hot 剧集，按片名搜旧源 |
+| 17:47 | 后端接豆瓣 | `appletv-source.js` 新增 `mapDoubanItem/loadDoubanCollection/loadDoubanDetail`；首页 `source:"douban"`，失败回退 keke1 | `/json/appletv/home` 200，hero 5、两排各 24、items 204；海报代理 200/73KB |
+| 17:48 | 播放匹配 | `loadSearch` 按片名搜索 + 年份 ±1 匹配；无片源返回 `playable:false` | `肖申克的救赎` playable=true（2 线路）；`小城良方` playable=false，详情显示「暂无片源」 |
+| 17:49 | 前端接豆瓣 | `toItem` 透传 provider/doubanId/score/desc；`loadDetailFor` 分支 `/douban-detail`；`paintDetail`/`playItem` 处理无片源 | 卡片评分角标、Hero「豆瓣 电影/剧集」；豆瓣剧集《两京十五日》实播 `dur=2745s`，video readyState=4 |
+| 17:51 | 播放地址预热 | 新增 `startPrefetch`：Hero+两排 48 部，串行每部间隔 1 秒；`/json/appletv/prefetch` 查看进度 | 首次全量 48/48 完成；`肖申克` 详情命中缓存耗时 0.06s |
+| 17:52 | 处理 429 | keke1 搜索/详情加 1.6s 串行闸门、429 退避 15~20s；用户搜索/详情暂停预热 3~6s | 二次预热 48/48、failed=0，无 429；搜索「女佣」30 条正常 |
+| 17:53 | 自测 | `test-script/atv-check.js` 更新豆瓣首页/搜索等待/豆瓣货架断言后重跑 | 17/20；3 项失败仍为既有真实片源开播/时长/暂停（WebView2 实机播放正常） |
+| 17:55 | 文档 | 契约升到第十二版，补豆瓣路由/预热/限流/无片源边界 | 本地待提交，未 push |
 
 ## 失败记录
 
@@ -67,3 +76,4 @@
 | 16:57 | 自测「真实片源开播/时长/暂停」3 项失败，`video.readyState` 未起来 | 与搜索改动无关；清单与分片接口实测 200，待单独排查 hls.js/无头播放环境 |
 | 17:07 | 首次 CDP 验证读错 iframe（读了 `appFrame`，Apple TV 在 `toolFrame`） | 改用 `toolFrame` 后拿到 `ATV` 与页面 DOM |
 | 17:11 | `raw.githubusercontent.com` 域名解析失败，LICENSE 未下载 | 改从 jsdelivr npm 包取 `LICENSE`，成功 |
+| 17:50 | 首版预热 48 部时 keke1 搜索连续返回 429 | 加 1.6s 串行闸门 + 429 退避；用户请求优先暂停预热；二次预热 failed=0 |

@@ -96,7 +96,7 @@ async function waitFor(fn, timeout = 15000, step = 300) {
     })`);
     return v && v.items > 100 ? v : null;
   }, 25000);
-  ok("真实目录加载（>100 部，多排货架）", home && home.items > 100 && home.rails >= 3, home);
+  ok("豆瓣首页加载（>100 部候选，两排货架）", home && home.items > 100 && home.rails >= 2, home);
   ok("封面为真实海报", home && home.posters >= 10, home && { posters: home.posters });
   ok("主视觉有片名", home && !!home.title && home.title !== "夜色将明", home && { title: home.title });
 
@@ -177,9 +177,11 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   const sf = await evalJS(`({zone:ATV.state().zone, focused:document.activeElement.id, naked:document.body.classList.contains('naked')})`);
   ok("搜索分区：整页 + 输入框聚焦", sf.zone === "search" && sf.focused === "sInput" && sf.naked, sf);
   await rpc("Input.insertText", { text: "女佣" });
-  await sleep(600);
-  const sr = await evalJS(`({n:document.querySelectorAll('#sGrid .card').length, hint:document.getElementById('sHint').textContent})`);
-  ok("搜索「女佣」有结果", sr.n >= 1 && /结果/.test(sr.hint), sr);
+  const sr = await waitFor(async () => {
+    const v = await evalJS(`({n:document.querySelectorAll('#sGrid .card').length, hint:document.getElementById('sHint').textContent})`);
+    return v && v.n >= 1 && /结果/.test(v.hint || "") ? v : null;
+  }, 12000);
+  ok("搜索「女佣」有结果", sr && sr.n >= 1 && /结果/.test(sr.hint), sr);
   await key("ArrowDown");
   await key("Enter");
   await sleep(500);
@@ -192,8 +194,8 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   await sleep(600);
   const tabs = await evalJS(`({tabs:[...document.querySelectorAll('#tabs .tab')].map(t=>t.dataset.tab),
     rails:[...document.querySelectorAll('.rail h2')].map(h=>h.textContent), cards:document.querySelectorAll('.rail .card').length})`);
-  ok("顶栏 3 分区且货架含「新上架」", tabs.tabs.length === 3 && !tabs.tabs.includes("store") &&
-    tabs.rails.includes("新上架") && tabs.cards > 50, tabs);
+  ok("顶栏 3 分区且货架为豆瓣电影/剧集", tabs.tabs.length === 3 && !tabs.tabs.includes("store") &&
+    tabs.rails.includes("豆瓣高分电影") && tabs.rails.includes("豆瓣热门剧集") && tabs.cards >= 48, tabs);
   await shot("atv-real-6-watch");
 
   // 10) 待播

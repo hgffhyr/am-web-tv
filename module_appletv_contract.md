@@ -5,7 +5,7 @@
 ## 1. 模块名称 / 分支 / 负责对话
 - 模块：Apple TV 应用（tvOS 风格影视浏览 + 播放器 + 真实片源接入）
 - 分支：`feature/apple-tv`（从 `main` 拉出；**main 只读**，不直接写业务代码）
-- 负责对话：Apple TV 应用（UI → 真实片源：keke1 category/76、category/77）
+- 负责对话：Apple TV 应用（豆瓣发现 → keke1 按片名匹配真实片源）
 
 ## 2. 职责范围
 负责（可改）：
@@ -26,13 +26,18 @@
 ### 3.1 后端路由（`appletv-source.js`，全部同源、返回 `Access-Control-Allow-Origin: *`）
 | 路由 | 入参 | 返回 |
 | --- | --- | --- |
-| `GET /json/appletv/home` | 无 | `{ok, updated, total:{series,movies}, hero:[5], watch:[{title,items}], items:[155]}` |
+| `GET /json/appletv/home` | 无 | `{ok, updated, source:"douban|keke1", total, hero:[5], watch:[{title,items}], items:[...]}`；豆瓣正常时 `watch` 为「豆瓣高分电影 / 豆瓣热门剧集」，`items` 仍保留 keke1 目录供搜索与继续观看 |
 | `GET /json/appletv/search?q=<关键词>` | 关键词（≤40 字） | `{ok, data:{q, items:[{id,title,year,kind,sub,tag,score,poster}]}}`，最多 30 条 |
 | `GET /json/appletv/detail?id=<vid>` | 影片 id | `{ok, data:{id,title,year,area,lang,remark,score,desc,actors,director,total,duration,poster,source,eps:[{no,name,url}]}}` |
+| `GET /json/appletv/douban-detail?id=<doubanId>&kind=movie|series&title=&year=` | 豆瓣 id、类型、片名、年份 | 豆瓣详情 + keke1 同名片源；无片源时 `playable:false`、`eps:[]`、`source:"豆瓣推荐 · 旧片源未找到同名同年代条目"` |
+| `GET /json/appletv/prefetch` | 无 | `{ok, data:{total,done,failed,queued,current,running}}`，播放地址预热进度 |
 | `GET /json/appletv/hls?u=<base64url>` | 清单绝对地址 | 重写后的 m3u8（分片/子清单/key 全部改走本服务） |
 | `GET /json/appletv/seg?u=<base64url>` | 分片/key 绝对地址 | 分片字节流，透传 `Range` / 206 / `Content-Range` |
-| `GET /json/appletv/img?u=<base64url>` | 海报绝对地址 | 图片字节流（webp/jpeg） |
+| `GET /json/appletv/img?u=<base64url>` | 海报绝对地址 | 图片字节流（webp/jpeg）；`doubanio.com` 自动改用豆瓣 Referer |
 
+- 豆瓣发现：`https://m.douban.com/rexxar/api/v2/subject_collection/movie_top250/items` 与 `.../tv_hot/items`，请求必须带浏览器 UA 和 `Referer: https://m.douban.com/`；这是未公开接口，无 SLA，30 分钟缓存，失败自动回退旧 keke1 首页。
+- 豆瓣条目统一映射为 `provider:"douban"`、`id:"db:<doubanId>"`、`kind:"movie|series"`；播放时按片名回 keke1 搜索，要求同名且年份相差 ≤1，找不到不拿旧版/解说冒充。
+- 进入首页后自动预热：Hero + 两排推荐共 48 部，串行排队，每部解析完停 1 秒再下一部；详情/剧集/m3u8 地址写入现有内存缓存。keke1 搜索/详情有频率限制，实际请求间隔 1.6 秒，遇 429 退避 15~20 秒；用户搜索/详情会暂停预热 3~6 秒优先放行。
 - 上游站点：`https://keke1.my`；列表抓 `category/76`（Netflix 自制剧，71 部）、`category/77`（Netflix 电影，84 部），各 3 页，30 分钟内存缓存。
 - 搜索：`action=search&kw=<关键词>`，Referer 用 `/search/<关键词>.html`，结果缓存 5 分钟；接口单次最多返回 30 条，无分页。
 - 详情 `action=detail&id=` 必须带 `Referer: https://keke1.my/play/<vid>.html`；`action=play` 不是可用接口。
@@ -54,6 +59,7 @@ ATV.tab('search');        // watch | library | search（「商店」已并入立
 ATV.hero(1);              // 切主视觉到第 2 部
 ATV.search('女佣');       // 切到搜索并填词出结果（不抢焦点）
 ATV.detail('405610');     // 按 id 打开详情（自测用）
+ATV.detail('db:35235320'); // 豆瓣条目按 db: 前缀打开详情，内部走 douban-detail
 ATV.list();               // 当前待播 id 数组（副本）
 ATV.items();              // 当前真实目录（只读副本）
 ATV.sound();              // 音效调试快照：{id,label,engine,failed,context,eq,comp,boost,limiter}
@@ -85,6 +91,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t,u} }`，用于首页「继续观看」冷启动；`p` 是整片比例，`u` 是最近退出播放器的毫秒时间戳（旧数据无 `u` 时按目录顺序）。
 - 持久化 5：`localStorage['atv.sound']`，值为音效预设 id（`surround|bass`），默认 `surround`；旧值 `movie` 自动迁移为 `surround`，其他旧值回退 `surround`；只归本模块。
 - 以上五个 key 只归本模块，其他模块不要读写。
+- 豆瓣条目 id 统一带 `db:` 前缀，与 keke1 数字 id 分开存进度/待播/继续观看；不要把 `db:` id 传给 `/json/appletv/detail`。
 - 依赖 `window.TVKey`（按键归一）、`public/vendor/hls.min.js`（真实 m3u8 播放）与 `public/vendor/xsound.min.js`（音效；MIT，非 Dolby 授权解码）。
 
 ## 5. 依赖清单
@@ -109,6 +116,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. `appletv` 图标是 SVG `<text>` 实现（tv 字标），字体缺失时可能回退成系统字，视觉略有差异。
 4. 上游片源站不可控：域名/接口/线路随时可能变；列表 30 分钟、详情 10 分钟缓存，失败时页面保留骨架并 toast，不会白屏。
 5. 部分线路是「电影解说/剪辑」而非正片（站点自身如此标注），换线能力留到后续版本。
+6. 豆瓣 `m.douban.com/rexxar` 是未公开接口，没有可用性承诺；只做首页发现，失败自动回退旧 keke1 首页，不影响播放器。
+7. 豆瓣推荐与 keke1 片库不是同一份数据：按片名+年份匹配，匹配不到明确显示「暂无片源」；当前 48 部推荐里约 21 部可播、27 部无片源（2026-12-05 实测），不能承诺每张卡都能播。
+8. 预热会访问 keke1 搜索/详情，接口有 429 限流；已做串行 1.6s、429 退避和交互优先。若上游继续限流，`/json/appletv/prefetch` 会显示 `failed`，不影响手动打开详情。
 
 ### 6.2 播放器边界
 1. 真实播放：`hls.js` + `/json/appletv/hls` 转发的 m3u8；`<video>` 的 `timeupdate` 回写 `P.t/P.dur`，`play/pause/ended` 同步按钮与自动连播。
@@ -122,11 +132,17 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 
 ### 6.3 主视觉轮播
-1. `HEROES` 取 category/77 前 5 部电影，服务端已补齐真实简介/评分；9s 自动换一次，播放器或详情打开时暂停轮换。
-2. 换片改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
+1. `HEROES` 取豆瓣推荐前 5 部（电影/剧集混排），服务端已补齐豆瓣简介/评分/海报；9s 自动换一次，播放器或详情打开时暂停轮换。
+2. 豆瓣条目显示「豆瓣 电影/剧集」「豆瓣推荐」，keke1 兜底时仍显示「NETFLIX」；换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十二版：豆瓣首页 + 按片名回旧源 + 播放地址预热）
+  - 首页「立即观看」改为豆瓣发现：「豆瓣高分电影」取 `movie_top250`、「豆瓣热门剧集」取 `tv_hot`，海报走 `/json/appletv/img` 并自动切豆瓣 Referer；豆瓣接口失败回退旧 keke1 首页
+  - 新增 `GET /json/appletv/douban-detail`：豆瓣详情 + 按片名/年份搜 keke1，同名同年代才播；无片源返回 `playable:false`，详情页显示「暂无片源 / 豆瓣推荐 · 旧片源暂无同名条目」，播放键不再误开旧版
+  - 进入首页自动预热 48 部推荐：`startPrefetch` 串行队列，每部解析完停 1 秒；keke1 搜索/详情 1.6s 间隔、429 退避 15~20 秒，用户搜索/详情暂停预热优先；`GET /json/appletv/prefetch` 查看进度
+  - 豆瓣条目 `id` 统一为 `db:<doubanId>`，`provider:"douban"`；`toItem` 透传 provider/doubanId/score/desc，卡片右上角显示豆瓣评分，Hero 文案改为「豆瓣 电影/剧集」
+  - 自测更新为豆瓣首页/搜索等待/豆瓣货架断言，17/20 通过；3 项失败仍是既有真实片源开播/时长/暂停（WebView2 实机正常）
 - 2026-12-05（第十一版：继续观看最近观看排最左）
   - `atv.resume[id]` 新增 `u: Date.now()`，退出播放器时写入
   - `buildRails()` 的 `watching` 按 `u` 倒序，最新看的内容固定在第一张；旧数据无 `u` 时排在后面并保持目录顺序

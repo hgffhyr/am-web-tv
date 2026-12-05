@@ -42,7 +42,9 @@
       id: String(raw.id), title: raw.title || "未命名",
       kind: raw.kind === "series" ? "series" : "movie",
       year: raw.year || 0, poster: raw.poster || "", tag: raw.tag || "",
-      sub: raw.sub || "", desc: raw.sub || "",
+      sub: raw.sub || "", desc: raw.desc || raw.sub || "",
+      provider: raw.provider || "", doubanId: raw.doubanId || "",
+      score: Number(raw.score) || 0, area: raw.area || "",
       colors: colorsOf(raw.id), eps: 0, dur: 0, progress: 0
     };
     ITEMS[it.id] = it;
@@ -145,6 +147,7 @@
       <div class="ttl">${esc(it.title)}</div>
       ${wide ? `<div class="sub">${sub}</div>` : ""}
       ${it.tag ? `<div class="tag">${it.tag}</div>` : ""}
+      ${it.provider === "douban" && it.score ? `<div class="rating">★ ${Number(it.score).toFixed(1)}</div>` : ""}
       ${started && wide ? `<div class="prog"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
     </div>`;
   }
@@ -407,9 +410,10 @@
     $("#heroTitle").textContent = it.title;
     $("#heroKey").textContent = it.title;
     $("#heroDesc").textContent = it.desc || it.sub || "";
-    $("#heroKind").textContent = it.kind === "series" ? "NETFLIX 自制剧" : "NETFLIX 电影";
-    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span>
-      <span>${it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影"}</span>`;
+    $("#heroKind").textContent = it.provider === "douban"
+      ? (it.kind === "series" ? "豆瓣 剧集" : "豆瓣 电影")
+      : (it.kind === "series" ? "NETFLIX 自制剧" : "NETFLIX 电影");
+    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span><span>${it.provider === "douban" ? (it.kind === "series" ? "豆瓣推荐 · " + (it.eps || "多") + " 集" : "豆瓣推荐") : (it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影")}</span>`;
     const art = $("#heroArt");
     art.style.setProperty("--a1", it.colors[0]);
     art.style.setProperty("--a2", it.colors[1]);
@@ -439,13 +443,19 @@
     if (DETAILS[it.id]) return DETAILS[it.id];
     if (it._loading) return it._loading;
     it._loading = (async () => {
-      const r = await fetch("/json/appletv/detail?id=" + encodeURIComponent(it.id), { cache: "no-store" });
+      const url = it.provider === "douban"
+        ? "/json/appletv/douban-detail?id=" + encodeURIComponent(it.doubanId || it.id) +
+          "&kind=" + encodeURIComponent(it.kind) +
+          "&title=" + encodeURIComponent(it.title || "") +
+          "&year=" + encodeURIComponent(it.year || 0)
+        : "/json/appletv/detail?id=" + encodeURIComponent(it.id);
+      const r = await fetch(url, { cache: "no-store" });
       const j = await r.json();
       if (!j.ok || !j.data) throw new Error(j.error || "详情读取失败");
       const d = j.data;
       DETAILS[it.id] = d;
       it.desc = d.desc || it.desc || it.title;
-      it.eps = (d.eps || []).length || 1;
+      it.eps = (d.eps || []).length || (d.playable === false ? 0 : 1);
       it.dur = d.duration || it.dur || 0;
       it.detail = d;
       if (d.poster) it.poster = d.poster;
@@ -457,6 +467,7 @@
 
   function paintDetail(it) {
     const d = DETAILS[it.id] || null;
+    const noSource = !!(d && d.playable === false);
     const eps = d ? (it.kind === "series" ? d.eps : []) : [];
     $("#dTitle").textContent = it.title;
     $("#dArt").style.setProperty("--a1", it.colors[0]);
@@ -473,9 +484,11 @@
     $("#dDesc").textContent = (d && d.desc) || it.desc || "正在读取片源信息…";
     const pg = PROG[it.id] || 0;
     const sg = it.kind === "series" ? EP[it.id] : null;
-    $("#dPlayText").textContent = it.kind === "series"
-      ? (sg ? `继续播放 · 第 ${sg.no} 集` : "播放")
-      : (pg > 0 && pg < (it.dur || 1) - 5 ? "继续播放" : "播放");
+    $("#dPlayText").textContent = noSource
+      ? "暂无片源"
+      : (it.kind === "series"
+        ? (sg ? `继续播放 · 第 ${sg.no} 集` : "播放")
+        : (pg > 0 && pg < (it.dur || 1) - 5 ? "继续播放" : "播放"));
     $("#dAddText").textContent = LIST.indexOf(it.id) >= 0 ? "已在待播" : "加入待播";
 
     $("#dEpsWrap").style.display = it.kind === "series" ? "" : "none";
@@ -495,7 +508,7 @@
         ${isCur ? `<div class="etag">观看中</div>` : ""}
         <div class="edur">${e.dur ? Math.round(e.dur / 60) + " 分钟" : ""}</div>
       </div>`;
-    }).join("") : `<div class="railempty">正在读取剧集…</div>`;
+    }).join("") : `<div class="railempty">${d ? "豆瓣推荐 · 旧片源暂无同名条目" : "正在读取剧集…"}</div>`;
 
     $("#dEps").querySelectorAll(".ep").forEach((el, i) =>
       el.addEventListener("click", () => { F.zone = "deps"; F.dep = i; paint(); playItem(it, eps[i]); }));
@@ -577,6 +590,10 @@
       if (detail.classList.contains("on") && detailItem && detailItem.id === it.id) paintDetail(it);
     }
     const d = DETAILS[it.id];
+    if (!d || !Array.isArray(d.eps) || !d.eps.length) {
+      toast(it.provider === "douban" ? "豆瓣推荐 · 暂无片源" : "片源读取失败");
+      return;
+    }
     if (!ep) ep = resumeEp(it);
     if (!ep && d && d.eps.length) ep = d.eps[0];
     if (it.kind === "movie" && d && d.eps.length) ep = d.eps[0];

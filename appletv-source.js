@@ -1,20 +1,25 @@
 /* =========================================================================
-   Apple TV 应用 · 真实片源模块（keke1）
+   Apple TV 应用 · 豆瓣发现 + keke1 真实片源模块
    - 只服务于 /appletv.html，不改动 video.js 的影视模块
-   - 列表：抓 category/76（Netflix 自制剧）、category/77（Netflix 电影）
-   - 详情：/api/index.php?action=detail&id=<vid>（必须带站点 Referer）
+   - 首页：豆瓣 movie_top250 / tv_hot；失败回退 keke1 category/76、/77
+   - 播放：豆瓣条目按片名 + 年份搜 keke1，命中后走 action=detail 取剧集/m3u8
+   - 播放地址预热：进首页后 48 部推荐串行解析，缓存详情/剧集/m3u8
    - 播放：站点的 m3u8 代理不返回 CORS 头，所以清单与分片都由本模块回源转发
    - 对外路由（全部同源，均返回 ACAO:*）：
-       GET /json/appletv/home                      首页货架 + 主视觉
+       GET /json/appletv/home                      豆瓣首页货架 + 主视觉
        GET /json/appletv/search?q=<关键词>         全站搜索（keke1 action=search）
-       GET /json/appletv/detail?id=<vid>           影片详情 + 剧集直链
+       GET /json/appletv/detail?id=<vid>           旧片源详情 + 剧集直链
+       GET /json/appletv/douban-detail?id=&kind=&title=&year=  豆瓣详情 + 旧源匹配
+       GET /json/appletv/prefetch                  播放地址预热进度
        GET /json/appletv/hls?u=<base64url>         清单（自动重写分片地址）
        GET /json/appletv/seg?u=<base64url>         分片/密钥（透传 Range）
-       GET /json/appletv/img?u=<base64url>         海报
+       GET /json/appletv/img?u=<base64url>         海报（豆瓣/旧源自动 Referer）
    ========================================================================= */
 "use strict";
 
 const SITE = "https://keke1.my";
+const DOUBAN = "https://m.douban.com";
+const DOUBAN_REF = "https://m.douban.com/";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const REF_HOME = SITE + "/";
 const TTL_HOME = 30 * 60 * 1000;
@@ -22,7 +27,18 @@ const TTL_DETAIL = 10 * 60 * 1000;
 const TTL_SEARCH = 5 * 60 * 1000;
 const LIST_PAGES = 3;
 
+/* 首页推荐片源的播放地址预热：进软件后每秒解析一部，缓存详情/剧集/m3u8 */
+const PREFETCH = { queue: [], seen: new Set(), timer: 0, total: 0, done: 0, failed: 0, current: "", pauseUntil: 0 };
+
 const cache = new Map();
+/* keke1 搜索/详情接口有频率限制：串行排队，避免预热把 429 打出来 */
+const KEKE = { nextAt: 0, gap: 1600 };
+async function kekeGate() {
+  const now = Date.now();
+  const start = Math.max(now, KEKE.nextAt);
+  KEKE.nextAt = start + KEKE.gap;
+  if (start > now) await sleep(start - now);
+}
 function cGet(k) {
   const v = cache.get(k);
   if (!v) return null;
@@ -56,14 +72,23 @@ async function request(url, opt) {
 
 async function getText(url, referer, tries) {
   let last;
+  const gated = url.startsWith(SITE) && /action=(search|detail)/.test(url);
   for (let i = 0; i < (tries || 2); i++) {
     try {
+      if (gated) await kekeGate();
       const r = await request(url, { referer });
-      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (!r.ok) {
+        if (r.status === 429) {
+          KEKE.nextAt = Math.max(KEKE.nextAt, Date.now() + 15000);
+          throw new Error("HTTP 429");
+        }
+        throw new Error("HTTP " + r.status);
+      }
       return await r.text();
     } catch (e) {
       last = e;
-      await sleep(300 + i * 500);
+      if (/429/.test(String(e && e.message))) await sleep(1200);
+      else await sleep(300 + i * 500);
     }
   }
   throw last || new Error("request failed");
@@ -136,6 +161,46 @@ async function loadCategory(tid) {
   return all;
 }
 
+/* ---------------- 豆瓣推荐（m.douban.com rexxar 接口） ---------------- */
+function normTitle(s) {
+  return String(s || "").toLowerCase().replace(/[\s\u3000·:：\-—–_/\\()（）\[\]【】《》"'“”‘’!！?？,，.。]/g, "");
+}
+
+function mapDoubanItem(x) {
+  const isTv = x.type === "tv" || x.is_tv === true;
+  const card = String(x.card_subtitle || x.info || "").replace(/\s+/g, " ").trim();
+  const year = Number(x.year) || Number((card.match(/(?:19|20)\d{2}/) || [])[0]) || 0;
+  const poster = (x.cover && x.cover.url) || (x.pic && (x.pic.large || x.pic.normal)) || x.cover_url || "";
+  const score = Number(x.rating && x.rating.value) || 0;
+  const desc = String(x.intro || x.comment || x.description || card).replace(/\s+/g, " ").trim();
+  const area = (card.split("/")[1] || "").trim();
+  return {
+    id: "db:" + String(x.id),
+    provider: "douban",
+    doubanId: String(x.id),
+    title: String(x.title || "").trim(),
+    year,
+    kind: isTv ? "series" : "movie",
+    sub: card,
+    tag: isTv ? (x.episodes_info || "剧集") : "",
+    score,
+    poster: poster ? proxy("img", poster) : "",
+    desc,
+    area
+  };
+}
+
+async function loadDoubanCollection(name, count) {
+  const ck = "dbcol:" + name + ":" + count;
+  const hit = cGet(ck);
+  if (hit) return hit;
+  const url = `${DOUBAN}/rexxar/api/v2/subject_collection/${name}/items?start=0&count=${count}`;
+  const j = await getJson(url, DOUBAN_REF);
+  const items = (j && j.subject_collection_items || []).map(mapDoubanItem).filter((it) => it.id && it.title);
+  cSet(ck, items, TTL_HOME);
+  return items;
+}
+
 /* ---------------- 首页货架 ---------------- */
 function interleave(a, b, n) {
   const out = [];
@@ -150,12 +215,47 @@ async function buildHome() {
   const ck = "home";
   const hit = cGet(ck);
   if (hit) return hit;
-  const [series, movies] = await Promise.all([loadCategory(76), loadCategory(77)]);
+
+  const [series, movies] = await Promise.all([
+    loadCategory(76).catch(() => []),
+    loadCategory(77).catch(() => [])
+  ]);
+
+  // 首页优先用豆瓣推荐；播放仍按片名回旧片源查
+  let dbMovies = [], dbTvs = [];
+  try {
+    [dbMovies, dbTvs] = await Promise.all([
+      loadDoubanCollection("movie_top250", 24),
+      loadDoubanCollection("tv_hot", 24)
+    ]);
+  } catch (e) {
+    console.error("[appletv] douban home " + (e && e.message || e));
+  }
+
+  if (dbMovies.length || dbTvs.length) {
+    const heroPool = interleave(dbMovies, dbTvs, 10).slice(0, 5);
+    const home = {
+      updated: Date.now(),
+      source: "douban",
+      total: { series: dbTvs.length, movies: dbMovies.length, keke: series.length + movies.length },
+      hero: heroPool.map((it) => Object.assign({}, it, { desc: it.desc || it.sub })),
+      watch: [
+        { title: "豆瓣高分电影", kind: "movie", items: dbMovies.slice(0, 24) },
+        { title: "豆瓣热门剧集", kind: "series", items: dbTvs.slice(0, 24) }
+      ].filter((r) => r.items.length),
+      // 旧片源目录继续供本地搜索、待播和继续观看使用
+      items: series.concat(movies)
+    };
+    cSet(ck, home, TTL_HOME);
+    startPrefetch(home);
+    return home;
+  }
+
   if (!series.length && !movies.length) throw new Error("片源目录为空");
 
+  // 豆瓣接口不可用时的兜底：保持旧片源首页可用
   const heroPool = movies.length ? movies : series;
   const heroBase = heroPool.slice(0, 5);
-  // 主视觉要真实简介：顺带把前 5 部的详情拉一遍（失败就退回列表副标题）
   const hero = await Promise.all(heroBase.map(async (it) => {
     try {
       const d = await loadDetail(it.id);
@@ -174,6 +274,7 @@ async function buildHome() {
 
   const home = {
     updated: Date.now(),
+    source: "keke1",
     total: { series: series.length, movies: movies.length },
     hero,
     watch: [
@@ -185,6 +286,7 @@ async function buildHome() {
     items: series.concat(movies)
   };
   cSet(ck, home, TTL_HOME);
+  startPrefetch(home);
   return home;
 }
 
@@ -281,6 +383,147 @@ async function loadSearch(q) {
   return items;
 }
 
+/* 豆瓣条目按片名回旧片源找同名同年代条目；找不到就明确标成暂无片源 */
+function pickKekeMatch(list, title, year, kind) {
+  const n = normTitle(title);
+  const exact = (list || []).filter((it) => normTitle(it.title) === n);
+  if (!exact.length) return null;
+  const sameKind = exact.filter((it) => it.kind === kind);
+  const pool = sameKind.length ? sameKind : exact;
+  if (year) {
+    const sameYear = pool.filter((it) => it.year && Math.abs(Number(it.year) - Number(year)) <= 1);
+    if (sameYear.length) return sameYear[0];
+    // 年份明确但旧源只有别的版本，不拿 1958 版冒充 2026 版
+    if (pool.every((it) => it.year)) return null;
+  }
+  return pool[0];
+}
+
+async function loadDoubanDetail(dbId, kind, title, year) {
+  const key = "dbdet:" + dbId;
+  const hit = cGet(key);
+  if (hit) return hit;
+  const isTv = kind === "series";
+  let meta = null;
+  try {
+    meta = await getJson(`${DOUBAN}/rexxar/api/v2/${isTv ? "tv" : "movie"}/${dbId}`, DOUBAN_REF);
+  } catch (e) {
+    // 详情接口失败时仍可用首页传入的标题/年份继续找片
+  }
+  const item = mapDoubanItem(Object.assign({ id: dbId, type: isTv ? "tv" : "movie", title }, meta || {}));
+  const queries = [title || item.title];
+  if (meta) {
+    [meta.original_title].concat(meta.aka || []).forEach((q) => {
+      if (q && queries.indexOf(q) < 0) queries.push(String(q));
+    });
+  }
+
+  let candidates = [];
+  let match = null;
+  for (const q of queries) {
+    if (!q) continue;
+    try {
+      const list = await loadSearch(q);
+      candidates = candidates.concat(list);
+      match = pickKekeMatch(candidates, title || item.title, year || item.year, kind);
+      if (match) break;
+    } catch (e) {
+      if (/429/.test(String(e && e.message))) throw e;
+    }
+  }
+
+  if (!match) {
+    const miss = Object.assign({}, item, {
+      total: 1,
+      duration: 0,
+      eps: [],
+      source: "豆瓣推荐 · 旧片源未找到同名同年代条目",
+      playable: false
+    });
+    cSet(key, miss, TTL_DETAIL);
+    return miss;
+  }
+
+  const det = await loadDetail(match.id);
+  const out = Object.assign({}, det, {
+    id: item.id,
+    provider: "douban",
+    doubanId: item.doubanId,
+    kind: isTv ? "series" : "movie",
+    title: item.title || det.title,
+    year: item.year || det.year,
+    score: item.score || det.score,
+    desc: item.desc || det.desc,
+    poster: item.poster || det.poster,
+    area: item.area || det.area,
+    remark: det.remark || (isTv ? "剧集" : "电影"),
+    source: "豆瓣推荐 · " + (det.source || "旧片源"),
+    playable: det.eps.length > 0,
+    eps: det.eps
+  });
+  cSet(key, out, TTL_DETAIL);
+  return out;
+}
+
+function prefetchStatus() {
+  return {
+    total: PREFETCH.total,
+    done: PREFETCH.done,
+    failed: PREFETCH.failed,
+    queued: PREFETCH.queue.length,
+    current: PREFETCH.current,
+    running: !!PREFETCH.timer
+  };
+}
+
+function startPrefetch(home) {
+  if (!home) return;
+  const add = (it) => {
+    if (!it || !it.id) return;
+    const k = (it.provider || "keke1") + ":" + (it.doubanId || it.id);
+    if (PREFETCH.seen.has(k)) return;
+    PREFETCH.seen.add(k);
+    PREFETCH.queue.push(it);
+  };
+  (home.hero || []).forEach(add);
+  (home.watch || []).forEach((row) => (row.items || []).forEach(add));
+  PREFETCH.total = PREFETCH.seen.size;
+  if (!PREFETCH.timer && PREFETCH.queue.length) {
+    console.log("[appletv] 预热播放地址 " + PREFETCH.queue.length + " 部，每秒 1 部");
+    PREFETCH.timer = setTimeout(prefetchNext, 800);
+  }
+}
+
+function prefetchNext() {
+  const now = Date.now();
+  if (now < PREFETCH.pauseUntil) {
+    PREFETCH.timer = setTimeout(prefetchNext, PREFETCH.pauseUntil - now);
+    return;
+  }
+  const it = PREFETCH.queue.shift();
+  if (!it) {
+    PREFETCH.timer = 0;
+    PREFETCH.current = "";
+    console.log("[appletv] 播放地址预热完成：成功 " + PREFETCH.done + "，失败 " + PREFETCH.failed);
+    return;
+  }
+  PREFETCH.current = it.title;
+  const job = it.provider === "douban"
+    ? loadDoubanDetail(it.doubanId, it.kind, it.title, it.year)
+    : loadDetail(it.id);
+  let pause = 1000;
+  Promise.resolve(job).then(() => {
+    PREFETCH.done++;
+  }).catch((e) => {
+    PREFETCH.failed++;
+    if (/429/.test(String(e && e.message))) pause = 20000;
+    console.error("[appletv] 预热失败 " + it.title + "：" + (e && e.message || e));
+  }).finally(() => {
+    // 上一部解析完再等 1 秒；遇到 429 长退避，避免继续打爆片源接口
+    PREFETCH.timer = setTimeout(prefetchNext, pause);
+  });
+}
+
 /* ---------------- 代理工具 ---------------- */
 function b64u(s) { return Buffer.from(String(s), "utf8").toString("base64url"); }
 function unb64u(s) { return Buffer.from(String(s || ""), "base64url").toString("utf8"); }
@@ -366,7 +609,12 @@ async function handleSeg(u, req, res) {
 async function handleImg(u, req, res) {
   const src = safeUrl(unb64u(u.searchParams.get("u")));
   if (!src) return sendJson(res, { ok: false, error: "bad url" }, 400);
-  const r = await request(src, { referer: REF_HOME });
+  let referer = REF_HOME;
+  try {
+    const host = new URL(src).hostname.toLowerCase();
+    if (/(^|\.)doubanio\.com$/.test(host) || /(^|\.)douban\.com$/.test(host)) referer = DOUBAN_REF;
+  } catch (e) {}
+  const r = await request(src, { referer });
   if (!r.ok) throw new Error("上游图片 HTTP " + r.status);
   const buf = Buffer.from(await r.arrayBuffer());
   res.writeHead(200, {
@@ -387,16 +635,31 @@ async function handleAppletv(u, req, res) {
       const home = await buildHome();
       return sendJson(res, Object.assign({ ok: true }, home)), true;
     }
+    if (p === "/json/appletv/prefetch") {
+      return sendJson(res, { ok: true, data: prefetchStatus() }), true;
+    }
     if (p === "/json/appletv/search") {
       const q = String(u.searchParams.get("q") || "").trim().slice(0, 40);
       if (!q) return sendJson(res, { ok: true, data: { q: "", items: [] } }), true;
+      PREFETCH.pauseUntil = Date.now() + 6000;   // 用户搜索优先，预热先让路
       const items = await loadSearch(q);
       return sendJson(res, { ok: true, data: { q, items } }), true;
     }
     if (p === "/json/appletv/detail") {
       const id = String(u.searchParams.get("id") || "").replace(/\D/g, "");
       if (!id) return sendJson(res, { ok: false, error: "缺少 id" }, 400), true;
+      PREFETCH.pauseUntil = Date.now() + 3000;
       const det = await loadDetail(id);
+      return sendJson(res, { ok: true, data: det }), true;
+    }
+    if (p === "/json/appletv/douban-detail") {
+      const dbId = String(u.searchParams.get("id") || "").replace(/^db:/, "").replace(/\D/g, "");
+      const kind = u.searchParams.get("kind") === "series" ? "series" : "movie";
+      const title = String(u.searchParams.get("title") || "").slice(0, 80);
+      const year = Number(u.searchParams.get("year")) || 0;
+      if (!dbId) return sendJson(res, { ok: false, error: "缺少豆瓣 id" }, 400), true;
+      PREFETCH.pauseUntil = Date.now() + 3000;
+      const det = await loadDoubanDetail(dbId, kind, title, year);
       return sendJson(res, { ok: true, data: det }), true;
     }
     if (p === "/json/appletv/hls") { await handleHls(u, req, res); return true; }
