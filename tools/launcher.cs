@@ -141,6 +141,25 @@ class AMTV
         catch { return false; }
     }
 
+    /* 8787 上的后端是不是 Orange 自己的：/json/ping 里带 app:"orange"。
+       旧 TV 版（AppName=Aerial TV）也占 8787，蹭它的后端会导致页面是旧版、天气接口 404。 */
+    static bool PingIsOrange()
+    {
+        try
+        {
+            var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + PortWeb + "/json/ping");
+            req.Timeout = 1500;
+            req.ReadWriteTimeout = 1500;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            {
+                string body = sr.ReadToEnd();
+                return body.IndexOf("\"orange\"", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+        }
+        catch { return false; }
+    }
+
     static Process StartNode(string args, string tag)
     {
         var psi = new ProcessStartInfo();
@@ -332,7 +351,8 @@ class AMTV
                    会看到光标闪一下、焦点环闪一下（宿主注入优先级高于 localStorage） */
                 try
                 {
-                    web.CoreWebView2.AddScriptToExecuteOnDocumentCreated(
+                    /* 真名带 Async（核心 WebView2 API 没有同步版）；不 await，页面首帧后注入即可 */
+                    web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                         "(function(){try{window.__AM_MODE='" + inputMode + "';}catch(e){}})();");
                 }
                 catch (Exception ex) { Log("inject mode fail: " + ex.Message); }
@@ -1228,6 +1248,17 @@ class AMTV
         }
 
         bool webAlready = PortOpen(PortWeb);
+        if (webAlready && !PingIsOrange())
+        {
+            /* 8787 被别的后端占着（多半是旧版 Aerial TV 还在跑）：绝不能蹭，
+               否则页面还是旧版、天气接口直接 404。让用户先退掉旧版。 */
+            Log("port 8787 held by a non-orange server -> abort");
+            MessageBox.Show("8787 端口被别的程序占着（通常是旧版 Aerial TV 还在运行）。\n\n"
+                          + "请先退出旧版 Aerial TV，再重新打开 Aerial TV Orange。",
+                "Aerial TV Orange", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            try { singleInstance.ReleaseMutex(); } catch { }
+            return;
+        }
         if (webAlready) Log("web :8787 already running (old instance?), reusing");
 
         // 整个进程树绑进 job：关掉窗口，node 子进程一起结束

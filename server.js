@@ -1139,7 +1139,8 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/json/ping") {
       lastPing = Date.now();
       everPinged = true;
-      return json(res, { ok: true });
+      /* app 标记给启动器认人：8787 上跑的是不是 Orange 自己的后端（旧 TV 版也占 8787） */
+      return json(res, { ok: true, app: "orange", ver: "1.1.0" });
     }
     if (u.pathname === "/json/alive") {
       // SSE 长连接：比心跳更可靠，窗口最小化也断不了，窗口销毁才断

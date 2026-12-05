@@ -301,6 +301,20 @@
 - 修法：新增 `setNoCursor(on)`，Windows 模式一律不加（`nocursor` 只留给 TV 模式）。
 - 验证：`win/win_mode_cases.py` W-15 通过（进应用后 `body` 无 `nocursor`）；TV 套 T-06b 仍通过。
 
+### TV-2612-034｜8787 被旧 TV 版占用时，Orange 静默蹭旧后端（页面旧、天气 404）
+- 严重级：P1（装完直接是错的界面）
+- 复现：旧版 Aerial TV 还在跑 → 双击 Aerial TV Orange → 启动器发现 8787 已有监听就 `reusing`，不拉自己的 `server.js`。结果：页面是旧版 public、`/json/weather` 直接 404，用户以为新功能没做。
+- 原因：`tools/launcher.cs` 只做 `PortOpen(8787)` 判断，没有验证监听方身份；两版端口口径相同。
+- 修法：`server.js` 的 `/json/ping` 返回加 `app:"orange"` 标记；启动器新增 `PingIsOrange()`，已有监听但标记不对时弹窗「先退出旧版 Aerial TV」并退出，不再蹭后端。
+- 验证：本地 Windows 实测——旧版在跑时弹窗并退出；旧版退出后 `/json/ping` 返回 `{"ok":true,"app":"orange","ver":"1.1.0"}`，`/json/weather` 返回真实定位气温。
+
+### TV-2612-035｜`launcher.cs` 用了不存在的 WebView2 API，真机编译直接挂
+- 严重级：P0（编译不过，等于没有安装包）
+- 复现：Windows 机器 `csc` 编 `tools/launcher.cs` → `CS1061: CoreWebView2 不包含 AddScriptToExecuteOnDocumentCreated`。
+- 原因：`launcher.cs` 之前只在云主机写过、从未真正编译；该 API 真名是 `AddScriptToExecuteOnDocumentCreatedAsync`。
+- 修法：改成 `AddScriptToExecuteOnDocumentCreatedAsync(...)`（不 await）；编译统一带 `/codepage:65001`，否则源码里的中文提示会变乱码。
+- 验证：`build\AM-TV.exe` 编译通过；装完起服务、页面加载 `ok=True`、音乐页拉到真实网易云数据。
+
 ---
 
 # 测试点总表（截至 2026-12-05，orange 分支基线 app.js?v=76 / style.css?v=57）

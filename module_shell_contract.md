@@ -242,3 +242,15 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 发布口径：orange 出**独立安装包**（`AerialTV-Orange-Setup_v1.1.0_<date>_app<nn>-css<nn>.exe`，安装目录/快捷方式带 Orange），与 TV 版并存安装、不能同时运行（端口 + 单实例）；安装包生成脚本在 Windows 机器的 `build\` 流水线里，本仓库只放源码与契约。
 
 口径与实现细节见 `module_input_contract.md` 第 3、8 节；本文件既有条目按"main 分支历史记录"保留，不回改。
+
+## 打包与端口认人（2026-12-05，`feature/aerial-for-windows-orange`，本地 Windows 实测）
+
+- **首次真机编译发现的编译错误**：`CoreWebView2.AddScriptToExecuteOnDocumentCreated` 不存在，正确 API 是 `AddScriptToExecuteOnDocumentCreatedAsync`（返回 `Task<string>`，不 await，首帧后注入即可）。此前 `tools/launcher.cs` 从未编译过，这是唯一一处 API 名错误。
+- **编译参数（.NET Framework 4 csc，C# 5）**：`csc /codepage:65001 /target:winexe /out:build\AM-TV.exe /win32icon:app.ico /resource:build\splash.png,splash.png /r:build\lib\Microsoft.Web.WebView2.Core.dll /r:build\lib\Microsoft.Web.WebView2.WinForms.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.dll tools\launcher.cs`。**必须带 `/codepage:65001`**，否则 UTF-8 源码里的中文提示会按 GBK 编成乱码。
+- **`GET /json/ping` 返回格式变更**：`{"ok":true}` → `{"ok":true,"app":"orange","ver":"1.1.0"}`（只加字段，旧的 `ok` 判断不受影响；`test-script` 里按 `ok` 断言，无需改）。
+- **启动器新增端口认人**：8787 已有监听时必须先 `GET /json/ping` 确认带 `app:"orange"`，否则弹窗「8787 端口被别的程序占着（通常是旧版 Aerial TV 还在运行）」并退出，**不再蹭别人的后端**。原因：旧 TV 版也占 8787，蹭上去会渲染旧页面、`/json/weather` 直接 404（本地实测复现）。
+- **安装器源码**：Orange 版安装器在 `build/setup-orange.cs`（AppName `Aerial TV Orange`、Ver `1.1.0`、默认目录 `%LOCALAPPDATA%\AerialTV-Orange`、注册表 `...\Uninstall\AerialTV-Orange`、桌面快捷方式 `Aerial TV Orange.lnk`）；payload 仍由 `tools/pack-setup.ps1` 生成。
+- 本机实测（`_install_test` 静默安装）：3076 文件 / 871MB 落盘，`/json/ping` 返回 orange 标记，`/json/weather` 返回 `{"city":"Wuhan","temp":23,"text":"毛毛雨"}`，音乐页拉到真实网易云数据。
+
+版本记录
+- 2026-12-05 14:05 补打包链路：`AddScript...Async` 编译修复、`/json/ping` 加 app/ver、启动器 8787 端口认人、`build/setup-orange.cs`；本地 Windows 编译 + 静默安装 + 起服务实测通过。
