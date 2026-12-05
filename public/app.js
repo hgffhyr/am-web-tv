@@ -47,6 +47,7 @@
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
   var noGridScroll = false;   // 左键点卡片只激活，不因为重画焦点去挪页面位置
+  var libHoverHoldUntil = 0;  // 资料库滚轮滚动时短暂屏蔽悬停抢焦点
   var inner = $("#inner");
   var scroller = $("#scroller");
   var audio = $("#au");
@@ -2980,6 +2981,33 @@
   document.addEventListener("mouseover", function (e) {
     if (mouseOff()) return;
     if (Date.now() - mouseMovedAt > 700) return;   // 指针没动，忽略这次经过
+    if (state.mode === "library") {
+      if (Date.now() < libHoverHoldUntil) return;   // 滚轮正在滚，先别抢焦点
+      var lc = e.target.closest("#l-cats .lcat");
+      if (lc) {
+        var ci = +lc.dataset.cat;
+        if (LIB.cat !== ci) {
+          LIB.cat = ci; LIB.filter = ""; LIB.r = 0; LIB.c = 0;
+          LIB.zone = "cat";
+          renderLibrary();
+        } else {
+          LIB.zone = "cat"; paint();
+        }
+        mouseMovedAt = 0;
+        return;
+      }
+      var lh = e.target.closest("#l-content .lcard, #l-content .lrow");
+      if (lh) {
+        var li = +lh.dataset.li;
+        LIB.zone = "content";
+        if (libIsList(LIB.cats[LIB.cat].k)) { LIB.r = li; }
+        else { LIB.r = Math.floor(li / COLUMNS); LIB.c = li % COLUMNS; }
+        mouseMovedAt = 0;
+        paint();
+        return;
+      }
+      return;
+    }
     if (state.mode === "detail") {
       var dtr = e.target.closest("#d-tracks .tr");
       if (dtr) { state.tr = +dtr.dataset.i; mouseMovedAt = 0; paint(); return; }
@@ -3034,6 +3062,7 @@
       var minY = Math.min(0, content.clientHeight - (padTop + wrap.scrollHeight));
       if (minY >= 0) return;                 // 内容没超出，不抢页面滚动
       e.preventDefault();
+      libHoverHoldUntil = Date.now() + 260;   // 滚轮期间鼠标悬停不抢焦点
       var nextLib = Math.max(minY, Math.min(0, sLib.target() - delta));
       sLib.setTarget(nextLib);
       return;

@@ -213,3 +213,10 @@
 ## 2026-12-05 22:24 重打主页按行滚轮版安装包
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `1E2B78DC252E7400EE2FA28D2457283B943E18E7E62B4961C1E1F5E340413E18`；payload 内 `public/index.html` 为 `app.js?v=76` / `style.css?v=59`，`public/app.js` 含 `gridWheelStep` / `noGridScroll`。
+
+## 2026-12-05 22:30 资料库鼠标悬停焦点
+- `public/app.js` 的 `mouseover` 新增 `state.mode === "library"` 分支：左侧 `#l-cats .lcat` 悬停切换分类、`LIB.zone = "cat"` 并把焦点落到分类；右侧 `#l-content .lcard/.lrow` 悬停按 `data-li` 反算 `LIB.r/LIB.c`、`LIB.zone = "content"` 后重画焦点。
+- 悬停只改焦点，不触发播放/详情；左键仍走原 `libActivate()`。
+- 资料库滚轮滚动时写入 `libHoverHoldUntil`（260ms），期间忽略悬停，避免内容滚到指针下方时焦点被抢走。
+- `public/index.html`：`app.js?v=77`；`style.css?v=59` 不变。
+- 自测：`node --check public/app.js` 通过；滚轮分支保持原范围与 ScrollEngine，悬停路径待实机验收。
