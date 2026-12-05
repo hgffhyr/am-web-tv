@@ -124,6 +124,15 @@ onBlocked: function (a, cur) {
 | `music.plist` | app.js | 播放列表（层级多，暂时整键转发给 `plKey`，待拆） |
 | `music.quit` | app.js | 退出确认 |
 
+## 6.1 鼠标磁铁（Aerial 桌面，2026-12-05 补）
+
+- 桌面根态：`mousemove` 命中 `#plateRow .tile / #grid .tile` 时调用 `setFocus(i, true)`，焦点白框/放大态立即跟随指针；不触发 `openApp()`，必须左键点击才打开。
+- 面板打开时按层级处理，不抢到面板背后的磁贴：切换器 `.swCard`、图标库 `.cand`、文件夹 `#fGrid .tile`、长按菜单 `.mItem`、个性化 `.pRow`、控制中心 `.ccBtn/.ccWide/.ccSlider` 都支持指针悬停改焦点。
+- 每次指针改面板焦点后调用 `FSM.sync(id, scope)`，scope 分别是 `cc/pers/menu/folder/icons`；桌面磁贴仍由 `setFocus` 内部 `FSM.sync(name,'home')` 对齐，保证下一次方向键从鼠标停留的节点算起。
+- 控制中心入口：点击右上角状态图标区 `#status` 打开；打开后点「设置」进遥控器视图，点「网络」进网络视图，点「个性化」开个性化面板；点控制中心外仍按原逻辑收起。
+- 其他鼠标操作：桌面磁贴左键打开、右键长按菜单；个性化行左键选中并向前改一档；菜单项左键执行；图标库缩略图左键应用；文件夹项左键沿用原确认行为。
+- 应用 iframe、视图页、屏保、移动模式、确认/关闭动画期间不启用桌面磁铁，避免和这些层级抢焦点。
+
 ## 7. 依赖
 - `home.html`：`/focusfsm.js` 在 `/tvkey.js` 之后引入；`/views/loader.js` 之前
 - `index.html`：`/focusfsm.js` 在 `/app.js` 之前引入（`app.js` 用到 `FSM`）
@@ -152,6 +161,11 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
 
 ## 10. 版本记录
+- 2026-12-05 23:35
+  - Aerial 桌面新增鼠标磁铁：指针指到磁贴/面板项即改焦点，桌面不因悬停打开应用
+  - 面板焦点改动后按 `cc/pers/menu/folder/icons` 作用域调用 `FSM.sync`，方向键从鼠标停留节点继续
+  - 点击右上角状态区打开控制中心；控制中心「设置/网络/个性化」、个性化行、长按菜单、图标库、文件夹、切换器均补鼠标操作
+  - 应用/视图/屏保/移动模式下不启用桌面磁铁；实测见 §6.1
 - 2026-12-04 01:12
   - 新增 spec 开关 `crossRowFirst`：开启后网格上下换行一律落目标行**第一项**，不按列对齐。只有 `music.grid` 打开（桌面磁贴是一行，不受影响）
   - 走的是 `gridTarget(..., rowFirst)`，`computeTarget` 与 `dump()` 都传 `s.crossRowFirst === true`，状态图导出的边与实际行为一致

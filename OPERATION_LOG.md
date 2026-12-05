@@ -273,3 +273,17 @@
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `72359DD5CCDC2920E6F9D15F63B4327876C947AF9805ADCF68262E4772110C18`；payload `index.html` 为 `app.js?v=81` / `style.css?v=60`，`public/app.js` 仅 1 个 `mousemove` 监听、含 `gridHoverAt`、无 `__gh` 调试标记。
 - 先停旧 `AM-TV.exe` 与其 node 服务，再 `/silent /nolaunch` 安装到 `%LOCALAPPDATA%\Programs\AM-TV`；安装后 `index.html` 为 v81、`app.js` 为单监听磁铁版本。
+## 2026-12-05 23:35 Aerial 桌面鼠标化与磁铁焦点
+- 需求：Aerial 主页支持鼠标点击（包括右上角控制中心里的「设置」），同时焦点磁铁仍跟随指针。
+- `public/home.html` 新增 `mousemove` 指针磁铁：桌面 `.tile` 悬停即改焦点，不触发打开；面板按层级处理切换器、图标库、文件夹、长按菜单、个性化、控制中心。
+- 面板悬停改焦点后按作用域调用 `FSM.sync`（`cc/pers/menu/folder/icons`），避免下一次方向键从旧节点算起。
+- 右上角 `#status` 增加点击入口：点击打开控制中心；控制中心「网络/设置/个性化」、个性化行、长按菜单、图标库、文件夹项补左键操作。`#status` 增加透明命中区、手型和 title。
+- 应用 iframe、视图页、屏保、移动模式、关闭动画期间不启用桌面磁铁。
+- 自测（本机 Edge headless，dev server 8790）：指针从 Apple Music 移到网络，焦点/`#hTitle` 同步；点状态区 `#cc.open`；点「设置」后 `#view.on data-v=remote`；悬停控制中心「设置」时 `fsm=set`。
+- 截图：`test-script/shots/aerial-hover-music.png`、`aerial-cc.png`、`aerial-settings.png`。
+- 内联脚本语法检查通过（4 段 script）。
+## 2026-12-05 23:40 重打 Aerial 鼠标版安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `73CAD8721CBBA0211BFF45C5AA1955DBCB91CC0F62560C037119AF142C37F1FC`；payload 内 `public/home.html` 含 `pointerSync`、状态区控制中心入口。
+- 已停旧 `AM-TV.exe` 与安装目录 node 服务，`/silent /nolaunch` 覆盖安装到 `%LOCALAPPDATA%\Programs\AM-TV`。
+- 实机 WebView2 复测：指针从桌面移到「网络」→ 焦点与 `#hTitle` 都变「网络」；点右上角状态区 → 控制中心打开且 `fsm=net`；悬停「设置」→ `fsm=set`；点击「设置」→ `#view.on data-v=remote`。

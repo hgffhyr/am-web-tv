@@ -131,8 +131,17 @@
   #status{
     position:absolute; right:calc(42 * var(--u)); top:calc(30 * var(--u));
     display:flex; align-items:center; gap:calc(18 * var(--u)); opacity:.9;
+    cursor:pointer; transition:opacity .16s ease;
   }
+  #status:hover{ opacity:1; }
+  /* 状态图标只有 20dp，鼠标很难点中；补一圈透明命中区 */
+  #status::after{ content:""; position:absolute; inset:calc(-14 * var(--u)) calc(-16 * var(--u)); }
   #status svg{ height:calc(20 * var(--u)); width:auto; fill:#fff; }
+
+  /* Aerial 桌面所有可交互元素都给手型；焦点白框仍由 pointer magnet 跟随 */
+  .tile, #cc .ccBtn, #cc .ccWide, #cc .ccSlider,
+  #persList .pRow, #menu .mItem, #fGrid .tile,
+  #iconsGrid .cand, .swCard{ cursor:pointer; }
 
   /* ===== 第一排玻璃底板 ===== */
   #plate{
@@ -800,7 +809,7 @@ addEventListener('keydown', function (e) {
   </div>
 
   <!-- 状态图标 -->
-  <div id="status">
+  <div id="status" title="控制中心" role="button" aria-label="打开控制中心">
     <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
     <svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6.6 2.8H17.4A3.8 3.8 0 0 1 21.2 6.6A3.8 3.8 0 0 1 17.4 10.4H6.6A3.8 3.8 0 0 1 2.8 6.6A3.8 3.8 0 0 1 6.6 2.8ZM13 6A.75.75 0 0 1 13.75 5.25H16.55A.75.75 0 0 1 16.55 6.75H13.75A.75.75 0 0 1 13 6ZM6.6 13.6H17.4A3.8 3.8 0 0 1 21.2 17.4A3.8 3.8 0 0 1 17.4 21.2H6.6A3.8 3.8 0 0 1 2.8 17.4A3.8 3.8 0 0 1 6.6 13.6ZM15.3 17.4A2 2 0 1 0 19.3 17.4A2 2 0 1 0 15.3 17.4Z"/></svg>
   </div>
@@ -1528,6 +1537,7 @@ cc.addEventListener('click', e => {
 addEventListener('click', e => {
   if (!ccOpen) return;
   if (e.target.closest && e.target.closest('#cc')) return;
+  if (e.target.closest && e.target.closest('#status')) return;   /* 点状态图标是切换控制中心，不是点外面关闭 */
   if (e.target.closest && e.target.closest('.tile')) return;   /* 桌面磁贴自己会开应用，别抢 */
   closeCC();
 }, true);
@@ -2452,9 +2462,130 @@ addEventListener('keyup', e => {
   openApp(f.el.dataset.name);
 });
 
+/* ================= 鼠标磁铁：Aerial 桌面 ================= */
+/* 指针指到哪块磁贴，白框就吸到哪块；面板里同理。
+   只同步焦点，不触发确认，避免鼠标只是路过就打开应用。 */
+let pointerHoverKey = '';
+function pointerSync(id, scope){
+  try { FSM.sync(id, scope || 'home'); } catch(e){}
+}
+function pointerIdle(){
+  return focusReady && !ccOpen && !persOpen && !menuOpen && !folderOpen && !iconsOpen
+    && !phoneOpen && !swOpen && !moveMode && !saverOpen && !closingApp && !anyAppOn();
+}
+document.addEventListener('mousemove', e => {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  const keyOf = el => el.dataset.focus || el.dataset.name || el.className;
+  const hit = el => {
+    if (!el) return false;
+    const k = keyOf(el);
+    if (k === pointerHoverKey) return true;
+    pointerHoverKey = k;
+    return false;
+  };
+
+  if (swOpen){
+    const card = t.closest('#swRow .swCard'); if (!card) return;
+    if (hit(card)) return;
+    const i = [...swRow.children].indexOf(card);
+    if (i >= 0 && i !== swIdx){ swIdx = i; swPaint(); }
+    return;
+  }
+  if (iconsOpen){
+    const cand = t.closest('#iconsGrid .cand'); if (!cand) return;
+    if (hit(cand)) return;
+    const i = iconsList.indexOf(cand);
+    if (i >= 0 && i !== iconsIdx){ iconsIdx = i; iconsPaint(); pointerSync(cand.dataset.focus, 'icons'); }
+    return;
+  }
+  if (folderOpen){
+    const tile = t.closest('#fGrid .tile'); if (!tile) return;
+    if (hit(tile)) return;
+    const i = folderList.findIndex(f => f.el === tile);
+    if (i >= 0 && i !== folderIdx){ folderIdx = i; folderPaint(); pointerSync(tile.dataset.focus, 'folder'); }
+    return;
+  }
+  if (menuOpen){
+    const item = t.closest('#menu .mItem'); if (!item) return;
+    if (hit(item)) return;
+    const i = [...menu.querySelectorAll('.mItem')].indexOf(item);
+    if (i >= 0 && i !== menuIdx){ menuIdx = i; paintMenu(); pointerSync(item.dataset.focus, 'menu'); }
+    return;
+  }
+  if (persOpen){
+    const row = t.closest('#persList .pRow'); if (!row) return;
+    if (hit(row)) return;
+    const i = [...persList.children].indexOf(row);
+    if (i >= 0 && i !== persIdx){ persIdx = i; persPaint(); pointerSync(row.dataset.focus, 'pers'); }
+    return;
+  }
+  if (ccOpen){
+    const btn = t.closest('#cc .ccBtn');
+    if (btn){
+      const i = [...cc.querySelectorAll('.ccBtn')].indexOf(btn);
+      if (i >= 0 && (ccIdx !== 0 || ccBtnIdx !== i)){ ccIdx = 0; ccBtnIdx = i; ccPaint(); }
+      pointerSync(btn.dataset.focus, 'cc');
+      return;
+    }
+    const wide = t.closest('#cc .ccWide');
+    if (wide){
+      if (ccIdx !== CC_ROWS.length - 1){ ccIdx = CC_ROWS.length - 1; ccPaint(); }
+      pointerSync('wide', 'cc');
+      return;
+    }
+    const slider = t.closest('#cc .ccSlider');
+    if (slider){
+      if (ccIdx !== 1){ ccIdx = 1; ccPaint(); }
+      pointerSync('vol', 'cc');
+    }
+    return;
+  }
+  if (phoneOpen || saverOpen || moveMode || closingApp || ccClosing || anyAppOn() || !pointerIdle()) return;
+
+  const tile = t.closest('.tile');
+  if (!tile) return;
+  const i = focusables.findIndex(f => f.el === tile);
+  if (i >= 0 && i !== focusIdx) setFocus(i, true);
+}, { passive: true });
+
 /* 鼠标也能点（方便电脑上试） */
 document.addEventListener('click', e => {
-  const tile = e.target.closest('.tile');
+  const st = e.target.closest && e.target.closest('#status');
+  if (st){
+    if (ccOpen) closeCC(); else { openCC(); pointerSync('net', 'cc'); }
+    return;
+  }
+  const prow = e.target.closest && e.target.closest('#persList .pRow');
+  if (prow && persOpen){
+    const i = [...persList.children].indexOf(prow);
+    if (i >= 0){
+      persIdx = i; persPaint(); pointerSync(prow.dataset.focus, 'pers');
+      persChange(1);
+    }
+    return;
+  }
+  const mitem = e.target.closest && e.target.closest('#menu .mItem');
+  if (mitem && menuOpen){
+    const i = [...menu.querySelectorAll('.mItem')].indexOf(mitem);
+    if (i >= 0){ menuIdx = i; paintMenu(); pointerSync(mitem.dataset.focus, 'menu'); menuAct(); }
+    return;
+  }
+  const cand = e.target.closest && e.target.closest('#iconsGrid .cand');
+  if (cand && iconsOpen){
+    iconsIdx = Math.max(0, iconsList.indexOf(cand));
+    iconsPaint(); pointerSync(cand.dataset.focus, 'icons');
+    try { FSM.key('ok'); } catch(err){}
+    return;
+  }
+  const ftile = e.target.closest && e.target.closest('#fGrid .tile');
+  if (ftile && folderOpen){
+    folderIdx = Math.max(0, folderList.findIndex(f => f.el === ftile));
+    folderPaint(); pointerSync(ftile.dataset.focus, 'folder');
+    try { FSM.key('ok'); } catch(err){}
+    return;
+  }
+  const tile = e.target.closest && e.target.closest('.tile');
   if (!tile) return;
   const i = focusables.findIndex(f => f.el === tile);
   if (i >= 0){
