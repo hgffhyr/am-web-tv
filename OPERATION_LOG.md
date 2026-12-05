@@ -449,3 +449,10 @@
 - `public/views/network.js`：`readList` / `writeList` 读写网络与蓝牙缓存；`V.mount` 首帧用缓存填 `WIFI.status`、`WIFI.nets`、`BT.devices`，再异步 `loadStatus/loadScan/loadBt` 刷新；`items()` 仍把已连接 Wi-Fi / 蓝牙设备 `.card.pin` 置顶。
 - 自测（WebView2 实机）：启动 2s 后三份缓存已写入；打开网络面板首帧 20+ 张网络卡；屏蔽 `/json/net/status` 并注入已连接 `1010` 缓存后，首帧标题「已连接到 1010」，第一张 `.card.pin` 绿色「已连接」、`position:sticky`，HUAWEI/1012-2 依次在下。
 - 证据：`test-script/shots/net-boot-early.png`、`net-pin-connected.png`
+
+## 2026-12-06 当前 手机设置外观面板右上角加返回键
+- 用户截图圈出二维码面板右上角空白，要求在这里增加返回键。
+- `public/home.html`：`#phone .qpanel` 改为 `position:relative`；新增 `.qBack` 30u 圆形按钮，右/上各 16u，半透明玻璃底 + 白色左 chevron；hover 提亮 `scale(1.06)`，active `.94`，`focus-visible` 青色环。
+- 点击 `.qBack` 调 `closePhone()`，与返回键关闭一致；底部提示改为「点右上角返回 · 返回键关闭」。
+- 自测（WebView2 实机 1920×1080）：按钮盒 `60×60`、圆角 `50%`、位置 `[1526,330]`；鼠标点击后 `#phone` class 从 `open` 变空，面板关闭。
+- 证据：`test-script/shots/phone-back-clean.png`

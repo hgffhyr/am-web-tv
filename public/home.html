@@ -362,12 +362,21 @@
   #phone{ position:absolute; inset:0; z-index:30; display:none;
     background:rgba(0,0,0,.45); backdrop-filter:blur(calc(10 * var(--u))); }
   #phone.open{ display:flex; align-items:center; justify-content:center; animation:persFade .26s ease; }
-  #phone .qpanel{ display:flex; gap:calc(26 * var(--u)); align-items:center;
+  #phone .qpanel{ position:relative; display:flex; gap:calc(26 * var(--u)); align-items:center;
     width:calc(660 * var(--u)); padding:calc(26 * var(--u)); border-radius:calc(28 * var(--u));
     background:rgba(52,52,56,.84); border:calc(1 * var(--u)) solid rgba(255,255,255,.14);
     backdrop-filter:blur(24px) saturate(150%); color:#fff;
     box-shadow:0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.5);
     animation:persIn .34s cubic-bezier(.22,.61,.36,1); }
+  #phone .qBack{ position:absolute; right:calc(16 * var(--u)); top:calc(16 * var(--u));
+    width:calc(30 * var(--u)); height:calc(30 * var(--u)); padding:0; border:calc(1 * var(--u)) solid rgba(255,255,255,.16);
+    border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.12); color:#fff; cursor:pointer;
+    transition:background .16s ease, transform .16s ease; }
+  #phone .qBack:hover{ background:rgba(255,255,255,.26); transform:scale(1.06); }
+  #phone .qBack:active{ transform:scale(.94); }
+  #phone .qBack:focus-visible{ outline:none; box-shadow:0 0 0 calc(2 * var(--u)) rgba(120,220,255,.72); }
+  #phone .qBack svg{ width:calc(18 * var(--u)); height:calc(18 * var(--u)); fill:currentColor; }
   #phone .qrbox{ width:calc(190 * var(--u)); height:calc(190 * var(--u)); border-radius:calc(14 * var(--u));
     background:#fff; padding:calc(8 * var(--u)); flex:none; }
   #phone .qrbox img{ width:100%; height:100%; display:block; image-rendering:pixelated; }
@@ -956,12 +965,15 @@ addEventListener('keydown', function (e) {
   <!-- 用手机整理 -->
   <div id="phone">
     <div class="qpanel">
+      <button class="qBack" type="button" aria-label="关闭" title="关闭">
+        <svg viewBox="0 0 24 24"><path d="M15.4 4.6 8 12l7.4 7.4 1.6-1.6L11.2 12 17 5.8z"/></svg>
+      </button>
       <div class="qrbox"><img id="qrImg" alt="二维码"></div>
       <div>
         <h3>用手机设置外观</h3>
         <div class="qurl" id="phoneUrl">—</div>
         <div class="qhint">手机和电视连同一个 Wi-Fi，扫码后可以换壁纸、调外观和屏保，改完电视上立刻同步。</div>
-        <div class="qfoot">返回键关闭</div>
+        <div class="qfoot">点右上角返回 · 返回键关闭</div>
       </div>
     </div>
   </div>
@@ -1945,6 +1957,9 @@ function closeIcons(){
 /* ================= 用手机整理 ================= */
 const phoneEl = document.getElementById('phone');
 let phoneOpen = false, layoutV = 0;
+phoneEl.addEventListener('click', e => {
+  if (e.target.closest('.qBack')) closePhone();
+});
 async function openPhone(){
   phoneOpen = true;
   phoneEl.classList.add('open');

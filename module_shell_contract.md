@@ -88,6 +88,11 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 当前（手机设置外观面板加返回键）
+  - `public/home.html` 的 `#phone .qpanel` 右上角新增 `.qBack`：30u 半透明圆形按钮 + 左 chevron，`right/top:16u`；hover 提亮并 `scale(1.06)`，active `.94`，键盘 focus 保留青色环。
+  - 点击 `.qBack` 走 `closePhone()`，与返回键效果一致；底部提示改为「点右上角返回 · 返回键关闭」。
+  - 实测（WebView2 实机 1920×1080）：按钮盒 `60×60`、圆角 50%、位置 `[1526,330]`，在面板右上角；鼠标点击后 `#phone` class 由 `open` 变空，面板关闭。
+  - 证据：`test-script/shots/phone-back-clean.png`
 - 2026-12-06 当前（Aerial 启动预取网络/蓝牙状态）
   - `public/home.html` 启动时并行预取 `/json/net/status`、`/json/net/scan?cached=1`、`/json/bt/devices`，写入 `sessionStorage['amNetStatus'/'amNetNets'/'amBtDevices']`（120s）；`?cached=1` 只读系统缓存，不触发强制扫描，不拖慢桌面首帧。
   - `public/views/network.js` 挂载时先读三份缓存：`WIFI.status` / `WIFI.nets` / `BT.devices` 第一帧就有数据；`items()` 继续把已连接 Wi-Fi 或蓝牙设备 `.card.pin` 置顶，其他设备排后面；`loadStatus` / `loadScan` / `loadBt` 返回后再刷新并回写缓存。
