@@ -231,7 +231,7 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 ### 8.3 与 shell 契约的关系
 
 `module_shell_contract.md` 里"无边框全屏 + `Alt+1` 调试"是 **main 分支（TV 版）的口径**，本分支按模式分叉：TV 模式原样，Windows 模式改用系统标题栏；`Alt+1` 调试模式两种模式里都保持原样，模式切换只占 `Alt+2`。**不改动 main 的 shell 行为**，故 shell 契约只追加一条版本记录指向本节，不修改既有条目。
-- 2026-12-05：**分支策略定稿**：orange 与 main 完全分开，不做双向合并；main 只允许提交 `jira/` 文档类 MD，禁止改动产品代码。同批确认：关掉可可兔窗口后**音乐保持暂停**（不自动续播）；关闭外部窗口回前台改用 `RaiseWindow`；用例文档按模式拆到 `test-script/win/TESTCASES.md` 与 `test-script/tv/TESTCASES.md`（`TESTCASES_orange.md` 降级为附录，不再当依据）。
+- 2026-12-05：**分支策略定稿**：orange 与 main 完全分开，不做双向合并；main 只允许提交 `jira/` 文档类 MD，禁止改动产品代码。同批确认：关掉可可兔窗口后**音乐保持暂停**（不自动续播）；关闭外部窗口回前台改用 `RaiseWindow`；用例文档按模式拆到 `test-script/win/TESTCASES.md` 与 `test-script/tv/TESTCASES.md`（原 `TESTCASES_orange.md` 已删除，宿主人工清单并入 `win/TESTCASES.md`）。
 - 2026-12-05：**待定项收口（用户口径）**：① TV 模式下可可兔可用性不处理；② 可可兔窗口做全屏沉浸；③ DRM/付费片源不处理；④ 屏保只在 Aerial 主界面前台静止时触发，别的软件在前台一律不进；⑤ 发布为独立安装包、与 TV 版并存安装（不同时运行）；⑥ 宿主层编译与验收由用户自己在 Windows 机器上跑。
 - 2026-12-05：**沉浸口径确认**：要连任务栏一起盖住（"沉浸感"），保留系统标题栏，靠"前台时收起任务栏 + 最大化"实现；离开前台/最小化/退出立即恢复任务栏。
 - 2026-12-05：**窗口口径确认**：每次启动一律最大化（明确不要"记忆上次位置尺寸"），系统标题栏保留；契约里"记忆位置尺寸未实现"的措辞改为按需求固化。
