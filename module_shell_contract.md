@@ -18,7 +18,7 @@
 
 只读不可改：
 - `public/app.js`、`public/index.html`、`public/style.css`（音乐 app 与门禁，归 app 模块）
-- `netease/`、`video.js`、`tools/volume*.ps1`、`tools/wlan-scan.ps1`
+- `netease/`、`tools/volume*.ps1`、`tools/wlan-scan.ps1`
 - `build/setup.cs`（安装器本体，除非本模块明确要动打包清单）
 
 ## 3. 对外暴露
@@ -87,6 +87,11 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 当前
+  - 彻底删除遗留「影视」App：`public/netflix.html`、`video.js`、`public/video-img/` 全部移除，`server.js` 不再挂载影视路由；`tools/*installer*.ps1` 打包清单同步移除 `video.js`
+  - 彻底删除手机遥控器控制台：`public/remote.html`、`public/remote-control.html` 删除；`/json/remote/keys`、`/json/remote/devices` 及文件存储/蓝牙 HID 探测代码移除
+  - `PHONE_PREFIX` 改指向轻量整理页 `public/arrange.html`；`/arrange` 仍 302 到手机入口，扫码后只做排序/改名/隐藏，不再加载遥控器
+  - Aerial 桌面磁贴维持 Apple Music / Apple TV / 网络 / Windows 桌面四项；本地 8787 实测 `/remote.html`、`/netflix.html`、`/json/remote/keys` 均 404
 - 2026-12-06 01:05
   - Aerial 桌面 `apps` 删除「影视」「遥控器」：剩 Apple Music / Apple TV / 网络 / Windows 桌面，`public/apps.json` 同步
   - 控制中心删除「设置」圆钮，遥控器视图从 `views/index.json` 移除并删除 `views/remote.js/css`；`/remote-control.html` 只回主页

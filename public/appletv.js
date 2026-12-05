@@ -4,7 +4,7 @@
    - 详情：GET /json/appletv/detail?id=<vid>（主题卡片直接带 vid，含真实剧集与 m3u8 直链）
    - 播放：hls.js 播放 /json/appletv/hls（服务端回源转发，解决站点无 CORS）
    - 焦点：分区模型（nav / hero / rail / detail / deps / player / psheet），
-     与 public/netflix.html 同一套做法，不另造框架
+     与其它全屏页同一套做法，不另造框架
    ========================================================================= */
 (function () {
   "use strict";

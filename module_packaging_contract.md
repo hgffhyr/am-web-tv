@@ -59,7 +59,7 @@
 - `module_appletv_contract.md`：Apple TV 页面资源随 `public/` 分发。
 - `module_music_contract.md`：音乐页面资源随 `public/` 分发。
 - .NET Framework 4.0 `csc.exe`：`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`
-- 项目根运行文件：`AM-TV.exe`、`node.exe`、`server.js`、`video.js`、`appletv-source.js`、`appletv-adscan.js`、WebView2 DLL、`app.ico`、`build/splash.png`。
+- 项目根运行文件：`AM-TV.exe`、`node.exe`、`server.js`、`appletv-source.js`、`appletv-adscan.js`、WebView2 DLL、`app.ico`、`build/splash.png`。
 
 ## 6. 修改范围
 
@@ -81,4 +81,5 @@
 
 | 时间 | 修改内容 |
 | --- | --- |
+| 2026-12-06 当前 | 打包清单移除已删除的 `video.js`：`build-installer.ps1` 根文件列表与 `pack-setup.ps1` 拷贝项同步删掉，避免以后重打安装包再带入影视模块；本次未执行打包 |
 | 2026-12-05 21:26 | 新建安装包构建模块：`tools/build-installer.ps1` + `build/setup.cs`，单文件 SFX，支持静默/自定义目录/跳过启动/跳过快捷方式 |

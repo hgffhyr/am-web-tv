@@ -1,9 +1,9 @@
 /* ================= 遥控器按键层 =================
    蓝牙遥控器配对后，Windows 把它当普通 HID 键盘，浏览器收到的就是普通 keydown。
    这一层干三件事：
-     1) 把物理键归一成动作名（up/ok/back/voice…），映射表存在服务端，可以逐个改
+     1) 把物理键归一成动作名（up/ok/back/voice…），只用内置默认映射，不再依赖手机遥控器控制台
      2) 谁订阅了某个动作，才拦这个键；没订阅的键原样放行，不干扰页面已有的方向键逻辑
-     3) 把每次按键广播成 tvkey-raw，供「按键探针」页面看清遥控器到底发了什么
+     3) 把每次按键广播成 tvkey-raw，方便排查遥控器到底发了什么
 */
 (function () {
   const DEFAULTS = {
@@ -32,11 +32,7 @@
   }
 
   function load() {
-    return fetch("/json/remote/keys").then(r => r.json()).then(cfg => {
-      if (cfg && cfg.map) MAP = Object.assign({}, DEFAULTS, cfg.map);
-      if (cfg && cfg.voiceKey) VOICE_KEY = cfg.voiceKey;
-      return MAP;
-    }).catch(() => MAP);
+    return Promise.resolve(MAP);
   }
 
   function emit(name, detail) {
@@ -68,17 +64,11 @@
       (subs[action] = subs[action] || []).push(fn);
       return () => { subs[action] = subs[action].filter(f => f !== fn); };
     },
-    /** 保存映射：整表覆盖，存在服务端 data/remote-keys.json */
+    /** 保存映射：只更新本页内存；手机遥控器控制台已删除，不再写服务端 */
     save(map, voiceKey) {
-      const body = { map: map || {}, voiceKey: voiceKey == null ? VOICE_KEY : voiceKey };
-      return fetch("/json/remote/keys", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify(body)
-      }).then(r => r.json()).then(cfg => {
-        MAP = Object.assign({}, DEFAULTS, cfg.map || {});
-        VOICE_KEY = cfg.voiceKey || "";
-        return cfg;
-      });
+      MAP = Object.assign({}, DEFAULTS, map || {});
+      VOICE_KEY = voiceKey == null ? VOICE_KEY : (voiceKey || "");
+      return Promise.resolve({ map: MAP, voiceKey: VOICE_KEY });
     }
   };
   load();

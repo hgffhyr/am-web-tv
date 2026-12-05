@@ -12,7 +12,7 @@ if (Test-Path $pack) { Remove-Item $pack -Recurse -Force }
 New-Item -ItemType Directory -Path $pack -Force | Out-Null
 
 $rootFiles = @(
-  'AM-TV.exe', 'node.exe', 'server.js', 'video.js',
+  'AM-TV.exe', 'node.exe', 'server.js',
   'appletv-source.js', 'appletv-adscan.js', 'app.ico',
   'README.md', 'start.bat', 'stop.bat', 'launch.bat', 'launch.vbs', 'find-node.bat',
   'Microsoft.Web.WebView2.Core.dll',

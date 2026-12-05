@@ -23,7 +23,7 @@
 
 只读不可改：
 - `public/focusfsm.js`、`public/tvkey.js`、`public/home.html` 的既有逻辑（本模块只在 apps 数组加一行）
-- `public/app.js`、`public/style.css`、`public/views/*`、`netease/`、`video.js`
+- `public/app.js`、`public/style.css`、`public/views/*`、`netease/`
 - `module_shell_contract.md`、`module_focus_contract.md` 描述的行为
 
 ## 3. 对外暴露
@@ -102,8 +102,8 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 ## 5. 依赖清单
 - `module_shell_contract.md`：应用壳、iframe 承载、`openTool(url,name)` 入口
 - `module_focus_contract.md`：按键归一后的动作名（up/down/left/right/ok/back/playpause）
-- `appletv-source.js`：本模块自带的后端，仅被 `server.js` 挂一行 `handleAppletv`；不改 `video.js`
-- 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
+- `appletv-source.js`：本模块自带的后端，仅被 `server.js` 挂一行 `handleAppletv`；不依赖已删除的影视模块
+- 说明：本页**没有接入 `FSM`**，与其他全屏页同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
 - 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
 - 搜索改为「输入不请求、确定才搜」：搜索页初始/清空输入时不再渲染全部片目，只保留搜索框与「搜索电影和剧集」空态；`input` 只更新关键词并清空旧结果，提示「输入完成后按确定搜索」；`OK/Enter` 才请求 `/json/appletv/search`，先本地过滤、再把全站结果合并去重；请求带序号，输入变化/退格立即失效旧响应。「剧集 / 电影 / 年份」仍只走本地类型筛选。完整片名直接搜全站，不再逐字搜导致中间态 0 结果覆盖最终结果。
 
@@ -171,6 +171,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-06 当前
+  - 依赖清理：影视模块已整体删除，本节不再依赖 `video.js` / `public/netflix.html`；`server.js` 只保留 `appletv.handleAppletv` 一行挂载
+  - 注释措辞改为“与其他全屏页同一做法”，功能与接口未变；本地 8787 实测 `/appletv.html` 正常，首页 3 个 tab、56 张卡片
 - 2026-12-05（第三十三版：顶栏右侧主页键）
   - `appletv.html` / `.css` 新增 `#navHome` 独立玻璃胶囊，放顶栏最右；图标沿用 Aerial 房子线性 SVG
   - `appletv.js` 把主页键纳入 `navEls`，支持方向键到最右 + Enter；与返回键共用 `exitAerial()`，点击回 Aerial 而不是 iframe 内 `history.back()`

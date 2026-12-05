@@ -13,7 +13,6 @@ Copy-Item (Join-Path $root 'app.ico') (Join-Path $pack 'app.ico') -Force
 Copy-Item (Join-Path $root 'build\splash.png') (Join-Path $pack 'splash.png') -Force
 # 后端也必须在装包里（以前漏了，改了 server.js 装出来还是旧逻辑）
 Copy-Item (Join-Path $root 'server.js') (Join-Path $pack 'server.js') -Force
-Copy-Item (Join-Path $root 'video.js') (Join-Path $pack 'video.js') -Force
 foreach ($dll in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {
   Copy-Item (Join-Path $root "build\lib\$dll") (Join-Path $pack $dll) -Force
 }

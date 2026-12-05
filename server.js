@@ -23,7 +23,6 @@ const path = require("path");
 const crypto = require("crypto");
 const net = require("net");
 const { URL } = require("url");
-const video = require("./video");
 const appletv = require("./appletv-source");
 
 const PORT = Number(process.env.AM_PORT || 8787);
@@ -535,41 +534,7 @@ $d | Select-Object FriendlyName,Status,InstanceId | ConvertTo-Json -Compress`;
   return [...seen.values()];
 }
 
-/* ---- 遥控器：按键映射持久化（全站共用一份） ---- */
-const REMOTE_FILE = path.join(DATA_DIR, "remote-keys.json");
-function readRemoteKeys() {
-  try { return JSON.parse(fs.readFileSync(REMOTE_FILE, "utf8")); } catch (e) {}
-  return { map: {}, voiceKey: "" };
-}
-function writeRemoteKeys(o) {
-  try { fs.writeFileSync(REMOTE_FILE, JSON.stringify(o), "utf8"); } catch (e) {}
-}
-
-/** 蓝牙 HID 设备（遥控器配对后会以 HID 键盘身份出现在这里） */
-async function btHidDevices() {
-  const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8
-$d = Get-PnpDevice -Class HIDClass -ErrorAction SilentlyContinue |
-  Where-Object { ($_.InstanceId -like 'BTHENUM*' -or $_.InstanceId -like 'BTHLE*') -and $_.Status -eq 'OK' }
-$d | Select-Object FriendlyName,InstanceId | ConvertTo-Json -Compress`;
-  const r = await runCmd("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], 20000);
-  let arr = [];
-  try { const j = JSON.parse(r.out.trim() || "[]"); arr = Array.isArray(j) ? j : [j]; } catch (e) {}
-  const seen = new Set();
-  return arr.filter(d => d && d.FriendlyName).map(d => {
-    const mac = (String(d.InstanceId || "").match(/([0-9A-Fa-f]{12})/) || [, ""])[1].toUpperCase();
-    return { name: d.FriendlyName, mac: mac ? mac.replace(/(..)(?=.)/g, "$1:").toLowerCase() : "" };
-  }).filter(d => { const k = d.name + d.mac; if (seen.has(k)) return false; seen.add(k); return true; });
-}
-
-/** 麦克风是否可用（语音键要靠它收音，遥控器自己的麦拿不到） */
-async function micPresent() {
-  const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8
-@(Get-PnpDevice -Class AudioEndpoint -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' -and ($_.FriendlyName -match '麦克风|Microphone|Mic') }).Count`;
-  const r = await runCmd("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], 15000);
-  return (parseInt(r.out.trim(), 10) || 0) > 0;
-}
-
-/** 上传原始字节（手机端直接把 File 塞进 body，省掉 multipart 解析） */
+/* ---- 上传原始字节（手机端直接把 File 塞进 body，省掉 multipart 解析） ---- */
 function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -1161,9 +1126,6 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    /* ---- 影视模块（Netflix 风格）：目录 / 片源 / 本地媒体流 ---- */
-    if (await video.handleVideo(u, req, res)) return;
-
     /* ---- Apple TV 应用：keke1 真实片源（目录 / 详情 / m3u8 与分片转发） ---- */
     if (await appletv.handleAppletv(u, req, res)) return;
 
@@ -1441,25 +1403,6 @@ const server = http.createServer(async (req, res) => {
       return json(res, { ok: true });
     }
 
-    /* ---- 遥控器：按键映射 / 设备 ---- */
-    if (u.pathname === "/json/remote/keys") {
-      if (req.method === "POST") {
-        const body = await readBody(req);
-        const map = {};
-        for (const [k, v] of Object.entries(body.map || {})) {
-          if (typeof k === "string" && typeof v === "string" && k.length < 40 && v.length < 20) map[k.slice(0, 40)] = v.slice(0, 20);
-        }
-        const data = { map, voiceKey: String(body.voiceKey || "").slice(0, 40) };
-        writeRemoteKeys(data);
-        return json(res, { ok: true, ...data });
-      }
-      return json(res, { ok: true, ...readRemoteKeys() });
-    }
-    if (u.pathname === "/json/remote/devices") {
-      const [hid, mic] = await Promise.all([btHidDevices(), micPresent()]);
-      return json(res, { ok: true, hid, mic });
-    }
-
     /* ---- 系统网络：蓝牙（真实已配对设备 + 跳系统配对面板） ---- */
     if (u.pathname === "/json/bt/devices") {
       return json(res, { ok: true, devices: await btDevices() });
@@ -1620,7 +1563,8 @@ const server = http.createServer(async (req, res) => {
     let p = u.pathname === "/" ? "/home.html" : u.pathname;
     if (p === "/music" || p === "/music/") p = "/index.html";
     if (p === "/phone-auth") p = "/phone.html";
-    if (p === PHONE_PREFIX || p === PHONE_PREFIX + "/") p = "/remote.html";
+    /* 手机整理只保留轻量的排序/改名页；旧的遥控器控制台已删除 */
+    if (p === PHONE_PREFIX || p === PHONE_PREFIX + "/") p = "/arrange.html";
     if (p === "/arrange" || p === "/arrange/") {
       res.writeHead(302, { location: PHONE_PREFIX + "/", "cache-control": "no-store" });
       return res.end();

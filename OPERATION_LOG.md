@@ -340,3 +340,13 @@
 - README / `module_focus_contract.md` / `module_shell_contract.md` 同步移除遥控器视图描述。
 - 自测（1920×1080 headless，dev 8791）：`apps` = `Apple Music|Apple TV|网络|Windows 桌面`；首页 4 个磁贴；`views/index.json` 只剩 network；控制中心 `.ccBtn` 数量 1、标签仅「网络」；控制台 0 未捕获异常。
 - 证据：`test-script/shots/home-removed-apps.png`、`home-cc-no-remote.png`。
+## 2026-12-06 当前 彻底清理影视与手机遥控器，本地调试快捷方式
+- 用户要求：删除遥控器功能、删除「影视」App；本次不打包，只更新本地代码并把桌面启动快捷方式指向本地源码。
+- 删除 `public/netflix.html`、`public/remote.html`、`public/remote-control.html`、`video.js`、`public/video-img/`（12 张海报）一并移除。
+- `server.js`：删除 `require("./video")` 与 `video.handleVideo(...)`；删除 `/json/remote/keys`、`/json/remote/devices`、`REMOTE_FILE`、`readRemoteKeys/writeRemoteKeys/btHidDevices/micPresent`；`PHONE_PREFIX` 改指向 `/arrange.html`。
+- `public/home.html`：删除遗留 `netflix`/`remote` 图标定义；桌面 apps 维持 Apple Music / Apple TV / 网络 / Windows 桌面。
+- `public/appletv.html` 去掉“影视页”措辞；`tools/build-installer.ps1`、`tools/pack-setup.ps1` 打包清单移除 `video.js`（本次未执行打包）。
+- 保留 `data/video-catalog.json`、`data/video-sources.json`、`data/media` 的本地媒体数据，但影视页面与接口已不可达。
+- 自测（本地 8787，项目根 `AM-TV.exe` + VBS 启动）：`/` 200、`/arrange.html` 200、`/apps.json` 200；`/remote.html` 404、`/netflix.html` 404、`/json/remote/keys` 404；手机入口 `/r/2n8a68yw/` 200 且返回 arrange 页；apps = Apple Music / Apple TV / 网络 / Windows 桌面。
+- 桌面 `Aerial TV.lnk` 已从安装版 `%LOCALAPPDATA%\Programs\AM-TV\AM-TV.exe` 改为 `wscript.exe "...\am-web-tv\launch-aerial.vbs"`，工作目录项目根，图标 `app.ico`；双击直接跑本地代码。
+- 未做：未重打安装包；安装目录仍是旧版，验证时需注意不要误开旧快捷方式。
