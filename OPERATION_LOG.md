@@ -152,3 +152,8 @@
 - 需求：详情页不要把海报原图直接铺满；改成苹果 tvOS 那种模糊环境背景，反正原图放大也不清晰。
 - 实现：`public/appletv.css` 的 `#detail .dart` 改为渐变底 + `::before` 海报层：`filter:blur(54px) saturate(1.35) brightness(.82)`、`transform:scale(1.08)`；`::after` 只做轻微径向/纵向压暗，`.dshade` 继续保留左侧黑色渐变保证标题可读。
 - 自测：live WebView2 打开《今天是太阳雨》详情，`::before` 计算样式确认 `blur(54px) saturate(1.35) brightness(0.82)`；`atv-check` 25/25 通过。截图 `test-script/shots/atv-detail-blur2.png`。
+## 2026-12-05 21:20 详情右侧封面与位置内收
+
+- 需求：把封面放进详情右上区域；第一版 `right:4.2vw` 后用户反馈太靠右。
+- 实现：`appletv.html` 增加 `#dPoster > #dPosterImg`，`paintDetail()` 写入 `it.poster`；CSS 从 `right:4.2vw` 内收到 `right:9.5vw`，`top:14vh`、`width:16vw`、`aspect-ratio:2/3`，圆角 + 1px 描边 + 投影；1280px 以下 `right:8vw`、`width:18vw`。
+- 自测：1920×1080 下封面矩形 `[1430,151,307,461]`，距右边缘 183px，不碰右上关闭按钮；`atv-check` 新增封面挂载用例，26/26 通过。截图 `test-script/shots/atv-detail-poster-left.png`。

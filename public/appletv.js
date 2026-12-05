@@ -579,6 +579,11 @@
     $("#dArt").style.setProperty("--a2", it.colors[1]);
     $("#dArt").style.setProperty("--a3", it.colors[0]);
     $("#dArt").style.setProperty("--img", it.poster ? `url("${it.poster}")` : "none");
+    const posterImg = $("#dPosterImg");
+    const posterBox = $("#dPoster");
+    if (posterImg) posterImg.src = it.poster || "";
+    if (posterImg) posterImg.alt = it.title || "";
+    if (posterBox) posterBox.style.display = it.poster ? "" : "none";
     const meta = [];
     meta.push(`<span class="badge">${(d && d.remark) || it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>`);
     const sc = it.score || (d && d.score);

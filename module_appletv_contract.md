@@ -137,6 +137,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 14. 搜索观看历史：`atv.resume` 写入磁贴快照 `m`；冷启动 `hydrateResume()` 先用快照补 `CATALOG`，旧数据没有 `m` 的按最近 `u` 取前 12 个请求 `/json/appletv/detail` 补标题/封面/集数，再 `applyProgress()` 重画首页「继续观看」。不再只遍历首页目录，解决「搜索看的片刷新后消失」。
 15. 剧集列表纵向导航：焦点在 `#dEps .ep` 时，`↓` 切到下一集（`F.dep++`），最后一集按 `↓` 只做边界回弹；从详情按钮首次按 `↓` 进入第 1 集。
 16. 详情背景：不直接把海报原图铺满；`.dart` 用渐变底 + `::before` 承载海报并 `filter: blur(54px) saturate(1.35) brightness(.82)`、`scale(1.08)`，`::after` 只加轻微径向/纵向压暗，左侧 `.dshade` 继续保证标题可读。效果对齐 tvOS 的环境模糊背景，不再是放大后发糊的清晰封面。
+17. 详情封面：`#dPoster` 放在 `.dhero` 右上侧，`top:14vh`、`right:9.5vw`、`width:16vw`、`aspect-ratio:2/3`，圆角 `.9vw`，带 1px 内描边和下方投影；窄于 1280px 时改为 `width:18vw`、`right:8vw`。封面只展示，不参与焦点；无 `poster` 时隐藏。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -163,6 +164,12 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-05（第三十二版：详情右侧封面 + 位置内收）
+  - `appletv.html` 详情层新增 `#dPoster > #dPosterImg`，`paintDetail()` 写入 `it.poster`，无封面时隐藏
+  - 初始 `right:4.2vw` 视觉太贴右边缘，按反馈内收到 `right:9.5vw`、`top:14vh`、`width:16vw`、`aspect-ratio:2/3`；1280px 以下 `right:8vw`、`width:18vw`
+  - 仍保留模糊环境背景；封面不参与焦点、不挡关闭按钮
+  - 实测：1920×1080 下封面矩形 `[1430,151,307,461]`，距右边缘 183px；`atv-check` 新增封面用例，26/26
+  - 证据：`test-script/shots/atv-detail-poster-left.png`
 - 2026-12-05（第三十一版：详情背景改为 Apple 风格环境模糊）
   - `#detail .dart` 不再直接 `var(--img)` 铺满；改为渐变底 + `::before` 海报 `blur(54px) saturate(1.35) brightness(.82)`、`scale(1.08)`，`::after` 轻微压暗，`.dshade` 保留左侧黑色渐变保证正文可读
   - 目的：海报放大后本来就不清晰，改为 tvOS 式模糊环境底，右侧保留色彩层次，不抢标题

@@ -164,6 +164,8 @@ async function waitFor(fn, timeout = 15000, step = 300) {
     return v && /你却爱着一个他/.test(v.t) && v.eps >= 2 ? v : null;
   }, 15000);
   ok("剧集详情：真实集数（≥2 集）", sd && sd.eps >= 2, sd);
+  const poster = await evalJS(`(()=>{const p=document.getElementById('dPoster'),i=document.getElementById('dPosterImg');const r=p.getBoundingClientRect();return {display:getComputedStyle(p).display,w:Math.round(r.width),h:Math.round(r.height),src:i.src||''}})()`);
+  ok("详情右侧封面已挂载", poster && poster.display !== "none" && poster.w >= 250 && poster.h >= 350 && /appletv\/img/.test(poster.src), poster);
   await shot("atv-real-4-detail-series");
 
   // 7) 剧集播放 + 信息层「下一集」
