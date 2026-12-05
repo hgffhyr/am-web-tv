@@ -384,3 +384,16 @@
 - 文档：README 桌面磁贴数量改为三个；`module_shell_contract.md` 版本记录补一条。
 - 自测：CDP 强制刷新 8787 后 `apps = ["Apple Music","Apple TV","Windows 桌面"]`，`#plateRow .tile` 同样只剩三个；控制中心「网络」圆钮仍可用。
 - 证据：`test-script/shots/home-no-network-tile.png`
+## 2026-12-06 当前 歌单详情：鼠标只换焦点，上下只走滚轮
+- 需求：详情曲目列表上下移动不要跟随鼠标；焦点悬停跟随即可；上下滚动只通过鼠标滚轮。
+- `public/app.js`：
+  - 新增 `noDetailScroll`；`paintFocus()` 的 detail 分支在悬停时只加 `.focus`，不调用 `scrollTrackList()`，`#d-inner` 保持当前位移动。
+  - `mouseover` 命中 `#d-tracks .tr` 时置 `noDetailScroll=true` 再 `paint()`，画完复位。
+  - `wheel` 增加 detail 分支：`preventDefault()`，一格滚轮 `state.tr ± 1`，再走原 `paint()`/`scrollTrackList()` 弹簧；`detailWheelLock` 160ms 防一次手势连跳多行。
+- `public/index.html`：`app.js?v=83 → 84` 强制刷新。
+- 自测（headless Edge + CDP，`/music?embed=1&view=detail`）：
+  - 初始 `#d-inner transform = matrix(...,0)`，focus=null
+  - hover 第 8 行 → focus=`7`，transform 仍 `matrix(...,0)`（列表不动）
+  - 滚轮向下一次 → focus=`8`，transform=`matrix(..., -62.9671)`（列表只由滚轮滚）
+  - 滚轮后再 hover 第 12 行 → focus=`11`，transform 仍 `matrix(...,-64)`，没有追鼠标
+- 证据：`test-script/shots/detail-wheel-after.png`

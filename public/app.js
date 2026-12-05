@@ -47,6 +47,7 @@
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
   var noGridScroll = false;   // 左键点卡片只激活，不因为重画焦点去挪页面位置
+  var noDetailScroll = false; // 鼠标悬停只换焦点，曲目列表不跟鼠标滚；上下只走滚轮
   var inner = $("#inner");
   var scroller = $("#scroller");
   var audio = $("#au");
@@ -483,7 +484,10 @@
     }
     if (state.mode === "detail") {
       var acts = $$("#d-acts .btn"), trs = $$("#d-tracks .tr");
-      if (state.tr >= 0 && trs[state.tr]) { trs[state.tr].classList.add("focus"); scrollTrackList(); }
+      if (state.tr >= 0 && trs[state.tr]) {
+        trs[state.tr].classList.add("focus");
+        if (!noDetailScroll) scrollTrackList();
+      }
       else if (acts[state.act]) acts[state.act].classList.add("focus");
       return;
     }
@@ -3074,7 +3078,14 @@
     if (Date.now() - mouseMovedAt > 700) return;   // 指针没动，忽略这次经过
     if (state.mode === "detail") {
       var dtr = e.target.closest("#d-tracks .tr");
-      if (dtr) { state.tr = +dtr.dataset.i; mouseMovedAt = 0; paint(); return; }
+      if (dtr) {
+        state.tr = +dtr.dataset.i;
+        mouseMovedAt = 0;
+        noDetailScroll = true;   // 焦点跟到指针下的行，但列表保持当前位置
+        paint();
+        noDetailScroll = false;
+        return;
+      }
     }
   });
 
@@ -3083,6 +3094,23 @@
   var gridWheelLock = 0;
   var gridHoverHoldUntil = 0;   // 滚轮换行时短暂屏蔽磁铁焦点
   var gridWheelIdle = null;
+  var detailWheelLock = 0;
+  var detailWheelIdle = null;
+  function detailWheelStep(dir) {
+    var trs = $$("#d-tracks .tr");
+    if (!trs.length) return false;
+    var next;
+    if (state.tr < 0) {
+      if (dir < 0) return false;
+      next = 0;
+    } else {
+      next = Math.max(0, Math.min(trs.length - 1, state.tr + dir));
+    }
+    if (next === state.tr) return false;
+    state.tr = next;
+    paint();
+    return true;
+  }
   function gridRowY(rowIndex) {
     if (rowIndex <= 0) return 0;
     var row = rows[rowIndex];
@@ -3128,6 +3156,17 @@
       e.preventDefault();
       var nextLib = Math.max(minY, Math.min(0, sLib.target() - delta));
       sLib.setTarget(nextLib);
+      return;
+    }
+
+    if (state.mode === "detail") {
+      /* 详情曲目：滚轮一格走一行，列表跟着焦点弹；鼠标悬停只改焦点、不滚列表 */
+      e.preventDefault();
+      clearTimeout(detailWheelIdle);
+      detailWheelIdle = setTimeout(function () { detailWheelLock = 0; }, 160);
+      if (detailWheelLock) return;
+      detailWheelLock = 1;
+      detailWheelStep(delta > 0 ? 1 : -1);
       return;
     }
 
