@@ -432,7 +432,7 @@
   /* ======================= 焦点 ======================= */
   const F = { zone: "nav", nav: 0, hero: 0, row: 0, col: 0, det: 0, dep: 0, pc: 0, ps: 0 };
 
-  const navEls = $$("#tabs .tab");
+  const navEls = $$("#tabs .tab, #navHome");
   const heroBtns = $$("[data-hero]");
   const dbtns = $$("[data-d]").filter((b) => b.dataset.d !== "close");
   const dClose = $('[data-d="close"]');
@@ -440,7 +440,7 @@
   let currentTab = "watch";
 
   function clearFocus() {
-    $$(".tab.f,.btn.f,.card.f,.ep.f,.k.f,.psrow.f,.optrow.f").forEach((e) => e.classList.remove("f"));
+    $$(".tab.f,.navHome.f,.btn.f,.card.f,.ep.f,.k.f,.psrow.f,.optrow.f").forEach((e) => e.classList.remove("f"));
     $("#pbar").classList.remove("f");
   }
 
@@ -498,7 +498,10 @@
     buildRails(t);
     if (t === "search") focusSearchInput();
   }
-  navEls.forEach((el, i) => el.addEventListener("click", () => { F.zone = "nav"; F.nav = i; paint(); setTab(el.dataset.tab); }));
+  navEls.forEach((el, i) => el.addEventListener("click", () => {
+    if (el.id === "navHome") { exitAerial(); return; }
+    F.zone = "nav"; F.nav = i; paint(); setTab(el.dataset.tab);
+  }));
 
   /* 顶栏随滚动变实：tvOS 里内容上滚后标题栏会给一层毛玻璃底 */
   const scrollEl = $("#scroll");
@@ -1435,7 +1438,9 @@
   function pressOk() {
     if (!P.open) {
       if (F.zone === "nav") {
-        const t = navEls[F.nav].dataset.tab;
+        const cur = navEls[F.nav];
+        if (cur && cur.id === "navHome") { exitAerial(); return; }
+        const t = cur.dataset.tab;
         setTab(t);
         if (t === "search") return;                  // setTab 已把焦点移进输入框
         F.zone = railRows.length ? "rail" : "nav";
@@ -1497,6 +1502,20 @@
     if (F.zone === "popt") { pickOpt(F.opt); return; }
   }
 
+  /* 退出 Apple TV 回 Aerial 桌面：顶栏主页键与返回键共用同一套出口。
+     iframe 自己的 history 退不到外壳主页，优先走外壳的 amHome。 */
+  function exitAerial() {
+    if (window.parent && window.parent !== window) {
+      let asked = false;
+      try {
+        if (typeof window.parent.amHome === "function") { window.parent.amHome(); asked = true; }
+      } catch (err) {}
+      if (!asked) { try { window.parent.postMessage("am-home", "*"); asked = true; } catch (err) {} }
+      if (asked) return;
+    }
+    try { history.back(); } catch (err) {}
+  }
+
   function pressBack(e) {
     /* 搜索框里按退格 = 删一个字（TVKey 把 Backspace 映射成了 back） */
     const input = $("#sInput");
@@ -1523,15 +1542,7 @@
     if (F.zone === "nav") {
       /* 已在应用主页顶栏：返回语义 = 退出 Apple TV 回桌面。
          不能只 history.back()——iframe 的历史只有自己，退不到外壳主页。 */
-      if (window.parent && window.parent !== window) {
-        let asked = false;
-        try {
-          if (typeof window.parent.amHome === "function") { window.parent.amHome(); asked = true; }
-        } catch (err) {}
-        if (!asked) { try { window.parent.postMessage("am-home", "*"); asked = true; } catch (err) {} }
-        if (asked) return;
-      }
-      try { history.back(); } catch (err) {}
+      exitAerial();
     }
   }
 

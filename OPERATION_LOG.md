@@ -287,3 +287,15 @@
 - 51.5 MB，SHA-256 `73CAD8721CBBA0211BFF45C5AA1955DBCB91CC0F62560C037119AF142C37F1FC`；payload 内 `public/home.html` 含 `pointerSync`、状态区控制中心入口。
 - 已停旧 `AM-TV.exe` 与安装目录 node 服务，`/silent /nolaunch` 覆盖安装到 `%LOCALAPPDATA%\Programs\AM-TV`。
 - 实机 WebView2 复测：指针从桌面移到「网络」→ 焦点与 `#hTitle` 都变「网络」；点右上角状态区 → 控制中心打开且 `fsm=net`；悬停「设置」→ `fsm=set`；点击「设置」→ `#view.on data-v=remote`。
+## 2026-12-05 23:55 音乐与 TV 主页加 home 图标
+- 需求：音乐主页和 Apple TV 主页增加同一套 Aerial 房子图标，点击回 Aerial 桌面；音乐右上角「播放列表 / 继续播放 / 账号」胶囊整体左移，home 放同一胶囊最右；TV 主页新增独立胶囊放 home。
+- `public/index.html`：`#top .pill.right` 内「账号」之后新增 `#tab-home`，内联 48×48 房子 SVG，`role="button"`；`app.js?v=82`、`style.css?v=61`。
+- `public/style.css`：`.pill .tab.home` 64px 宽、28px 图标，普通态白描边，焦点态沿用 `.pill .tab.focus` 白底黑图标；鼠标悬停 `:not(.focus)` 也白底；`#top` 的 space-between 让右侧胶囊自动向左扩展。
+- `public/app.js`：`#tab-home` 点击走 `goHomeSoft()`；顶部焦点行自动收集 `.pill.right .tab`，键盘右键可到主页键，Enter 走 `topBtn.click()`。
+- `public/appletv.html`：`#nav` 的 `.spacer` 之后新增 `#navHome`，同样房子 SVG，独立玻璃胶囊。
+- `public/appletv.css`：`#navHome` 4.2vw × 4.2vh，深色玻璃 + 1px 内描边 + `backdrop-filter`，焦点 `.f` / hover 白底黑图标，沿用 `--dur-focus` / `--ease-focus`。
+- `public/appletv.js`：`navEls` 扩为 `#tabs .tab + #navHome`，`clearFocus` 清理 `.navHome.f`；主页键 click 与 Enter 均走新抽出的 `exitAerial()`，优先 `parent.amHome()`，其次 `postMessage('am-home')`，兜底 `history.back()`；`#tabs` 仍只有三个 tab，不给主页键 `data-tab`。
+- 自测（本机 Edge headless，dev server 8791，1920×1080）：音乐主页 home 在 x≈1750，原右侧胶囊由 x≈1396 左移到 x≈1322；点击 home 后 `#appHost` 关闭；键盘右移 6 次 `#tab-home` 获得 `.focus`，Enter 回桌面。
+- 自测（同上）：TV 页 `#navHome` 宽 81×45、位于 x≈1778；点击与方向键到最右后 Enter 都回 Aerial，`#tabs` 仍 3 个、无异常。
+- 证据：`test-script/shots/home-icon-music.png`、`home-icon-music-focus.png`、`home-icon-tv-1080.png`。
+- `node --check public/app.js`、`node --check public/appletv.js` 均通过。

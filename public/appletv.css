@@ -91,6 +91,24 @@ img{display:block}
   box-shadow:0 8px 22px rgba(0,0,0,.45);
 }
 #nav .spacer{flex:1}
+/* 主页键：顶栏右侧单独一颗玻璃胶囊，和 Aerial 桌面同款线性小屋 */
+#nav .navHome{
+  width:4.2vw;height:4.2vh;border-radius:999px;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  color:rgba(255,255,255,.94);cursor:pointer;
+  background:rgba(18,18,20,.52);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 4px 14px rgba(0,0,0,.28);
+  backdrop-filter:blur(16px) saturate(1.2);
+  -webkit-backdrop-filter:blur(16px) saturate(1.2);
+  transition:color var(--dur-focus),background var(--dur-focus),transform var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus);
+}
+#nav .navHome svg{width:1.45vw;height:1.45vw;display:block;overflow:visible}
+#nav .navHome svg path{fill:none;stroke:currentColor;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}
+#nav .navHome.f, #nav .navHome:hover{
+  color:#000;background:rgba(255,255,255,.96);transform:scale(1.04);
+  box-shadow:0 8px 22px rgba(0,0,0,.45);
+}
 #nav.solid{
   background:rgba(10,10,12,.82);
   backdrop-filter:blur(26px) saturate(1.2);

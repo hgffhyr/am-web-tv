@@ -140,8 +140,19 @@
 - `#cardConfirm` 打开时忽略主页磁铁，避免确认层背后的货架被改焦点。
 - 版本：`app.js?v=81`；`style.css?v=60` 不变。
 
+## 6.13 主页键与右上角胶囊左移（2026-12-05 23:55 补）
+- `public/index.html` 在 `#top .pill.right` 内、「账号」之后新增 `#tab-home`（`class="tab home"`，`role="button"`，`aria-label="返回 Aerial 主屏幕"`），与「播放列表 / 继续播放 / 账号」处于同一个胶囊。
+- `public/style.css` 新增 `.pill .tab.home`：64px 宽、28px 房子图标、无文字内边距，普通态白色描边，焦点态沿用 `.pill .tab.focus` 的白底黑图标；鼠标悬停 `:not(.focus)` 也变白底，和 Aerial 桌面图标反馈一致。
+- `#top` 保持 `display:flex;justify-content:space-between`，右侧胶囊变宽后自动向左扩展，主页键固定在最右；不改左侧「现在收听 / 资料库 / 搜索」胶囊宽度。
+- `public/app.js` 的顶部焦点行 `$$("#tabs .tab").concat($$("#top .pill.right .tab"))` 自动把 `#tab-home` 纳入键盘序列；Enter 分支在 `state.col >= 4` 时调用 `topBtn.click()`，主页键走独立 click → `goHomeSoft()`（260ms 退场后 `goHome()`，iframe 内发 `parent.postMessage("am-home","*")`）。
+- 播放页仍由 `#stage.playing #top{display:none}` 隐藏顶栏，主页键不进入播放页；主页根态不显示返回按钮，主页键承担回 Aerial 的出口。
+- 版本：`app.js?v=82`、`style.css?v=61`；证据：`test-script/shots/home-icon-music.png`。
+
 ## 7. 版本记录
-- 2026-12-05 23:20
+- 2026-12-05 23:55
+  - 音乐主页右上角胶囊新增最右 home 图标，点击回 Aerial；原「播放列表 / 继续播放 / 账号」胶囊整体左移
+  - 键盘焦点行自动收进 `#tab-home`，Enter 与鼠标点击共用 `goHomeSoft()`
+  - 版本 `app.js?v=82`、`style.css?v=61`；证据见 §6.13
   - 音乐主页新增鼠标磁铁焦点：指针指到货架卡片/歌曲行即吸焦点，横向移动不滚页面
   - 滚轮换行 650ms 内屏蔽磁铁；搜索结果与确认层不参与
   - 版本 `app.js?v=81`、`style.css?v=60`；证据见 §6.12

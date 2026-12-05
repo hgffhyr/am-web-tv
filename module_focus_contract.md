@@ -161,6 +161,10 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
 
 ## 10. 版本记录
+- 2026-12-05 23:55
+  - 音乐主页顶部胶囊最右新增 home 图标；顶部焦点行仍由 `$("#tabs .tab").concat($("#top .pill.right .tab"))` 收集，主页键自动成为第 7 项
+  - Enter 走 `state.col >= 4 → topBtn.click()`，主页键点击回 Aerial；不新增 FSM 状态、不改变 `music.grid` 的货架导航
+  - TV 顶栏主页键走自身 `F.zone="nav"` 的 `navEls`（三个 tab + `#navHome`），不接入 FSM
 - 2026-12-05 23:35
   - Aerial 桌面新增鼠标磁铁：指针指到磁贴/面板项即改焦点，桌面不因悬停打开应用
   - 面板焦点改动后按 `cc/pers/menu/folder/icons` 作用域调用 `FSM.sync`，方向键从鼠标停留节点继续

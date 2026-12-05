@@ -132,6 +132,13 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 4. 无 DRM、无字幕轨、无音轨切换：字幕与画中画入口已删除；当前片源只有单轨，不提供假多音轨选项。
 5. 音效：XSound 音频图 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；只保留 2 个预设：`杜比 · 环绕`（默认，沿用原电影参数）与 `杜比 · 低音`。这是 EQ/动态/增益处理，不是 Dolby Atmos 解码，UI 的“杜比”只是产品命名。
 6. `Escape/Backspace` 退出播放；应用壳返回：详情/货架/主视觉逐级退回，停在顶栏（主页）再按返回调用外壳 `parent.amHome()` 回桌面，不再只做 iframe 内 `history.back()`。
+6.1 顶栏右侧主页键（2026-12-05 23:55 补）：
+   - `public/appletv.html` 在 `#nav` 的 `.spacer` 之后新增 `#navHome`（`role="button"`、`tabindex="0"`，无 `data-tab`），图标与 Aerial 桌面同一套线性小屋 SVG。
+   - `public/appletv.css` 给 `#navHome` 单独 4.2vw × 4.2vh 圆角玻璃胶囊，1px 内描边 + `backdrop-filter`；焦点 `.f` / hover 为白底黑图标、轻微放大，沿用 `--dur-focus` / `--ease-focus`，不与 `#tabs` 的三个 tab 混排。
+   - `public/appletv.js` 的 `navEls` 从 `$$("#tabs .tab")` 扩为 `$$("#tabs .tab, #navHome")`；方向键可到最右主页键，`paint()` 的 `clearFocus` 同步清理 `.navHome.f`。
+   - `exitAerial()` 从原 `pressBack()` 的顶栏返回分支抽出，主页键 click、键盘 Enter（`pressOk` 检测 `cur.id === "navHome"`）和返回键共用；优先 `parent.amHome()`，其次 `postMessage("am-home")`，最后 `history.back()`。
+   - 主页键放最右、独立胶囊；`#tabs` 仍只含立即观看/资料库/搜索，`setTab()` 与 `tabIndexOf()` 不接收无 `data-tab` 的主页键。
+   - 证据：`test-script/shots/home-icon-tv-1080.png`；实测 1920×1080 下主页键约 81×45px，点击与方向键 Enter 均回 Aerial。
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
 8. 「继续观看」排序：`buildRails()` 按 `atv.resume[id].u` 倒序，最近退出播放器的一部排最左；旧数据没有 `u` 的排在后面并保持目录顺序。
 14. 搜索观看历史：`atv.resume` 写入磁贴快照 `m`；冷启动 `hydrateResume()` 先用快照补 `CATALOG`，旧数据没有 `m` 的按最近 `u` 取前 12 个请求 `/json/appletv/detail` 补标题/封面/集数，再 `applyProgress()` 重画首页「继续观看」。不再只遍历首页目录，解决「搜索看的片刷新后消失」。
@@ -164,6 +171,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-05（第三十三版：顶栏右侧主页键）
+  - `appletv.html` / `.css` 新增 `#navHome` 独立玻璃胶囊，放顶栏最右；图标沿用 Aerial 房子线性 SVG
+  - `appletv.js` 把主页键纳入 `navEls`，支持方向键到最右 + Enter；与返回键共用 `exitAerial()`，点击回 Aerial 而不是 iframe 内 `history.back()`
+  - 保持 `#tabs` 只有三个 tab，不给主页键 `data-tab`，不影响 `setTab()` / `tabIndexOf()`
+  - 证据：`test-script/shots/home-icon-tv-1080.png`；1920×1080 下点击与键盘 Enter 均实测回桌面
 - 2026-12-05（第三十二版：详情右侧封面 + 位置内收）
   - `appletv.html` 详情层新增 `#dPoster > #dPosterImg`，`paintDetail()` 写入 `it.poster`，无封面时隐藏
   - 初始 `right:4.2vw` 视觉太贴右边缘，按反馈内收到 `right:9.5vw`、`top:14vh`、`width:16vw`、`aspect-ratio:2/3`；1280px 以下 `right:8vw`、`width:18vw`

@@ -6,7 +6,7 @@
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
-<link rel="stylesheet" href="/style.css?v=60">
+<link rel="stylesheet" href="/style.css?v=61">
 <script>
 addEventListener('keydown', function (e) {
   if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
@@ -55,6 +55,9 @@ addEventListener('keydown', function (e) {
       <div class="tab" id="tab-plist">播放列表</div>
       <div class="tab" id="tab-playing"><span class="wv" id="wv" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="lab" id="tab-playing-lab">播放中</span></div>
       <div class="tab" id="tab-account">账号</div>
+      <div class="tab home" id="tab-home" role="button" title="返回 Aerial 主屏幕" aria-label="返回 Aerial 主屏幕">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 39V22L24 6l18 16v17H31v-8a7 7 0 0 0-14 0v8z"/></svg>
+      </div>
     </div>
   </div>
 
@@ -237,7 +240,7 @@ addEventListener('keydown', function (e) {
 </div>
 <script src="/focusfsm.js"></script>
 <script src="/scroll-engine.js"></script>
-<script src="/app.js?v=81"></script>
+<script src="/app.js?v=82"></script>
 <!-- 心跳：每秒告诉后端页面还在；窗口关掉后后端 3s 内自己退 -->
 <script>
 (function(){

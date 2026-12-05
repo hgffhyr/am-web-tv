@@ -3167,6 +3167,7 @@
     }
     var qb = e.target.closest("#quit .qbtn");
     if (qb && state.mode === "quit") { QUIT.i = +qb.dataset.a; paintQuit(); closeQuit(QUIT.i === 1); return; }
+    if (e.target.closest("#tab-home")) { goHomeSoft(); return; }
     if (e.target.closest("#tab-plist")) { openPL(); return; }
     var plcard = e.target.closest("#pl .pl-card");
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {
