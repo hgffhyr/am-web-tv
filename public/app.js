@@ -3015,8 +3015,31 @@
     var moved = Math.abs(e.clientX - lastMX) > 2 || Math.abs(e.clientY - lastMY) > 2;
     if (moved) mouseMovedAt = Date.now();
     lastMX = e.clientX; lastMY = e.clientY;
-    if (moved) playerHover(e);
+    if (moved) {
+      playerHover(e);
+      gridHoverAt(e.clientX, e.clientY);
+    }
   });
+  /* 音乐主页磁铁焦点：鼠标指到哪张卡，白框吸到哪张。
+     用 elementFromPoint 取指针下真实卡片，不靠 mouseover 的“刚移动”时间窗；
+     只改 state.row/col 和焦点，不触发 keepVisible，所以页面不会追着鼠标跑。 */
+  function gridHoverAt(x, y) {
+    if (state.mode !== "grid" || searchActive) return;
+    if (Date.now() < gridHoverHoldUntil) return;   // 滚轮换行动画期间不抢
+    if (CARD_CONFIRM.on) return;
+    var hit = document.elementFromPoint(x, y);
+    var gc = hit && hit.closest && hit.closest("#inner .card, #inner .trow");
+    if (!gc) return;
+    var gr = +gc.dataset.row, gcol = +gc.dataset.col;
+    if (!(gr >= 0) || !(gcol >= 0)) return;
+    if (gr === state.row && gcol === state.col) return;
+    state.row = gr; state.col = gcol; state.wantCol = gcol;
+    noGridScroll = true;
+    paint();
+    noGridScroll = false;
+    if (window.FSM && FSM.sync) FSM.sync("g" + gr + "_" + gcol, "music.grid");
+  }
+
   document.addEventListener("mouseover", function (e) {
     if (mouseOff()) return;
     if (Date.now() - mouseMovedAt > 700) return;   // 指针没动，忽略这次经过
@@ -3024,12 +3047,12 @@
       var dtr = e.target.closest("#d-tracks .tr");
       if (dtr) { state.tr = +dtr.dataset.i; mouseMovedAt = 0; paint(); return; }
     }
-    /* 音乐主页不跟鼠标悬停跑焦点：只认滚轮，避免滚货架时指针扫到别的卡片就跳焦点/跳位置 */
   });
 
   /* 音乐主页滚轮：一格 = 一整个货架行，而不是连续像素滚动。
      state.row 是货架行下标（0 是顶部 tab），一次手势只跳一行；左键点击不参与滚动。 */
   var gridWheelLock = 0;
+  var gridHoverHoldUntil = 0;   // 滚轮换行时短暂屏蔽磁铁焦点
   var gridWheelIdle = null;
   function gridRowY(rowIndex) {
     if (rowIndex <= 0) return 0;
@@ -3090,6 +3113,7 @@
     }
     /* 主页：一次滚轮手势只走一行（向上滚轮=上一行，向下=下一行） */
     e.preventDefault();
+    gridHoverHoldUntil = Date.now() + 650;   // 换行动画期间，鼠标经过不抢焦点
     clearTimeout(gridWheelIdle);
     gridWheelIdle = setTimeout(function () { gridWheelLock = 0; }, 180);
     if (gridWheelLock) return;

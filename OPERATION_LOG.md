@@ -260,3 +260,16 @@
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `19A1E9431A43F7DDD0A2CDABB8BA654BBC79B0873A6C12BA703444D31F74DE0D`；payload 内 `app.js?v=79` / `style.css?v=60`。
 - 已用 `/silent /nolaunch` 安装到 `%LOCALAPPDATA%\Programs\AM-TV`，安装后 `public/app.js` 含资料库默认分类/点击转移逻辑。
+## 2026-12-05 23:20 音乐主页鼠标磁铁焦点
+- 需求：指着哪张卡，白色焦点框就吸到哪张，同时不能因重画焦点把页面/货架滚走。
+- `public/app.js`：新增 `gridHoverAt(x,y)`，用 `document.elementFromPoint` 命中 `#inner .card / .trow`，写 `state.row/col/wantCol`；`noGridScroll = true` 包住 `paint()`，跳过 `keepVisible()`。
+- 只保留原有单个 `mousemove` 监听，在 `playerHover(e)` 后直接调 `gridHoverAt(e.clientX,e.clientY)`；删除误加的第二监听与临时 `__gh/__appBuild` 调试标记。
+- 主页滚轮换行写 `gridHoverHoldUntil = Date.now()+650`，动画期间鼠标滑过不抢焦点；搜索结果、`#cardConfirm` 打开时不启用磁铁。
+- `public/index.html`：`app.js?v=81`；`style.css?v=60` 不变。
+- 自测（本机 Edge headless，dev server 8790，API 3000 正常）：36 张卡；初始焦点 row1/col0，指针移到 row1/col1 后焦点变 `回味依旧称霸的经典华语歌曲`，`#inner` transform 保持 `translate3d(0px,0px,0px)`，页面未滚。截图 `test-script/shots/grid-hover-focus2.png`。
+- `node --check public/app.js` 通过；测试前确认 API/8790 已重建，旧“双监听”版本不再复现。
+
+## 2026-12-05 23:26 重打主页磁铁焦点安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `72359DD5CCDC2920E6F9D15F63B4327876C947AF9805ADCF68262E4772110C18`；payload `index.html` 为 `app.js?v=81` / `style.css?v=60`，`public/app.js` 仅 1 个 `mousemove` 监听、含 `gridHoverAt`、无 `__gh` 调试标记。
+- 先停旧 `AM-TV.exe` 与其 node 服务，再 `/silent /nolaunch` 安装到 `%LOCALAPPDATA%\Programs\AM-TV`；安装后 `index.html` 为 v81、`app.js` 为单监听磁铁版本。

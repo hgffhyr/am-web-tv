@@ -132,7 +132,19 @@
 - `goBack()` 按层级回退：`CARD_CONFIRM` → `SP.open` → `PL.open` → `queue` → `player`（全屏歌词先 `closeLyricsFull()`，否则 `closePlayer()`）→ `detail` → `library` → `account` → `menu` → `quit` → `plist` → `search/searchActive`；点击和 Enter/Space 共用同一入口，`preventDefault/stopPropagation` 防止穿透到底层卡片。
 - 版本：`app.js?v=78`；`style.css?v=60`。
 
+## 6.12 音乐主页鼠标磁铁焦点（2026-12-05 23:20 补）
+- `mousemove` 在 `state.mode === "grid"` 且非搜索结果时调用 `gridHoverAt()`；用 `document.elementFromPoint(x,y)` 命中 `#inner .card / .trow`，把 `state.row/col` 落到该卡并重画焦点。
+- 磁铁焦点只改 `state.row/col` 与白框，置 `noGridScroll = true` 跳过 `keepVisible()`，页面不因悬停而滚动或跳动；鼠标横向划过一排卡片只移动焦点。
+- 滚轮换行写入 `gridHoverHoldUntil`（650ms），动画期间鼠标经过不抢焦点，避免滚轮与磁铁互相打架。
+- 搜索结果保持原自由滚动和点击语义，不启用主页按行磁铁；点击卡片仍走原激活逻辑。
+- `#cardConfirm` 打开时忽略主页磁铁，避免确认层背后的货架被改焦点。
+- 版本：`app.js?v=81`；`style.css?v=60` 不变。
+
 ## 7. 版本记录
+- 2026-12-05 23:20
+  - 音乐主页新增鼠标磁铁焦点：指针指到货架卡片/歌曲行即吸焦点，横向移动不滚页面
+  - 滚轮换行 650ms 内屏蔽磁铁；搜索结果与确认层不参与
+  - 版本 `app.js?v=81`、`style.css?v=60`；证据见 §6.12
 - 2026-12-05 23:05
   - 修正资料库焦点：进入默认停左侧当前分类，悬停不再抢焦点；点击「专辑/歌曲/最近喜欢」才把焦点移到该分类
   - 版本 `app.js?v=79`、`style.css?v=60`；证据见 §6.10
