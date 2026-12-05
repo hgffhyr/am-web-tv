@@ -399,7 +399,7 @@
 - 证据：`test-script/shots/detail-wheel-after.png`
 ## 2026-12-06 当前 歌单详情滚轮改为资料库式连续滑动
 - 用户补充：上下移动不要跟随鼠标，焦点跟随即可；上下只能滚轮；要像资料库内容一样滑。
-- `public/app.js`：删除上一版 `detailWheelStep` 逐行跳焦点/`detailWheelLock`；detail 分支的滚轮直接调 `detailScroller().setTarget(...)`，把 `delta` 连续交给 `#d-inner` 的 ScrollEngine，范围夹在 `-(#d-tracks.scrollHeight - clientHeight)..0`，和资料库内容滚轮完全同一种手感。
+- `public/app.js`：删除上一版 `detailWheelStep` 逐行跳焦点/`detailWheelLock`；detail 分支只在指针位于 `#d-tracks` 内时接管滚轮，直接调 `detailScroller().setTarget(...)`，把 `delta` 连续交给 `#d-inner` 的 ScrollEngine，范围夹在 `-(#d-tracks.scrollHeight - clientHeight)..0`，和资料库内容滚轮完全同一种手感；封面等列表外滚动不接管。
 - 鼠标悬停仍只改 `state.tr` 并加 `.focus`，`noDetailScroll` 继续屏蔽 `scrollTrackList()`；指针不动时滚轮只滑列表，不跳焦点。
 - `public/index.html`：`app.js?v=84 → 85`。
 - 自测（headless Edge + CDP，`/music?embed=1&view=detail`）：
@@ -407,3 +407,11 @@
   - 滚轮向下 120 → 700ms 后 transform `matrix(..., -119.672)`，focus 仍 `null`（连续平移，不逐行跳）
   - 滚完 hover 第 10 行 → focus=`9`，transform 仍 `matrix(..., -120)`；列表没有追鼠标
 - 证据：`test-script/shots/detail-wheel-scroll.png`
+- 复测（`Page.bringToFront` 后）：列表内滚轮 120 → 800ms 后 transform `matrix(..., -119.901)`，focus 仍 `null`；滚完 hover 第 8 行 → focus=`7`，transform 保持 `matrix(..., -120)`；封面区滚轮不 prevent、transform 不变。证据：`detail-wheel-scroll.png`、`detail-wheel-hover.png`
+
+## 2026-12-06 当前 桌面磁贴点击提示与悬停音效
+- 用户旧要求补落地：磁贴改鼠标点击打开，鼠标到磁贴要有音效。
+- `public/home.html`：`#hSub` 从「按下 Enter 打开」改成「点击打开」；`mousemove` 命中 `.tile` 且焦点真的变化时，`setFocus(i,true)` 后调用 `sndMove()`。
+- 点击 `.tile` 原有 `setFocus(i,true) → openApp(tile.dataset.name)` 保留；文件夹仍走 `openFolder()`。
+- 自测（headless Edge + CDP，`/`）：`#hSub=点击打开`；hover Apple TV 焦点 0→1；点击 Apple Music → `#appHost.on`、iframe=`/music?embed=1`。
+- 证据：`test-script/shots/home-click-hint.png`

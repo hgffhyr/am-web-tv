@@ -3143,12 +3143,13 @@
     }
 
     if (state.mode === "detail") {
-      /* 详情曲目：和资料库内容一样，滚轮只平移列表，不逐行跳焦点；
-         鼠标悬停只改焦点，列表保持当前位置 */
-      e.preventDefault();
+      /* 详情曲目：和资料库内容一样，只在列表内接管滚轮；
+         滚轮只平移列表，不逐行跳焦点，鼠标悬停只改焦点 */
       var dbox = $("#d-tracks"), dinner = $("#d-inner");
+      if (!dbox || !e.target.closest || !e.target.closest("#d-tracks")) return;
+      e.preventDefault();
       var ds = detailScroller();
-      if (!dbox || !dinner || !ds) return;
+      if (!dinner || !ds) return;
       var dmax = Math.max(0, dbox.scrollHeight - dbox.clientHeight);
       if (!dmax) return;
       ds.setTarget(Math.max(-dmax, Math.min(0, ds.target() - delta)));

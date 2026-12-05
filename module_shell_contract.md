@@ -87,7 +87,13 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
-- 2026-12-06 当前（个性化直出二维码 / 手机只留外观）
+- 2026-12-06 当前（桌面磁贴点击与悬停音效）
+  - `#hSub` 文案由「按下 Enter 打开」改为「点击打开」
+  - 鼠标移到新磁贴、焦点实际变化时调用 `sndMove()`；同一磁贴内移动不重复响
+  - 点击 `.tile` 继续 `setFocus(i,true)` 后 `openApp(tile.dataset.name)`；文件夹磁贴走 `openFolder(folderObj())`
+  - 实测：三磁贴桌面 `#hSub=点击打开`，hover Apple TV 焦点 0→1，点击 Apple Music 后 `#appHost.on`、iframe=`/music?embed=1`
+  - 证据：`test-script/shots/home-click-hint.png`
+- 2026-12-06（个性化直出二维码 / 手机只留外观）
   - 控制中心「个性化」不再打开 `#pers` 设置列表，点击直接 `openPhone()` 出二维码
   - `#pers` 列表删除壁纸、按键音效、屏幕保护、屏保内容四行；保留代码只为兼容旧状态机，实际不再展示
   - `DEFAULTS.keyVol` 改为 200，`blip()` 按 0–200 计算增益；旧默认 75 自动迁移到 200，`applySettings()` 钉死 200
@@ -224,7 +230,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 
 - 2026-12-04 17:20
   - **主页按 tvOS 主屏语义改写**（`public/home.html`）：
-    1. 新增 Top Shelf（`#hero`）：画面左上方显示当前聚焦 App 的大图标 + 46dp 名称 + 「按下 Enter 打开」。焦点变化时先淡出 120ms 换内容再淡入，整块用 `--dur-page .34s`；进网格模式、打开应用、打开任何面板（cc/pers/menu/folder/icons/phone/saver/view）时整块让位（`#tv.heroOff`）。tvOS 主屏图标上方那块"当前内容"就是它。
+    1. 新增 Top Shelf（`#hero`）：画面左上方显示当前聚焦 App 的大图标 + 46dp 名称 + 「点击打开」（早期为「按下 Enter 打开」，2026-12-06 改）。焦点变化时先淡出 120ms 换内容再淡入，整块用 `--dur-page .34s`；进网格模式、打开应用、打开任何面板（cc/pers/menu/folder/icons/phone/saver/view）时整块让位（`#tv.heroOff`）。tvOS 主屏图标上方那块"当前内容"就是它。
     2. 焦点视差：`.tile .art` / `.tile .ico` 按焦点移动方向做反向微位移（`--px/--py`，最多 5dp / 4dp），外框不动；外框仍是 scale 1.16 + 上浮 + 深投影（tvOS 的磁贴厚度感）。
     3. 动画令牌统一到文档：`--dur-focus .28s` / `--ease-focus cubic-bezier(.32,.72,0,1)` / `--dur-page .34s`，与音乐模块同一套曲线，禁止再写零散时长。
     4. 尊重系统「减弱动态效果」：`prefers-reduced-motion: reduce` 下关闭缩放与位移，只保留焦点样式（tvOS 同一行为）。

@@ -819,7 +819,7 @@ addEventListener('keydown', function (e) {
     <div class="hIcon" id="hIcon"></div>
     <div class="hText">
       <div class="hTitle" id="hTitle"></div>
-      <div class="hSub" id="hSub">按下 Enter 打开</div>
+      <div class="hSub" id="hSub">点击打开</div>
     </div>
   </div>
 
@@ -2582,7 +2582,7 @@ document.addEventListener('mousemove', e => {
   const tile = t.closest('.tile');
   if (!tile) return;
   const i = focusables.findIndex(f => f.el === tile);
-  if (i >= 0 && i !== focusIdx) setFocus(i, true);
+  if (i >= 0 && i !== focusIdx){ setFocus(i, true); sndMove(); }
 }, { passive: true });
 
 /* 鼠标也能点（方便电脑上试） */

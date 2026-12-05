@@ -163,7 +163,7 @@
 
 ## 6.16 歌单详情曲目：鼠标只跟焦点，上下只走滚轮（2026-12-06 补）
 - `#d-tracks .tr` 的 `mouseover` 只把 `state.tr` 落到指针下的行并重画白框；新增 `noDetailScroll` 标志，让 `paintFocus()` 跳过 `scrollTrackList()`，列表保持当前 `#d-inner` 位移，不再追着鼠标上下跑。
-- 详情页滚轮接管：`state.mode === "detail"` 时 `e.preventDefault()`，不逐行改焦点，而是和资料库内容一样把 `delta` 交给 `ScrollEngine`，直接调 `detailScroller().setTarget(...)` 平移 `#d-inner`；范围夹在 `-(#d-tracks.scrollHeight - clientHeight)..0`。
+- 详情页滚轮接管：`state.mode === "detail"` 且指针落在 `#d-tracks` 内时 `e.preventDefault()`，不逐行改焦点，而是和资料库内容一样把 `delta` 交给 `ScrollEngine`，直接调 `detailScroller().setTarget(...)` 平移 `#d-inner`；范围夹在 `-(#d-tracks.scrollHeight - clientHeight)..0`。指针在封面等列表外时滚轮不接管。
 - 曲目行用 `data-i` 映射；焦点仍由鼠标悬停或键盘决定，滚轮只负责列表位移，所以指针不动时滚轮只滑内容、不跳焦点。
 - 版本：`app.js?v=85`；证据：`test-script/shots/detail-wheel-scroll.png`。
 
