@@ -17,6 +17,9 @@
 | 16:32 | 添加 Apple TV | `git cherry-pick a3db34c^..dd469d2` | 5 个提交全部应用，HEAD `e59a1ff` |
 | 16:33 | 保持 main 只读 | `git branch -f main 2292a05` | 本地 main 回到 `2292a05`，不携带业务提交 |
 | 16:34 | 叠加本地修改 | 复制旧目录 `public/appletv.js` | 仅 3 处滚动复位差异，7 行新增 |
+| 16:35 | 复制运行资源 | 从旧目录复制 `node.exe`、`build/lib`、`build/splash.png`、`netease/node_modules` | 新目录可独立编译运行，资源不纳入 git |
+| 16:36 | 配置 VS Code | 新建 `.vscode/tasks.json`、`.vscode/launch.json` | `build: AM-TV` 任务 + `run: server` + WebView2 调试配置 |
+| 16:37 | 本地编译 | 按任务同参数执行 `csc` | 成功，`build/AM-TV.exe` 94,720 字节，附带 pdb |
 
 ## 失败记录
 

@@ -1,0 +1,46 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: AM-TV",
+      "type": "shell",
+      "command": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe",
+      "args": [
+        "/nologo",
+        "/target:winexe",
+        "/debug:full",
+        "/optimize-",
+        "/out:build\\AM-TV.exe",
+        "/win32icon:app.ico",
+        "/resource:build\\splash.png,splash.png",
+        "/r:System.dll",
+        "/r:System.Core.dll",
+        "/r:System.Windows.Forms.dll",
+        "/r:System.Drawing.dll",
+        "/r:build\\lib\\Microsoft.Web.WebView2.Core.dll",
+        "/r:build\\lib\\Microsoft.Web.WebView2.WinForms.dll",
+        "tools\\launcher.cs"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "run: server",
+      "type": "shell",
+      "command": "${workspaceFolder}\\node.exe",
+      "args": ["server.js"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "run: AM-TV",
+      "type": "shell",
+      "command": "${workspaceFolder}\\build\\AM-TV.exe",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build: AM-TV", "run: server"],
+      "problemMatcher": []
+    }
+  ]
+}
