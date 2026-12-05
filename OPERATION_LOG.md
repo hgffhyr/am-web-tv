@@ -196,3 +196,7 @@
 - 范围 `minY..0`，`minY = min(0, lcontent.clientHeight - (paddingTop + wrap.scrollHeight))`；只改内容 transform，不动 `LIB.cat/r/c` 和焦点。
 - `public/index.html`：`app.js?v=75`；`style.css?v=59` 不变。
 - 实测（live WebView2 CDP）：专辑 `#l-grid`、歌曲 `#l-list`、最近喜欢 `#l-list` 轮 700 后 transform 均 `0 → -700`；主页 grid wheel 600 回归仍 `0 → -600`。
+
+## 2026-12-05 22:07 重打资料库滚轮版安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `2D7BA79BA39296B61F1F625F2A78765DBACDF8C3F3808714F440C0D4BA06E473`；payload 内 `public/index.html` 为 `app.js?v=75`，`public/app.js` 含资料库 `wheel` 分支。
