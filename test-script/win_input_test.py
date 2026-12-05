@@ -145,6 +145,35 @@ if box:
     time.sleep(2.2)
     check("主页顶层右键 → 回到桌面", c.ev("!document.getElementById('appHost').classList.contains('on')"), True)
 
+print("[3b] 长按左键 = 菜单（600ms），松手不算单击")
+box3 = c.ev("""(function(){var t=document.querySelectorAll('.tile')[0];var r=t.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];})()""")
+if box3:
+    c.cmd("Input.dispatchMouseEvent", {"type": "mousePressed", "x": box3[0], "y": box3[1], "button": "left", "buttons": 1, "clickCount": 1})
+    time.sleep(0.75)
+    check("按住 600ms → 菜单打开", c.ev("document.getElementById('menu').classList.contains('open')"), True)
+    c.cmd("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": box3[0], "y": box3[1], "button": "left", "buttons": 0, "clickCount": 1})
+    time.sleep(0.8)
+    check("松手不再进入应用（click 被吞）", c.ev("document.getElementById('appHost').classList.contains('on')"), False)
+    c.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))")
+    time.sleep(0.4)
+
+print("[3c] 空格：正文转发、输入框内不抢")
+c.ev("""(function(){
+  window.__sp=0;
+  var fr=document.getElementById('appFrame');
+  try{ fr.contentWindow.postMessage=function(){ window.__sp++; }; }catch(e){}
+})()""")
+c.ev("""(function(){
+  var i=document.createElement('input'); i.id='__t_in'; document.body.appendChild(i); i.focus();
+  i.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));
+})()""")
+time.sleep(.3)
+check("输入框内空格不转发播放/暂停", c.ev("window.__sp"), 0)
+c.ev("""(function(){ var i=document.getElementById('__t_in'); if(i) i.parentNode.removeChild(i); })()""")
+c.ev("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}))")
+time.sleep(.3)
+check("正文空格转发一次播放/暂停", c.ev("window.__sp"), 1)
+
 print("[4] 空格播放/暂停（桌面转发音乐）")
 c.ev("document.getElementById('appFrame').contentWindow.postMessage({type:'am-toggle-play'},'*')")
 time.sleep(.4)

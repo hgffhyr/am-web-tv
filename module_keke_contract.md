@@ -57,7 +57,7 @@ am-open-external|<url>|<显示名>
 - 首次打开：新建 **无边框全屏** `Form`（`Bounds = Screen.PrimaryScreen.Bounds`，前台时收起任务栏，与 Aerial 主界面同一套沉浸口径）+ `WebView2`，**顶层导航**（不是 iframe），因此不受 `X-Frame-Options` / `CSP frame-ancestors` 影响。
 - 退出：无标题栏，靠 **`Ctrl+W`** 或系统 `Alt+F4` 关窗；进入时右下角 1.4s 提示「可可兔 · 全屏 · Ctrl+W 关闭」。
 - 已开过：复用同一个窗口，`Navigate` 新地址并置前（不叠窗口）。
-- 关窗：回到 Aerial 主窗口；Windows 模式下重新收起任务栏（沉浸口径不变）。
+- 关窗：回到 Aerial 主窗口（用 `RaiseWindow` 抢前台，`Activate` 常被系统前台锁拒）；Windows 模式下重新收起任务栏（沉浸口径不变）。**音乐保持暂停，不自动续播**（用户口径）。
 - 站内弹窗（`NewWindowRequested`）：在当前外部窗口里打开，不丢给系统浏览器。
 - 标题：跟随文档标题，形如 `<页面标题> · 可可兔`。
 - 打开失败（`NavigationCompleted.IsSuccess == false`）：弹「用系统默认浏览器打开吗？」，选是则 `Process.Start(url)` 兜底。

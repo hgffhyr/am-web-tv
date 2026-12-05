@@ -419,8 +419,10 @@ class AMTV
                 Log("external window closed");
                 try { ShowTaskbar(); } catch { }   /* 全屏窗口走了，任务栏还回去 */
                 try { extWeb = null; extForm = null; } catch { }
-                /* 回到 Aerial 时把任务栏再收起来（Windows 模式沉浸） */
-                try { if (IsWindowsMode() && aerialForm != null && !aerialForm.IsDisposed) aerialForm.Activate(); } catch { }
+                /* 回到 Aerial：单纯 Activate 常被 Windows 的前台锁拒（窗口留在后面，用户看着像没回来），
+                   走 RaiseWindow（置顶/取消置顶 + AttachThreadInput + Alt 兜底）。
+                   任务栏的收起在 Aerial 的 Activated 里做，这里不用重复。 */
+                try { if (aerialForm != null && !aerialForm.IsDisposed) RaiseWindow(aerialForm.Handle); } catch { }
             };
 
             f.Shown += async delegate
