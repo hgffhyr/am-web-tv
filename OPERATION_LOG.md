@@ -547,3 +547,5 @@
 - `public/home.html`：预取 `amNetStatus` 时同时写 `ethernet`；`public/views/index.json` 将 `network.js` 升到 v5。
 - 实测：本机 Wi-Fi `disconnected`、以太网 `192.168.3.31`；标题 `已连接到 有线网络`、左栏 `Wi-Fi/有线`、角标 `已连`；详情两行状态正确。
 - 证据：`test-script/shots/net-wired-status.png`、`net-wired-detail.png`；脚本 `test-script/net-wired-check.py`。
+- 提交：`4adfa86 fix(network): Wi-Fi/有线任一路连接即显示已连接`。
+- 云端推送：`git push github feature/apple-tv` 再次失败，`Recv failure: Connection was reset`；仍仅本地。
