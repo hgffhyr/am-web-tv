@@ -52,20 +52,22 @@
 | `Alt+1` | 切回 Windows 模式 |
 
 - 切换由**宿主全局键盘钩子**处理（TV 模式下网页收不到键），仅 Aerial 窗口前台时生效。
-- **热切换**：不刷新页面、不断音乐、不重启服务。
-- 无宿主（纯浏览器开发调试）时，网页自行监听 Alt+1/Alt+2 兜底；以 `window.chrome.webview` 是否存在判断有无宿主。
+- **切换 = 重启应用**（用户最终拍板，取代早期"热切换"方案）：Alt+2 选进 TV 版重启一遍，Alt+1 回到 Aerial 面板（Windows 版）也重启一遍。流程：写持久化模式 → 退出当前进程 → 重新启动，启动按新模式初始化窗口/钩子/光标并注入 `__AM_MODE`。**切换会停止当前播放**，用户已确认接受。
+- 无宿主（纯浏览器开发调试）时，网页自行监听 Alt+1/Alt+2 兜底：写 `localStorage` 后 `location.reload()`，与重启语义一致；以 `window.chrome.webview` 是否存在判断有无宿主。
 - **持久化**：宿主写 `%LOCALAPPDATA%\AM-TV\input-mode.txt`（内容 `windows` 或 `tv`），启动读取，缺省 `windows`。
 - 首帧一致：宿主用 `AddScriptToExecuteOnDocumentCreated` 注入 `window.__AM_MODE`，页面第一帧即按正确模式渲染。
-- 运行时同步：宿主 → 顶层 `home.html`（WebView2 WebMessage / ExecuteScript），顶层 `postMessage` 转发 `#appFrame` / `#toolFrame`。
-- 切 TV 时保留当前焦点；切回 Windows 时光标移到屏幕中心。
+- 运行时无需网页同步：切换即重启，网页不存在运行中模式变更。
 
-### 3.3 消息协议（宿主 → 网页，顶层 → iframe）
+### 3.3 启动注入
 
-```json
-{ "type": "am-input-mode", "mode": "windows" }
+宿主通过 `AddScriptToExecuteOnDocumentCreated` 注入：
+
+```js
+window.__AM_MODE = "windows"; // 或 "tv"
 ```
 
-`mode` 取值仅 `"windows"` / `"tv"`。
+网页启动读取优先级：`?input=` 调试参数 > `window.__AM_MODE`（宿主注入）> `localStorage["am.inputMode"]`（无宿主记忆）> 默认 `"windows"`。
+无运行时 WebMessage 协议（切换即重启）。
 
 ### 3.4 网页层接口（新增，挂 `window.InputMode`）
 
@@ -73,8 +75,7 @@
 | --- | --- | --- | --- |
 | `InputMode.get()` | 无 | `string`：`"windows"` / `"tv"` | 当前模式 |
 | `InputMode.isWindows()` | 无 | `boolean` | 是否 Windows 模式 |
-| `InputMode.apply(mode)` | `mode: string` | `void` | 应用模式：切 `html.input-windows` class、光标、F11 拦截开关；不持久化 |
-| `InputMode.onChange(cb)` | `cb: function(mode:string)` | `void` | 注册模式变化回调 |
+| `InputMode.apply(mode)` | `mode: string` | `void` | 启动时应用模式：切 `html.input-windows` class、光标、F11/刷新拦截开关；不持久化 |
 
 调用示例：
 
@@ -156,7 +157,7 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 风险点与对策：
 
 1. **TV 模式回归**：所有新逻辑必须包在 Windows 分支；交付前跑通现有 e2e（24 条，带 `?input=tv`）。
-2. **切换不能刷新页面**：刷新会断音乐并触发心跳看门狗。
+2. **切换 = 重启进程**：切换会停止播放（用户已确认）；重启必须等旧进程退出、8787/3000/8788 端口释放后再起新实例，否则单实例互斥会误拦自己的新进程。
 3. **刷新拦截必须双份**：Ctrl+R/F5 拦截在顶层与 iframe 各挂一份；漏掉 iframe 会导致音乐页可被刷新，断音乐并触发看门狗退出。
 4. **iframe 焦点**：焦点在音乐 iframe 时顶层收不到鼠标事件，右键/滚轮/↑↓ 处理必须在顶层与 iframe 各挂一份。
 5. **首帧模式不一致**：必须宿主注入 `__AM_MODE`，否则启动先按 TV 渲染会闪一下光标。
@@ -172,3 +173,4 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 - 2026-12-05：定稿修订。① 焦点规则：鼠标 hover 到内容才显示焦点，离开内容不显示，键盘操作照常；② 滚轮改为滚内容（音乐主页货架及所有列表），不调音量；③ 音量改键盘 ↑↓（±2，静音按 ↑ 取消静音，↓ 到底即静音），Windows 模式 ↑↓ 专职音量、焦点上下移动交给鼠标、←→ 保留；④ 音乐卡片菜单=长按左键 600ms；⑤ 桌面顶层右键=回到音乐；⑥ 全屏 Esc=返回；⑦ Ctrl+滚轮不特殊处理；⑧ idle 计入鼠标活动；⑨ 设置视图逐个接右键返回；⑩ 已打开应用重复点击忽略；⑪ 单实例含 TV 版互斥、发布命名带 Orange；⑫ 新增 `?input=` 调试参数供回归。
 - 2026-12-05：用户最终拍板。**F11 继续禁用**（不做 F11 全屏，最大化走标题栏）；**Ctrl+R/F5 禁止刷新**（网页层拦截，`server.js` 心跳看门狗不做任何改动，原破例取消）；**Esc 固定 = 返回**，无全屏特例。
 - 2026-12-05：**屏保唤醒**定为键盘任意键 / 鼠标移动 / 点击 / 滚轮均可退出屏保回主桌面，唤醒那次点击/滚轮不穿透；`?input=tv` 回归参数确认采用；宿主层（钩子/光标/窗口/真实音量）现阶段不验证，回头在用户自己 Windows 电脑上验收。
+- 2026-12-05：**模式切换改为重启应用**（用户拍板，取代热切换）：Alt+2 进 TV 重启一遍、Alt+1 回 Aerial 面板重启一遍，切换会停止播放；删除运行时 WebMessage 同步与 `onChange`，只保留启动注入 `__AM_MODE`；无宿主时网页 Alt+1/2 写 localStorage 后 reload。磁贴交互再次确认从简：单击进入、右键返回；发布命名带 Orange 区分确认。
