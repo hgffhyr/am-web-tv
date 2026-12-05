@@ -708,6 +708,7 @@
     tickStart();
 
     stopVideo();
+    applySoundPreset(soundId);
     if (ep && ep.url) startVideo(ep.url, P.t); else toast("该片暂无可用线路");
   }
 
@@ -875,12 +876,102 @@
 
   /* ======================= 播放器下拉信息层 ======================= */
   const psheet = $("#psheet");
-  const SUB_OPTS = ["关闭", "中文（简体）", "English"];
-  const AUDIO_OPTS = ["国语 · 杜比全景声", "国语 · 立体声", "原声"];
-  const psState = { subs: SUB_OPTS[1], audio: AUDIO_OPTS[0] };
+
+  /* 音效预设：XSound（MIT）提供 EQ / 压缩 / 增益，不是 Dolby 授权解码 */
+  const SOUND_KEY = "atv.sound";
+  const SOUND_OPTS = [
+    { id: "off",      label: "关闭",        eq: [0, 0, 0, 0],       comp: [-24, 30, 1, 0.003, 0.25], boost: 0,    makeup: 1,    limit: -1 },
+    { id: "standard", label: "杜比 · 标准", eq: [0, 0, 0, 0],       comp: [-18, 20, 2.5, 0.01, 0.25], boost: 0.05, makeup: 1,    limit: -1 },
+    { id: "movie",    label: "杜比 · 电影", eq: [3.5, 0, 1, 2],     comp: [-20, 24, 3, 0.01, 0.3],  boost: 0.06, makeup: 1,    limit: -1 },
+    { id: "dialog",   label: "杜比 · 对白", eq: [-2, 3.5, 2, 4],    comp: [-24, 18, 4, 0.005, 0.2], boost: 0.05, makeup: 1.05, limit: -1 },
+    { id: "night",    label: "杜比 · 夜间", eq: [2, 1, -1, 0],      comp: [-32, 12, 8, 0.003, 0.4], boost: 0.12, makeup: 1.1,  limit: -2 },
+    { id: "music",    label: "杜比 · 音乐", eq: [2, 1, 1.5, 2],     comp: [-16, 20, 2, 0.02, 0.25], boost: 0.05, makeup: 1,    limit: -1 },
+    { id: "bass",     label: "杜比 · 低音", eq: [6, -1, 0, 0],      comp: [-22, 20, 3, 0.01, 0.3],  boost: 0.06, makeup: 1,    limit: -1 }
+  ];
+  const soundById = (id) => SOUND_OPTS.find((x) => x.id === id) || SOUND_OPTS[1];
+  function loadSoundId() {
+    try {
+      const id = localStorage.getItem(SOUND_KEY);
+      if (SOUND_OPTS.some((x) => x.id === id)) return id;
+    } catch (e) {}
+    return "standard";
+  }
+  let soundId = loadSoundId();
+  const psState = { sound: soundById(soundId).label };
+
+  const soundEngine = { ctx: null, src: null, eq: null, comp: null, boost: null, make: null, limiter: null, failed: false };
+
+  function getXSound() {
+    const m = window.xsound || {};
+    return m.X || m.XSound || window.X || window.XSound || null;
+  }
+
+  /* 第一次选非“关闭”预设时才接管 <video>，避免一进页面就创建音频图 */
+  function ensureSoundEngine() {
+    if (soundEngine.ctx) return soundEngine;
+    if (soundEngine.failed) return null;
+    const XS = getXSound();
+    if (!XS || !XS.get) { soundEngine.failed = true; toast("音效组件加载失败"); return null; }
+    try {
+      const ctx = XS.get();
+      const src = ctx.createMediaElementSource($("#pv"));
+      const eq = new XS.Equalizer(ctx);
+      const comp = new XS.Compressor(ctx);
+      const boost = new XS.Booster(ctx);
+      const make = ctx.createGain();
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.1;
+      src.connect(eq.INPUT);
+      eq.OUTPUT.connect(comp.INPUT);
+      comp.OUTPUT.connect(boost.INPUT);
+      boost.OUTPUT.connect(make);
+      make.connect(limiter);
+      limiter.connect(ctx.destination);
+      Object.assign(soundEngine, { ctx, src, eq, comp, boost, make, limiter });
+      return soundEngine;
+    } catch (e) {
+      soundEngine.failed = true;
+      toast("音效初始化失败，已保持原声");
+      return null;
+    }
+  }
+
+  function applySoundPreset(id) {
+    const p = soundById(id);
+    soundId = p.id;
+    psState.sound = p.label;
+    try { localStorage.setItem(SOUND_KEY, p.id); } catch (e) {}
+    if (p.id === "off") {
+      if (soundEngine.ctx) {
+        soundEngine.eq.deactivate();
+        soundEngine.comp.deactivate();
+        soundEngine.boost.deactivate();
+        soundEngine.make.gain.value = 1;
+        soundEngine.limiter.threshold.value = 0;
+        soundEngine.limiter.ratio.value = 1;
+      }
+      return;
+    }
+    const g = ensureSoundEngine();
+    if (!g) return;
+    const [bass, middle, treble, presence] = p.eq;
+    const [threshold, knee, ratio, attack, release] = p.comp;
+    g.eq.param({ bass, middle, treble, presence }).activate();
+    g.comp.param({ threshold, knee, ratio, attack, release }).activate();
+    g.boost.param({ type: "clean", drive: p.boost, level: 1 });
+    if (p.boost > 0) g.boost.activate(); else g.boost.deactivate();
+    g.make.gain.value = p.makeup;
+    g.limiter.threshold.value = p.limit;
+    g.limiter.ratio.value = 20;
+    if (g.ctx.state === "suspended") g.ctx.resume().catch(() => {});
+  }
+
   const PS_BASE = [
-    { id: "subs", icon: "M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm2 9h7v2H5v-2z", label: "字幕", get val() { return psState.subs; } },
-    { id: "audio", icon: "M4 9v6h4l5 4V5L8 9H4z", label: "音频", get val() { return psState.audio; } },
+    { id: "sound", icon: "M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z", label: "音效", get val() { return psState.sound; } },
     { id: "info", icon: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z", label: "信息", val: "4K · 杜比视界 · 25fps" }
   ];
   let psRows = PS_BASE.slice();
@@ -921,14 +1012,14 @@
     showCtl(true);
   }
 
-  /* --------- 二级选项（字幕 / 音频）：右侧滑出列表，OK 选中 --------- */
-  const OPT = { kind: "subs", cur: "", items: [] };
-  const optLabel = () => (OPT.kind === "subs" ? "字幕" : "音频");
+  /* --------- 二级选项（音效）：右侧滑出列表，OK 选中 --------- */
+  const OPT = { kind: "sound", cur: "", items: [] };
+  const optLabel = () => "音效";
 
-  function openOpt(kind) {
-    OPT.kind = kind;
-    OPT.items = kind === "subs" ? SUB_OPTS : AUDIO_OPTS;
-    OPT.cur = kind === "subs" ? psState.subs : psState.audio;
+  function openOpt() {
+    OPT.kind = "sound";
+    OPT.items = SOUND_OPTS.map((x) => x.label);
+    OPT.cur = psState.sound;
     $("#pOptTitle").textContent = optLabel();
     $("#pOptList").innerHTML = OPT.items.map((v) => `<div class="optrow${v === OPT.cur ? " sel" : ""}" data-v="${esc(v)}">
         <span>${v}</span>
@@ -943,17 +1034,16 @@
   }
 
   function pickOpt(i) {
-    const v = OPT.items[i];
-    if (!v) return;
-    if (OPT.kind === "subs") psState.subs = v; else psState.audio = v;
+    const item = SOUND_OPTS[i];
+    if (!item) return;
+    applySoundPreset(item.id);
     buildSheetRows(P.item, P.ep);
-    const kind = OPT.kind;
     $("#pOpt").classList.remove("on");
     player.classList.remove("opting");
     F.zone = "psheet";
-    F.ps = Math.max(0, psRows.findIndex((r) => r.id === kind));
+    F.ps = Math.max(0, psRows.findIndex((r) => r.id === "sound"));
     paint();
-    toast(optLabel() + "：" + v);
+    toast(optLabel() + "：" + item.label);
   }
 
   function closeOpt() {
@@ -969,8 +1059,7 @@
     if (act === "toggle") togglePlay();
     else if (act === "back10") seek(-10);
     else if (act === "fwd10") seek(10);
-    else if (act === "subs" || act === "audio") { openSheet(); openOpt(act); }
-    else if (act === "pip") toast("画中画待接入");
+    else if (act === "sound") { openSheet(); openOpt(); }
     else if (act === "back") closePlayer();
   }
 
@@ -1153,8 +1242,8 @@
       if (r.id === "next") {
         const nx = nextOf(P.item, P.ep);
         closeSheet(); openPlayer(P.item, nx);
-      } else if (r.id === "subs" || r.id === "audio") {
-        openOpt(r.id);
+      } else if (r.id === "sound") {
+        openOpt();
       } else toast("播放信息面板待接入");
       return;
     }
@@ -1257,8 +1346,20 @@
     detail(id) { const it = ITEMS[id] || CATALOG.items.find((x) => x.id === String(id)); if (it) openDetail(it); },
     list: () => LIST.slice(),
     items: () => CATALOG.items.slice(),
+    /** 音效调试快照：确认 XSound 图是否真的建立、参数是否生效 */
+    sound: () => ({
+      id: soundId,
+      label: psState.sound,
+      engine: !!soundEngine.ctx,
+      failed: soundEngine.failed,
+      context: soundEngine.ctx ? soundEngine.ctx.state : "none",
+      eq: soundEngine.eq ? soundEngine.eq.params() : null,
+      comp: soundEngine.comp ? soundEngine.comp.params() : null,
+      boost: soundEngine.boost ? soundEngine.boost.params() : null,
+      limiter: soundEngine.limiter ? { threshold: soundEngine.limiter.threshold.value, ratio: soundEngine.limiter.ratio.value } : null
+    }),
     state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, real: P.real, zone: F.zone, tab: currentTab, hero: heroIndex,
-      ep: P.ep && P.ep.no, epT: P.ep ? Math.round(P.t) : null, subs: psState.subs, audio: psState.audio })
+      ep: P.ep && P.ep.no, epT: P.ep ? Math.round(P.t) : null, sound: psState.sound })
   };
 
   /* ======================= 启动 ======================= */

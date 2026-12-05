@@ -166,8 +166,8 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   ok("剧集第 1 集开播", sp && sp.ep === 1 && sp.real, sp);
   await key("ArrowUp");
   const sh = await evalJS(`({on:document.getElementById('psheet').classList.contains('on'), rows:document.querySelectorAll('#psRows .psrow').length,
-    first:(document.querySelector('#psRows .psrow .l')||{}).textContent})`);
-  ok("信息层出现「下一集」", sh.on && sh.rows === 4 && /下一集/.test(sh.first || ""), sh);
+    first:(document.querySelector('#psRows .psrow .l')||{}).textContent, sound:(document.querySelector('#psRows .psrow[data-ps="sound"] .v')||{}).textContent})`);
+  ok("信息层出现「下一集」且音效行存在", sh.on && sh.rows === 3 && /下一集/.test(sh.first || "") && /杜比/.test(sh.sound || ""), sh);
   await shot("atv-real-5-sheet");
   await key("Escape"); await key("Escape");
 

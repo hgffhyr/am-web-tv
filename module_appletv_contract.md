@@ -11,7 +11,8 @@
 负责（可改）：
 - `public/appletv.html`（结构）
 - `public/appletv.css`（样式与动画令牌）
-- `public/appletv.js`（真实目录、详情、hls 播放、焦点、播放器）
+- `public/appletv.js`（真实目录、详情、hls 播放、焦点、播放器、音效）
+- `public/vendor/xsound.min.js`（**新增**：XSound 4.3.35，MIT，Web Audio 音效库；`xsound.LICENSE.txt` 同目录）
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
 - `test-script/atv-check.js`（CDP 自测，20 项）
 - 本文档
@@ -55,8 +56,12 @@ ATV.search('女佣');       // 切到搜索并填词出结果（不抢焦点）
 ATV.detail('405610');     // 按 id 打开详情（自测用）
 ATV.list();               // 当前待播 id 数组（副本）
 ATV.items();              // 当前真实目录（只读副本）
-ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, audio}
+ATV.sound();              // 音效调试快照：{id,label,engine,failed,context,eq,comp,boost,limiter}
+ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 ```
+
+- `ATV.state().sound` 是当前音效预设标签（如 `杜比 · 电影`）；原 `subs`/`audio` 字段随字幕/音轨 UI 删除。
+- `ATV.sound()` 返回 XSound 音频图状态，供自测确认 `engine=true`、`context=running`、EQ/压缩参数已生效。
 - 真实播放时进度、暂停、快进都由 `<video>` 事件回写，`tickStart()` 不再累加时间。
 - `ATV.play` 不传 `src` 时保留模拟时钟 + 渐变占位画面，便于离线演示。
 
@@ -78,8 +83,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 - 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
 - 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
 - 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t} }`，用于首页「继续观看」冷启动；`p` 是整片比例，不依赖详情接口的时长。
-- 以上四个 key 只归本模块，其他模块不要读写。
-- 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（真实 m3u8 播放）。
+- 持久化 5：`localStorage['atv.sound']`，值为音效预设 id（`off|standard|movie|dialog|night|music|bass`），默认 `standard`；只归本模块。
+- 以上五个 key 只归本模块，其他模块不要读写。
+- 依赖 `window.TVKey`（按键归一）、`public/vendor/hls.min.js`（真实 m3u8 播放）与 `public/vendor/xsound.min.js`（音效；MIT，非 Dolby 授权解码）。
 
 ## 5. 依赖清单
 - `module_shell_contract.md`：应用壳、iframe 承载、`openTool(url,name)` 入口
@@ -108,10 +114,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 1. 真实播放：`hls.js` + `/json/appletv/hls` 转发的 m3u8；`<video>` 的 `timeupdate` 回写 `P.t/P.dur`，`play/pause/ended` 同步按钮与自动连播。
 2. 退出播放会把进度写进 localStorage；同一部片再次进入从上次位置继续（`video.currentTime` 在 `MANIFEST_PARSED` 后 seek）。
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
-4. 无 DRM、无字幕轨、无音轨切换：字幕/音频二级选项目前只改 UI 状态并 toast，真实轨道待片源支持。
-5. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
-6. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
-7. 信息层行可用 ↑↓ 走位；字幕/音频行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
+4. 无 DRM、无字幕轨、无音轨切换：字幕与画中画入口已删除；当前片源只有单轨，不提供假多音轨选项。
+5. 音效：XSound 音频图 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；默认 `杜比 · 标准`，可选 `关闭 / 标准 / 电影 / 对白 / 夜间 / 音乐 / 低音`。这是 EQ/动态/增益处理，不是 Dolby Atmos 解码，UI 的“杜比”只是产品命名。
+6. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
+7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
+8. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 
 ### 6.3 主视觉轮播
 1. `HEROES` 取 category/77 前 5 部电影，服务端已补齐真实简介/评分；9s 自动换一次，播放器或详情打开时暂停轮换。
@@ -119,6 +126,12 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第九版：删字幕/画中画，接入 XSound 音效）
+  - 播放器底部控件从 6 键减为 4 键：播放/暂停、-10、+10、音效；删除「字幕」「画中画」按钮，`#pCtl .k` 焦点链同步收紧
+  - 信息层删除「字幕」行；保留「下一集 / 音效 / 信息」，剧集为 3 行，电影为 2 行
+  - 新增 `public/vendor/xsound.min.js`（XSound 4.3.35，MIT）与 `xsound.LICENSE.txt`；音效图 `Equalizer → Compressor → Booster → Gain → Limiter`，默认 `杜比 · 标准`，7 个预设，持久化 `atv.sound`
+  - 删除 `SUB_OPTS`、`AUDIO_OPTS`、`psState.subs/audio` 与 PiP toast；`ATV.state()` 用 `sound` 替代 `subs/audio`，新增 `ATV.sound()` 调试快照
+  - 实测（WebView2）：视频 `readyState=4` 正常播放，`ATV.sound()` 返回 `engine=true/context=running`，切「夜间」压缩参数与「关闭」旁路均生效；无头 Edge 自测 17/20，失败仍是既有真实片源三项（与本次音效改动无关）
 - 2026-12-05（第八版：修「继续观看」首页不显示）
   - 新增 `atv.resume`：退出播放器时把整片比例、时长、集数一起落盘；冷启动 `applyProgress()` 直接读比例，不再因为首页条目 `dur=0` 被跳过
   - 退出详情返回首页/资料库时立即 `buildRails()` 重排「继续观看」，并按原片 id 恢复焦点；不用等下次刷新

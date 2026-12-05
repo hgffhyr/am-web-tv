@@ -43,6 +43,14 @@
 | 17:02 | 修复 logo | 导航与主视觉两处 Apple logo 改 `viewBox="-3 0 24 24"` | 左侧留出 1.14 单位余量，实机截图 logo 完整 |
 | 17:04 | 定位继续观看 | 检查 `applyProgress()` 与 `closeDetail()` | 电影冷启动 `dur=0` 被跳过；返回首页也未重排货架 |
 | 17:05 | 修继续观看 | 新增 `atv.resume` 比例快照；退出详情时重排首页并按 id 恢复焦点 | 冷启动与返回首页均出现「继续观看」，实测 40%/50 分钟 |
+| 17:08 | 定音效方案 | 对比 GitHub 上的 Tuna / Pizzicato / XSound / EffeTune / Resonance Audio | 选 XSound：MIT、单文件、有 Equalizer/Compressor/Booster、可接 MediaElementSource |
+| 17:10 | 下载依赖 | `Invoke-WebRequest` 取 `xsound@4.3.35/build/xsound.min.js` 与 LICENSE | `public/vendor/xsound.min.js` 420,576 字节；`xsound.LICENSE.txt` 1,120 字节 |
+| 17:12 | 删字幕/画中画 | 删除 `#pCtl` 两个字幕/画中画按钮、`PS_BASE` 字幕行、`SUB_OPTS`/`AUDIO_OPTS` 与 PiP toast | 底部控制从 6 键变 4 键：播放、-10、+10、音效；信息层只留音效/信息（剧集加下一集） |
+| 17:15 | 接 XSound | 新增 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；默认杜比·标准，7 个预设 | 默认不接管音频，选非关闭预设才建图；`atv.sound` 持久化；关闭用旁路，不断开 MediaElementSource |
+| 17:18 | 改公开状态 | `ATV.state()` 用 `sound` 替代 `subs/audio`；新增 `ATV.sound()` 调试快照 | 可读 `engine/context/eq/comp/boost`，便于自测确认不是假 UI |
+| 17:20 | 实机验证 | WebView2 内 `ATV.play` 真实片源，切「杜比·电影」「夜间」「关闭」 | `video.readyState=4` 正常播放；`ATV.sound()` 显示 `engine=true/context=running`，参数随预设变化；截图 `build/atv-sound-menu.png` |
+| 17:24 | 自测 | 无头 Edge 跑 `test-script/atv-check.js` | 17/20；信息层 3 行与音效行通过，失败仍是既有真实片源 3 项（与音效改动无关） |
+| 17:29 | 本地提交 | `git add public/appletv.html public/appletv.js public/vendor/xsound.* test-script/atv-check.js module_appletv_contract.md OPERATION_LOG.md`；`git commit` | 本地提交（`git log -1` 可查），未 push，等待本地验收 |
 
 ## 失败记录
 
@@ -51,3 +59,5 @@
 | 16:23 | 浅历史 bundle 克隆报 `remote did not send all necessary objects` | 放弃浅包，改完整包 |
 | 16:27 | 完整包仍缺对象，检查发现云端仓库本身是浅克隆 | 云端执行 `git fetch --unshallow origin` 后重新打包 |
 | 16:57 | 自测「真实片源开播/时长/暂停」3 项失败，`video.readyState` 未起来 | 与搜索改动无关；清单与分片接口实测 200，待单独排查 hls.js/无头播放环境 |
+| 17:07 | 首次 CDP 验证读错 iframe（读了 `appFrame`，Apple TV 在 `toolFrame`） | 改用 `toolFrame` 后拿到 `ATV` 与页面 DOM |
+| 17:11 | `raw.githubusercontent.com` 域名解析失败，LICENSE 未下载 | 改从 jsdelivr npm 包取 `LICENSE`，成功 |
