@@ -51,7 +51,8 @@ am-open-external|<url>|<显示名>
 ### 3.3 宿主行为（`OpenExternalSite`）
 
 - 域名白名单：`keke2.app` / `*.keke2.app` / `keke1.app` / `*.keke1.app`，**只允许 https**；白名单外直接拒绝并 toast，不打开任何窗口。
-- 首次打开：新建 `Form`（系统标题栏，1280×840 居中，可缩放，最小 720×480）+ `WebView2`，**顶层导航**（不是 iframe），因此不受 `X-Frame-Options` / `CSP frame-ancestors` 影响。
+- 首次打开：新建 **无边框全屏** `Form`（`Bounds = Screen.PrimaryScreen.Bounds`，前台时收起任务栏，与 Aerial 主界面同一套沉浸口径）+ `WebView2`，**顶层导航**（不是 iframe），因此不受 `X-Frame-Options` / `CSP frame-ancestors` 影响。
+- 退出：无标题栏，靠 **`Ctrl+W`** 或系统 `Alt+F4` 关窗；进入时右下角 1.4s 提示「可可兔 · 全屏 · Ctrl+W 关闭」。
 - 已开过：复用同一个窗口，`Navigate` 新地址并置前（不叠窗口）。
 - 关窗：回到 Aerial 主窗口；Windows 模式下重新收起任务栏（沉浸口径不变）。
 - 站内弹窗（`NewWindowRequested`）：在当前外部窗口里打开，不丢给系统浏览器。
@@ -86,11 +87,12 @@ am-open-external|<url>|<显示名>
 1. **反嵌与 CDN 校验**：`keke2.app` 301 → `www.keke1.app`，且带 `Protected by cdndefend` 浏览器校验。`curl` 只能拿到 301，真页面必须浏览器跑 → 所以不内嵌、走 WebView2 顶层导航；若仍被拦，兜底「用系统默认浏览器打开」。
 2. **WebView2 环境唯一性**：同一 user-data-folder 在一个进程内只能创建一套环境；外部窗口必须复用 `wv2env`，否则 `EnsureCoreWebView2Async` 直接抛错（窗口白屏）。
 3. **白名单硬约束**：页面传来的 URL 一律校验域名与协议，防止桌面被注入了任意链接就能拉起窗口。
-4. **窗口不与主窗口抢沉浸**：外部窗口是正常窗口（有标题栏、能看到任务栏），关掉后回到 Aerial 再收起任务栏；外部窗口开着时主窗口 `Deactivate` 也会让任务栏回来，符合"沉浸只在 Aerial 前台"的口径。
+4. **窗口与主窗口同一套沉浸口径**：无边框全屏 + 前台收起任务栏；离开前台（Alt+Tab）任务栏回来，关窗后 Aerial 重新收起；外部窗口开着时主窗口 `Deactivate` 也会让任务栏回来，符合"沉浸只在 Aerial 前台"的口径。
 5. **不共享 cookie 隔离**：外部站点用同一个 user-data-folder，登录态和 Aerial 共享同一套 WebView2 配置（不是独立 profile）；如需隔离要另开 folder（本轮不做）。
 6. **未验证**：宿主层 C# 未编译（云电脑无 csc），外部窗口与站点实际能否通过 cdndefend 校验、视频能否播放，必须回 Windows 机器验收。
 7. **边界**：`action:'external'` 只对白名单域名生效；非白名单站点会在 toast 里被拒，不会静默什么都不做。
 
 ## 7. 版本记录
 
+- 2026-12-05：**窗口形态定稿（用户口径）**：外部站点窗口也做全屏沉浸（无边框铺满 + 前台收任务栏），`Ctrl+W` 关闭；屏保规则同步为"Aerial 主界面在前台且静止才进屏保"。TV 模式下点可可兔的可用性问题按用户口径**不处理**；DRM/付费片源不可播按用户口径**不处理**。
 - 2026-12-05：初版。名称按用户更正为「可可兔」（keke2.app，视频站）；磁贴 + `action:'external'` + 宿主独立窗口顶层跳转；站点 301 到 `www.keke1.app`，白名单两个域都放；不动 `server.js`、不动 main。验证：`test-script/keke_tile_test.py` 6/6，`e2e_cdp.py` 24/24，`win_input_test.py` 22/22。

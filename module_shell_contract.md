@@ -239,4 +239,6 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - `Alt+2` = Windows / TV 单键互切（切换=重启）；**`Alt+1` 调试模式保持原样，未改动**；
   - 模式持久化 `%LOCALAPPDATA%\AM-TV\input-mode.txt`，首帧前注入 `window.__AM_MODE`。
 
+发布口径：orange 出**独立安装包**（`AerialTV-Orange-Setup_v1.1.0_<date>_app<nn>-css<nn>.exe`，安装目录/快捷方式带 Orange），与 TV 版并存安装、不能同时运行（端口 + 单实例）；安装包生成脚本在 Windows 机器的 `build\` 流水线里，本仓库只放源码与契约。
+
 口径与实现细节见 `module_input_contract.md` 第 3、8 节；本文件既有条目按"main 分支历史记录"保留，不回改。

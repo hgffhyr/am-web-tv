@@ -394,10 +394,19 @@ class AMTV
 
             var f = new Form();
             f.Text = (string.IsNullOrEmpty(name) ? "可可兔" : name) + " · 外部网页";
-            f.StartPosition = FormStartPosition.CenterScreen;
-            f.Size = new Size(1280, 840);
-            f.MinimumSize = new Size(720, 480);
+            /* 全屏沉浸（用户口径）：无边框铺满主屏 + 前台时收起任务栏，和 Aerial 主界面一致。
+               没有标题栏，退出靠 Ctrl+W / Alt+F4，进入时给一条 1.4s 的提示。 */
+            f.FormBorderStyle = FormBorderStyle.None;
+            f.StartPosition = FormStartPosition.Manual;
+            f.Bounds = Screen.PrimaryScreen.Bounds;
             f.BackColor = Color.Black;
+            f.KeyPreview = true;
+            f.KeyDown += delegate (object o, KeyEventArgs ke)
+            {
+                if (ke.Control && ke.KeyCode == Keys.W) { ke.Handled = true; try { f.Close(); } catch { } }
+            };
+            f.Activated += delegate { try { HideTaskbar(); } catch { } };
+            f.Deactivate += delegate { try { ShowTaskbar(); } catch { } };
             try { f.Icon = new Icon(Path.Combine(baseDir, "app.ico")); } catch { }
 
             var w = new WebView2();
@@ -408,6 +417,7 @@ class AMTV
             f.FormClosed += delegate
             {
                 Log("external window closed");
+                try { ShowTaskbar(); } catch { }   /* 全屏窗口走了，任务栏还回去 */
                 try { extWeb = null; extForm = null; } catch { }
                 /* 回到 Aerial 时把任务栏再收起来（Windows 模式沉浸） */
                 try { if (IsWindowsMode() && aerialForm != null && !aerialForm.IsDisposed) aerialForm.Activate(); } catch { }
@@ -465,6 +475,7 @@ class AMTV
             extWeb = w;
             f.Show();
             f.Activate();
+            DebugToast((string.IsNullOrEmpty(name) ? "可可兔" : name) + " · 全屏 · Ctrl+W 关闭");
         }
         catch (Exception ex) { Log("open external fail: " + ex.Message); }
     }

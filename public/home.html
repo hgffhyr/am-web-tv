@@ -2001,6 +2001,14 @@ function swSwitchNow(name){
 const saver = document.getElementById('saver');
 let saverOpen = false, wallDrifting = false;
 let driftTimer = null, saverTimer = null;
+/* "Aerial 主界面是不是真的在台前"：窗口没焦点（被别的窗口压着 / 最小化）或页面不可见，
+   都不算。屏保只在主界面静止时才会来，别的软件在前台一律不进屏保。 */
+function aerialFront(){
+  if (document.hidden) return false;
+  try { if (document.hasFocus && !document.hasFocus()) return false; } catch(e){}
+  return !anyAppOn();
+}
+
 function scheduleIdle(){
   clearTimeout(driftTimer); clearTimeout(saverTimer);
   const appOn = anyAppOn;
@@ -2009,7 +2017,7 @@ function scheduleIdle(){
   // 只是"顺延自己这一条计时器"，不能整体重排，否则屏保永远等不到时间。
   (function armDrift(){
     driftTimer = setTimeout(()=>{
-      if (appOn()) { armDrift(); return; }
+      if (appOn() || (document.hasFocus && !document.hasFocus())) { armDrift(); return; }
       const tv = document.getElementById('tv');
       if (tv.classList.contains('gridmode')) return;
       tv.classList.add('wallDrift'); tv.classList.remove('wallHold'); wallDrifting = true;
@@ -2018,7 +2026,9 @@ function scheduleIdle(){
   if (SETTINGS.saverSec > 0){
     (function armSaver(){
       saverTimer = setTimeout(()=>{
-        if (appOn()) { armSaver(); return; }
+        /* 应用/视图在前台、或者 Aerial 根本不在前台（可可兔之类的外部窗口盖着），
+           都只顺延，不进屏保 */
+        if (appOn() || !aerialFront()) { armSaver(); return; }
         openSaver();
       }, SETTINGS.saverSec * 1000);
     })();
@@ -2026,7 +2036,7 @@ function scheduleIdle(){
 }
 function openSaver(){
   if (saverOpen) return;
-  if (anyAppOn()) return;   // 应用/视图在前台时别抢画面
+  if (!aerialFront()) return;   // 应用/视图在前台、或别的窗口在前台：别抢画面
   saverOpen = true;
   saver.classList.add('open');
   const src = SETTINGS.saverSource === 'aerial' ? 'aerial' : 'photos';   // 锁屏只显示壁纸
@@ -2102,6 +2112,16 @@ function saverFallbackPhotos(){
   vid.classList.remove('show');
   startPhotos();
 }
+/* 窗口一失焦（切到别的软件 / 可可兔窗口压上来）：屏保立刻收，别在后台放视频 */
+addEventListener('blur', function(){
+  if (saverOpen){ closeSaver(); }
+});
+addEventListener('focus', function(){ scheduleIdle(); });
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden && saverOpen) closeSaver();
+  else if (!document.hidden) scheduleIdle();
+});
+
 function noteActivity(){
   // 按键后壁纸停在当前画面（aerial 的行为）
   if (wallDrifting){
