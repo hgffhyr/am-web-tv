@@ -187,13 +187,14 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   ok("搜索结果打开详情", sdet.on && /女佣/.test(sdet.t), sdet);
   await key("Escape");
 
-  // 9) 商店分区
-  await evalJS(`ATV.tab('store')`);
+  // 9) 顶栏已裁掉「商店」：只剩 3 个分区，新上架并入立即观看
+  await evalJS(`ATV.tab('watch')`);
   await sleep(600);
-  const store = await evalJS(`({on:document.querySelector('.tab.on').dataset.tab, rails:[...document.querySelectorAll('.rail h2')].map(h=>h.textContent),
-    cards:document.querySelectorAll('.rail .card').length})`);
-  ok("商店分区：Netflix 电影货架", store.on === "store" && store.rails.length >= 2 && store.cards > 10, store);
-  await shot("atv-real-6-store");
+  const tabs = await evalJS(`({tabs:[...document.querySelectorAll('#tabs .tab')].map(t=>t.dataset.tab),
+    rails:[...document.querySelectorAll('.rail h2')].map(h=>h.textContent), cards:document.querySelectorAll('.rail .card').length})`);
+  ok("顶栏 3 分区且货架含「新上架」", tabs.tabs.length === 3 && !tabs.tabs.includes("store") &&
+    tabs.rails.includes("新上架") && tabs.cards > 50, tabs);
+  await shot("atv-real-6-watch");
 
   // 10) 待播
   await evalJS(`ATV.detail('405610')`);

@@ -16,7 +16,7 @@
   const CATALOG = { items: [] };       // 真实目录（只存对象引用，按 id 复用）
   const ITEMS = {};                    // id -> item
   const DETAILS = {};                  // id -> /json/appletv/detail 的 data
-  const HOME = { watch: [], store: [] };
+  const HOME = { watch: [] };
   let HEROES = [];
   const PALETTE = [
     ["#0a2b34", "#175d63"], ["#1d2f1a", "#4f6b32"], ["#131a3c", "#3a2a6b"],
@@ -140,7 +140,7 @@
     const all = CATALOG.items;
     const watching = all.filter((i) => i.progress > 0 && i.progress < .98);
     const listItems = LIST.map((id) => ITEMS[id]).filter(Boolean);
-    const homeRows = (tab === "store" ? HOME.store : HOME.watch) || [];
+    const homeRows = HOME.watch || [];
 
     railRows.length = 0;
     searchRows = [];
@@ -1153,7 +1153,7 @@
       return true;
     },
     close: closePlayer,
-    /** 切分区（调试/接后端时用）：watch | library | store | search */
+    /** 切分区（调试/接后端时用）：watch | library | search */
     tab(t) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf(t)); paint(); setTab(t); },
     /** 主视觉换片 */
     hero(i) { setHero(i); },
@@ -1175,7 +1175,6 @@
     (j.items || []).forEach(toItem);
     const mapRow = (row) => ({ title: row.title, items: (row.items || []).map((x) => ITEMS[x.id] || toItem(x)).filter(Boolean) });
     HOME.watch = (j.watch || []).map(mapRow);
-    HOME.store = (j.store || []).map(mapRow);
     HEROES = (j.hero || []).map((x) => toItem(x)).filter(Boolean);
     applyProgress();
     renderDots();
