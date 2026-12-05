@@ -118,6 +118,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第七版：修 Apple logo 左侧裁剪）
+  - `public/appletv.html` 顶栏与主视觉两处 Apple logo 的 `viewBox` 从 `0 0 24 24` 改为 `-3 0 24 24`
+  - 原因：SVG 路径实测 `getBBox().x=-1.855`，原视框把左侧 1.855 单位裁掉，表现为苹果图标左半边缺失；左扩 3 单位后留 1.14 单位余量
 - 2026-12-05（第六版：补齐全站搜索）
   - 新增 `GET /json/appletv/search?q=`：走 keke1 `action=search&kw=`，Referer 用 `/search/<kw>.html`，5 分钟缓存，单次最多 30 条
   - 前端搜索从「只过滤已加载 155 部」改为「本地秒回 + 260ms 防抖全站补齐」；请求带序号，过期响应丢弃；搜索中/失败/结果数都有提示
