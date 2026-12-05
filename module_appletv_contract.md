@@ -3,41 +3,60 @@
 > 文档优先级：同一行为多处冲突时，以时间最新的版本记录为准。
 
 ## 1. 模块名称 / 分支 / 负责对话
-- 模块：Apple TV 应用（tvOS 风格影视浏览 + 播放器界面）
+- 模块：Apple TV 应用（tvOS 风格影视浏览 + 播放器 + 真实片源接入）
 - 分支：`feature/apple-tv`（从 `main` 拉出；**main 只读**，不直接写业务代码）
-- 负责对话：Apple TV 应用 UI 阶段（本轮只做界面，不接后端）
+- 负责对话：Apple TV 应用（UI → 真实片源：keke1 category/76、category/77）
 
 ## 2. 职责范围
 负责（可改）：
 - `public/appletv.html`（结构）
 - `public/appletv.css`（样式与动画令牌）
-- `public/appletv.js`（占位数据、焦点、播放器模拟）
-- `test-script/atv-check.js`（CDP 自测，10+ 断言）
+- `public/appletv.js`（真实目录、详情、hls 播放、焦点、播放器）
+- `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
+- `test-script/atv-check.js`（CDP 自测，20 项）
 - 本文档
 
 只读不可改：
 - `public/focusfsm.js`、`public/tvkey.js`、`public/home.html` 的既有逻辑（本模块只在 apps 数组加一行）
-- `public/app.js`、`public/style.css`、`public/views/*`、`netease/`、`server.js`
+- `public/app.js`、`public/style.css`、`public/views/*`、`netease/`、`video.js`
 - `module_shell_contract.md`、`module_focus_contract.md` 描述的行为
 
 ## 3. 对外暴露
-### 3.1 `window.ATV`（页面内全局，供后续接后端调用）
+### 3.1 后端路由（`appletv-source.js`，全部同源、返回 `Access-Control-Allow-Origin: *`）
+| 路由 | 入参 | 返回 |
+| --- | --- | --- |
+| `GET /json/appletv/home` | 无 | `{ok, updated, total:{series,movies}, hero:[5], watch:[{title,items}], store:[{title,items}], items:[155]}` |
+| `GET /json/appletv/detail?id=<vid>` | 影片 id | `{ok, data:{id,title,year,area,lang,remark,score,desc,actors,director,total,duration,poster,source,eps:[{no,name,url}]}}` |
+| `GET /json/appletv/hls?u=<base64url>` | 清单绝对地址 | 重写后的 m3u8（分片/子清单/key 全部改走本服务） |
+| `GET /json/appletv/seg?u=<base64url>` | 分片/key 绝对地址 | 分片字节流，透传 `Range` / 206 / `Content-Range` |
+| `GET /json/appletv/img?u=<base64url>` | 海报绝对地址 | 图片字节流（webp/jpeg） |
+
+- 上游站点：`https://keke1.my`；列表抓 `category/76`（Netflix 自制剧，71 部）、`category/77`（Netflix 电影，84 部），各 3 页，30 分钟内存缓存。
+- 详情 `action=detail&id=` 必须带 `Referer: https://keke1.my/play/<vid>.html`；`action=play` 不是可用接口。
+- 站点 m3u8 代理不返回 CORS 头，所以清单与分片都由本服务回源转发；分片响应缓存 7 天。
+- 选线规则：**集数优先**（剧集选能看全的线路），集数相同再取 `mode=auto/local`。
+- 源站剧集顺序可能乱（如「第2集…第1集」），服务端按名字里的集号重排后再下发。
+- 安全：`seg/hls/img` 只接受公网 http(s)，拒绝 localhost / 10. / 127. / 192.168. / 172.16-31 / 169.254，避免被当成内网探测器。
+
+### 3.2 `window.ATV`（页面内全局，供后续接后端调用）
 ```js
 ATV.play({
   id: 'tt123', title: '片名', subtitle: '第 1 集 · 名字',
-  duration: 3120,                 // 秒，缺省 3120
-  colors: ['#0a2b34', '#175d63'], // 占位画面配色
-  src: 'https://.../index.m3u8'   // 传了就切到真 <video>，不传走模拟时钟
+  duration: 3120,                 // 秒，可不传，真实视频以 video.duration 为准
+  colors: ['#0a2b34', '#175d63'], // 兜底占位配色
+  src: 'https://.../index.m3u8'   // 传了直接播（走本服务转发）；不传走模拟时钟
 });
 ATV.close();
 ATV.tab('search');        // watch | library | store | search
 ATV.hero(1);              // 切主视觉到第 2 部
-ATV.search('海');         // 切到搜索并填词出结果（不抢焦点）
+ATV.search('女佣');       // 切到搜索并填词出结果（不抢焦点）
+ATV.detail('405610');     // 按 id 打开详情（自测用）
 ATV.list();               // 当前待播 id 数组（副本）
-ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep, epT, subs, audio}
+ATV.items();              // 当前真实目录（只读副本）
+ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, audio}
 ```
-- 不传 `src` 时播放器用模拟时钟 + 渐变占位画面，界面可完整验证。
-- 传 `src` 时隐藏占位层、显示 `#pv`，播放器控件仍由本模块接管（进度读 `video.currentTime` 的对接工作留到后端阶段）。
+- 真实播放时进度、暂停、快进都由 `<video>` 事件回写，`tickStart()` 不再累加时间。
+- `ATV.play` 不传 `src` 时保留模拟时钟 + 渐变占位画面，便于离线演示。
 
 ### 3.2 URL 参数（仅调试）
 | 参数 | 作用 |
@@ -57,42 +76,52 @@ ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep, epT, subs, audio}
 - 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
 - 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
 - 以上三个 key 只归本模块，其他模块不要读写。
-- 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（接真源时用）。
+- 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（真实 m3u8 播放）。
 
 ## 5. 依赖清单
 - `module_shell_contract.md`：应用壳、iframe 承载、`openTool(url,name)` 入口
 - `module_focus_contract.md`：按键归一后的动作名（up/down/left/right/ok/back/playpause）
+- `appletv-source.js`：本模块自带的后端，仅被 `server.js` 挂一行 `handleAppletv`；不改 `video.js`
 - 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
 - 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
 
 ## 6. 修改范围与风险
-### 6.1 共享文件变更申请（已获本轮授权）
-新增应用必须动两处共享配置，按规范在此登记：
-| 文件 | 变更 | 理由 |
-| --- | --- | --- |
-| `public/home.html` | `apps` 数组插入 1 行：`{ name:'Apple TV', icon:'appletv', href:'/appletv.html' }`；`ICONS` 增加 `appletv` 图标 | 文件内注释指定的「加一个应用」唯一入口 |
-| `public/apps.json` | 增加同名条目 | 手机控制台的排序/列表数据源，需与 home.html 同步 |
+### 6.1 共享文件变更申请
+| 文件 | 变更 | 状态 | 理由 |
+| --- | --- | --- | --- |
+| `public/home.html` | `apps` 数组插入 1 行 + `ICONS` 增加 `appletv` 图标 | 已授权（第一版） | 「加一个应用」唯一入口 |
+| `public/apps.json` | 增加同名条目 | 已授权（第一版） | 手机控制台排序/列表数据源 |
+| `server.js` | 顶部 `require("./appletv-source")`；`video.handleVideo` 之后加一行 `if (await appletv.handleAppletv(u, req, res)) return;` | **本轮申请并已实施** | 新片源代理必须挂在同源 8787；只插入一行分派，不改既有逻辑，不影响 `/json/video/*` 与网易云路由 |
 
 风险点：
-1. 两处应用清单必须同步，否则桌面有磁贴、手机端没有（或反之）。
-2. 磁贴总数变 6，`EFFECTIVE_COLS` 自适应为 6，仍单行；超过 9 个才折行。
+1. `server.js` 是公共入口，新增分派必须在 `video` 之后、其它 `/json/*` 之前，且 `handleAppletv` 只认 `/json/appletv/` 前缀，不会截胡旧接口。
+2. 两处应用清单必须同步，否则桌面有磁贴、手机端没有（或反之）。
 3. `appletv` 图标是 SVG `<text>` 实现（tv 字标），字体缺失时可能回退成系统字，视觉略有差异。
+4. 上游片源站不可控：域名/接口/线路随时可能变；列表 30 分钟、详情 10 分钟缓存，失败时页面保留骨架并 toast，不会白屏。
+5. 部分线路是「电影解说/剪辑」而非正片（站点自身如此标注），换线能力留到后续版本。
 
 ### 6.2 播放器边界
-1. 现在没有真实片源：进度、缓冲、时长都是模拟值，拖动/快进只改本地时间。
-2. 退出播放会把进度写进 localStorage；同一部片再次进入从上次位置继续。
+1. 真实播放：`hls.js` + `/json/appletv/hls` 转发的 m3u8；`<video>` 的 `timeupdate` 回写 `P.t/P.dur`，`play/pause/ended` 同步按钮与自动连播。
+2. 退出播放会把进度写进 localStorage；同一部片再次进入从上次位置继续（`video.currentTime` 在 `MANIFEST_PARSED` 后 seek）。
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
-4. 无 DRM、无字幕轨、无音轨切换，相关入口只出提示条。
+4. 无 DRM、无字幕轨、无音轨切换：字幕/音频二级选项目前只改 UI 状态并 toast，真实轨道待片源支持。
 5. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
 6. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
-7. 信息层行可用 ↑↓ 走位；字幕/音频行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值并 toast；`←`/返回关闭二级层。播放器内加 `#pScrim` 遮罩，信息层打开时压暗画面。
+7. 信息层行可用 ↑↓ 走位；字幕/音频行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 
 ### 6.3 主视觉轮播
-1. `HEROES` 为 3 部重点片，9s 自动换一次；播放器或详情打开时暂停轮换。
-2. 换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
+1. `HEROES` 取 category/77 前 5 部电影，服务端已补齐真实简介/评分；9s 自动换一次，播放器或详情打开时暂停轮换。
+2. 换片改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第四版：接入 keke1 真实片源）
+  - 新增 `appletv-source.js`：抓 `category/76`（Netflix 自制剧 71 部）+ `category/77`（Netflix 电影 84 部）各 3 页，30 分钟缓存；详情走 `action=detail`（带站点 Referer）；剧集集号重排；选线「集数优先」
+  - 新增同源代理：`/json/appletv/hls`（重写清单）、`/json/appletv/seg`（透传 Range）、`/json/appletv/img`（海报）；只允许公网地址，挡内网 SSRF
+  - `server.js` 仅在 `video.handleVideo` 后加一行分派（已登记变更申请），`video.js` 未改
+  - 前端：目录改为 `/json/appletv/home` 实时加载；卡片/主视觉/详情/剧集缩略图全部真实海报；电影详情显示评分、地区、导演/主演简介；「立即观看」= 76 剧集 + 77 电影 + 推荐，「商店」= 热门电影 + 剧集精选 + 新上架
+  - 播放器接真源：`hls.js` 播 m3u8，`video` 事件回写进度/暂停/时长/播完连播；±10 秒、点进度条、退出续播都作用到 `video.currentTime`；真实时长（m3u8）替代模拟时长
+  - 自测：`test-script/atv-check.js` 改为真实源版 20 项，**20/20 通过**（真目录、真海报、电影/剧集详情、video 出画面、暂停、+10 秒、进度落盘、下一集、搜索、商店、待播）
 - 2026-12-05（第三版：按集进度 + 播放器选项层）
   - 剧集按「集」记进度：新增 `localStorage['atv.episode'] = { id:{no,t} }`，退出再进回到该集该秒；整片百分比由 `overall()` 折算，`atv.progress` 继续承载整片秒数（电影）
   - 详情层：「继续播放 · 第 N 集」按钮、剧集列表当前集高亮 + 缩略图底部进度条 + 「观看中」标签；从播放器返回时重画详情

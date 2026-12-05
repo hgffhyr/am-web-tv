@@ -24,6 +24,7 @@ const crypto = require("crypto");
 const net = require("net");
 const { URL } = require("url");
 const video = require("./video");
+const appletv = require("./appletv-source");
 
 const PORT = Number(process.env.AM_PORT || 8787);
 let TOKEN = process.env.AM_TOKEN || "";            // 官方 API 的 Developer Token
@@ -1162,6 +1163,9 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- 影视模块（Netflix 风格）：目录 / 片源 / 本地媒体流 ---- */
     if (await video.handleVideo(u, req, res)) return;
+
+    /* ---- Apple TV 应用：keke1 真实片源（目录 / 详情 / m3u8 与分片转发） ---- */
+    if (await appletv.handleAppletv(u, req, res)) return;
 
     /* ---- 登录（电视扫码 / 电视直接授权） ---- */
     if (u.pathname === "/json/auth/state") {

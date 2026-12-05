@@ -1,9 +1,10 @@
 /* =========================================================================
    Apple TV 应用 · 交互层
-   - 数据：本文件顶部的 CATALOG 为占位目录，接后端时只替换 buildData()
+   - 数据：GET /json/appletv/home（keke1 category/76 剧集 + category/77 电影）
+   - 详情：GET /json/appletv/detail?id=<vid>（含真实剧集与 m3u8 直链）
+   - 播放：hls.js 播放 /json/appletv/hls（服务端回源转发，解决站点无 CORS）
    - 焦点：分区模型（nav / hero / rail / detail / deps / player / psheet），
      与 public/netflix.html 同一套做法，不另造框架
-   - 播放：当前是「模拟播放」（时钟推进 + 占位画面），接源时调 ATV.play({src})
    ========================================================================= */
 (function () {
   "use strict";
@@ -11,44 +12,40 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
-  /* ======================= 占位数据 ======================= */
-  const CATALOG = {
-    hero: {
-      id: "night", title: "夜色将明", kind: "series", year: 2026, eps: 8,
-      tag: "4K",
-      meta: ["4K", "杜比视界", "2026", "悬疑 · 8 集"],
-      desc: "一座沿海小城在台风夜停电，三条互不相干的线索在同一小时内交汇。天亮之前，有人要做出选择。",
-      colors: ["#08252e", "#12525a", "#04161c"], dur: 3120
-    },
-    items: [
-      { id: "night", title: "夜色将明", kind: "series", year: 2026, eps: 8, dur: 3120, tag: "4K",
-        colors: ["#0a2b34", "#175d63"], desc: "台风夜停电，三条线索在同一小时交汇。", progress: .18 },
-      { id: "mountain", title: "山海之间", kind: "movie", year: 2025, dur: 7260, tag: "4K",
-        colors: ["#1d2f1a", "#4f6b32"], desc: "一对父女用二十年修一条山路。", progress: .62 },
-      { id: "signal", title: "星际信使", kind: "movie", year: 2026, dur: 8340, tag: "杜比",
-        colors: ["#131a3c", "#3a2a6b"], desc: "信号来自四十光年外，也来自昨天。", progress: 0 },
-      { id: "bookshop", title: "长夜书店", kind: "series", year: 2025, eps: 10, dur: 2700, tag: "4K",
-        colors: ["#2b1a12", "#6b3a1e"], desc: "凌晨三点还开着的书店，只卖一种书。", progress: .34 },
-      { id: "winter", title: "冬泳", kind: "movie", year: 2024, dur: 6480, tag: "HDR",
-        colors: ["#0e2233", "#2b5c78"], desc: "松花江开江之前，他每天下水一次。", progress: 0 },
-      { id: "list", title: "名单", kind: "series", year: 2026, eps: 6, dur: 3000, tag: "4K",
-        colors: ["#2a0f14", "#6b1f2a"], desc: "一张写了十二个名字的纸，少了一个。", progress: 0 },
-      { id: "harbor", title: "港口的第十三个月", kind: "movie", year: 2025, dur: 7020, tag: "4K",
-        colors: ["#122029", "#3d5a66"], desc: "船不来的时候，码头也要有人守着。", progress: 0 },
-      { id: "orchard", title: "果园", kind: "movie", year: 2023, dur: 6600, tag: "HDR",
-        colors: ["#25300f", "#5c6b23"], desc: "一棵不结果的树，和等它的人。", progress: 0 }
-    ],
-    episodeTpl: [
-      { no: 1, name: "台风夜", desc: "全城停电，第一通报警电话打进来。", dur: 3120 },
-      { no: 2, name: "潮水", desc: "退潮之后，礁石上多了一样东西。", dur: 3000 },
-      { no: 3, name: "旧账", desc: "二十年前的案子被人重新翻出来。", dur: 3060 },
-      { no: 4, name: "空房间", desc: "302 室的灯亮了整夜。", dur: 2940 },
-      { no: 5, name: "对岸", desc: "他决定游过去看一眼。", dur: 3180 },
-      { no: 6, name: "证词", desc: "三个人说了三个不同的版本。", dur: 2880 },
-      { no: 7, name: "天亮前", desc: "还剩四十分钟。", dur: 3240 },
-      { no: 8, name: "夜色将明", desc: "天亮之后，这座城不再一样。", dur: 3600 }
-    ]
-  };
+  /* ======================= 数据 ======================= */
+  const CATALOG = { items: [] };       // 真实目录（只存对象引用，按 id 复用）
+  const ITEMS = {};                    // id -> item
+  const DETAILS = {};                  // id -> /json/appletv/detail 的 data
+  const HOME = { watch: [], store: [] };
+  let HEROES = [];
+  const PALETTE = [
+    ["#0a2b34", "#175d63"], ["#1d2f1a", "#4f6b32"], ["#131a3c", "#3a2a6b"],
+    ["#2b1a12", "#6b3a1e"], ["#0e2233", "#2b5c78"], ["#2a0f14", "#6b1f2a"],
+    ["#122029", "#3d5a66"], ["#25300f", "#5c6b23"], ["#241a33", "#52376b"]
+  ];
+  const colorsOf = (id) => PALETTE[String(id).split("").reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+
+  function toItem(raw) {
+    if (!raw || !raw.id) return null;
+    if (ITEMS[raw.id]) {
+      const it = ITEMS[raw.id];
+      Object.keys(raw).forEach((k) => {
+        const v = raw[k];
+        if (v !== undefined && v !== null && v !== "") it[k] = v;
+      });
+      return it;
+    }
+    const it = {
+      id: String(raw.id), title: raw.title || "未命名",
+      kind: raw.kind === "series" ? "series" : "movie",
+      year: raw.year || 0, poster: raw.poster || "", tag: raw.tag || "",
+      sub: raw.sub || "", desc: raw.sub || "",
+      colors: colorsOf(raw.id), eps: 0, dur: 0, progress: 0
+    };
+    ITEMS[it.id] = it;
+    CATALOG.items.push(it);
+    return it;
+  }
 
   const LS_PROG = "atv.progress";
   const LS_LIST = "atv.watchlist";
@@ -63,34 +60,40 @@
   };
   const saveEp = (o) => { try { localStorage.setItem(LS_EP, JSON.stringify(o)); } catch (e) {} };
   const EP = loadEp();
-  const epDur = (no) => (CATALOG.episodeTpl.find((e) => e.no === no) || {}).dur || 3000;
+  const epDur = (it, no) => {
+    const d = it && DETAILS[it.id];
+    const e = d && d.eps.find((x) => x.no === no);
+    return (e && e.dur) || (it && it.dur) || 3000;
+  };
 
   /* 整片进度：第 no 集看过的比例摊到总集数上 */
   function overall(it) {
-    if (it.kind !== "series") return Math.max(0, Math.min(1, (PROG[it.id] || 0) / it.dur));
+    const eps = (DETAILS[it.id] && DETAILS[it.id].eps.length) || it.eps || 1;
+    if (it.kind !== "series") return Math.max(0, Math.min(1, (PROG[it.id] || 0) / (it.dur || 1)));
     const s = EP[it.id];
     if (!s) return 0;
-    return Math.max(0, Math.min(1, ((s.no - 1) + s.t / epDur(s.no)) / it.eps));
+    return Math.max(0, Math.min(1, ((s.no - 1) + Math.min(1, s.t / epDur(it, s.no))) / eps));
   }
 
   /* 待播（资料库）：只存 id，顺序按加入先后 */
   const loadList = () => {
     try {
       const a = JSON.parse(localStorage.getItem(LS_LIST));
-      return Array.isArray(a) ? a.filter((id) => CATALOG.items.some((it) => it.id === id)) : [];
+      return Array.isArray(a) ? a.filter((id) => typeof id === "string") : [];
     } catch (e) { return []; }
   };
   const LIST = loadList();
   const saveList = () => { try { localStorage.setItem(LS_LIST, JSON.stringify(LIST)); } catch (e) {} };
 
   /* 用 localStorage 覆盖一次进度，让「继续观看」是真的接着上次 */
-  CATALOG.items.forEach((it) => {
-    if (it.kind === "series" && EP[it.id]) it.progress = overall(it);
-    else if (PROG[it.id] != null) it.progress = Math.max(0, Math.min(1, PROG[it.id] / it.dur));
-  });
+  function applyProgress() {
+    CATALOG.items.forEach((it) => {
+      if (it.kind === "series" && EP[it.id]) it.progress = overall(it);
+      else if (PROG[it.id] != null && it.dur) it.progress = Math.max(0, Math.min(1, PROG[it.id] / it.dur));
+    });
+  }
 
   /* 主视觉轮播：tvOS 顶部会轮流播几部重点片 */
-  const HEROES = [CATALOG.items[0], CATALOG.items[2], CATALOG.items[1]];
   let heroIndex = 0;
   let heroTimer = 0;
 
@@ -110,17 +113,20 @@
     let sub = "";
     if (wide) {
       const s = it.kind === "series" ? EP[it.id] : null;
+      const total = s ? epDur(it, s.no) : (it.dur || 6000);
       const remain = s
-        ? Math.max(1, Math.round((epDur(s.no) - s.t) / 60))
-        : Math.max(1, Math.round((it.dur * (1 - p)) / 60));
+        ? Math.max(1, Math.round((total - s.t) / 60))
+        : Math.max(1, Math.round((total * (1 - p)) / 60));
       const tail = started
         ? "还剩 " + remain + " 分钟"
-        : (it.kind === "series" ? it.eps + " 集" : Math.round(it.dur / 60) + " 分钟");
+        : (it.kind === "series" ? (it.eps || "多") + " 集" : Math.round(total / 60) + " 分钟");
       sub = (!plain && it.kind === "series") ? `第 ${s ? s.no : 1} 集 · ` + tail : tail;
     }
     return `<div class="card ${wide ? "wide" : "poster"}" data-id="${it.id}" tabindex="-1">
-      <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}"></div>
-      <div class="ttl">${it.title}</div>
+      <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}">
+        ${it.poster ? `<img src="${it.poster}" alt="" loading="lazy">` : ""}
+      </div>
+      <div class="ttl">${esc(it.title)}</div>
       ${wide ? `<div class="sub">${sub}</div>` : ""}
       ${it.tag ? `<div class="tag">${it.tag}</div>` : ""}
       ${started && wide ? `<div class="prog"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
@@ -133,23 +139,8 @@
   function buildRails(tab) {
     const all = CATALOG.items;
     const watching = all.filter((i) => i.progress > 0 && i.progress < .98);
-    const listItems = LIST.map((id) => all.find((i) => i.id === id)).filter(Boolean);
-    const sets = {
-      watch: [
-        { title: "继续观看", items: watching.length ? watching : all.slice(0, 3), wide: true },
-        { title: "热门剧集", items: all.filter((i) => i.kind === "series") },
-        { title: "热门电影", items: all.filter((i) => i.kind === "movie") },
-        { title: "为你推荐", items: [all[2], all[4], all[5], all[6]], wide: true }
-      ],
-      library: [
-        { title: "继续观看", items: watching, wide: true },
-        { title: "我的待播", items: listItems, wide: true, plain: true }
-      ],
-      store: [
-        { title: "热门电影", items: all.filter((i) => i.kind === "movie") },
-        { title: "新上架", items: [all[5], all[2], all[7]] }
-      ]
-    };
+    const listItems = LIST.map((id) => ITEMS[id]).filter(Boolean);
+    const homeRows = (tab === "store" ? HOME.store : HOME.watch) || [];
 
     railRows.length = 0;
     searchRows = [];
@@ -158,7 +149,19 @@
     if (tab === "search") { buildSearch(); return; }
     if (tab === "library") railsEl.insertAdjacentHTML("beforeend", `<h1 class="pageh">资料库</h1>`);
 
-    (sets[tab] || sets.watch).forEach((r) => {
+    let rows;
+    if (tab === "library") {
+      rows = [
+        { title: "继续观看", items: watching, wide: true },
+        { title: "我的待播", items: listItems, wide: true, plain: true }
+      ];
+    } else {
+      rows = homeRows.map((r) => ({ title: r.title, items: r.items, wide: false }));
+      if (tab === "watch" && watching.length) rows.unshift({ title: "继续观看", items: watching.slice(0, 8), wide: true });
+      if (!rows.length) rows = [{ title: "片源加载失败", items: [] }];
+    }
+
+    rows.forEach((r) => {
       const sec = document.createElement("section");
       sec.className = "rail";
       if (!r.items.length) {
@@ -213,8 +216,10 @@
       grid.innerHTML = `<div class="nores">没有找到「${esc(q)}」，换个词试试</div>`;
     } else {
       grid.innerHTML = hit.map((it) => `<div class="card poster" data-id="${it.id}" tabindex="-1">
-          <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}"></div>
-          <div class="ttl">${it.title}</div>
+          <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}">
+            ${it.poster ? `<img src="${it.poster}" alt="" loading="lazy">` : ""}
+          </div>
+          <div class="ttl">${esc(it.title)}</div>
         </div>`).join("");
       /* 按 offsetTop 分行，供上下键按视觉行跳 */
       Array.from(grid.children).forEach((el, i) => {
@@ -320,21 +325,26 @@
 
   /* ======================= 主视觉轮播 ======================= */
   const heroDotsEl = $("#heroDots");
-  heroDotsEl.innerHTML = HEROES.map((_, i) => `<i data-h="${i}"${i === 0 ? ' class="on"' : ""}></i>`).join("");
+
+  function renderDots() {
+    heroDotsEl.innerHTML = HEROES.map((_, i) => `<i data-h="${i}"${i === 0 ? ' class="on"' : ""}></i>`).join("");
+  }
 
   function setHero(i) {
+    if (!HEROES.length) return;
     heroIndex = (i + HEROES.length) % HEROES.length;
     const it = HEROES[heroIndex];
     $("#heroTitle").textContent = it.title;
     $("#heroKey").textContent = it.title;
-    $("#heroDesc").textContent = it.desc || "";
-    $("#heroKind").textContent = it.kind === "series" ? "APPLE TV+ 原创剧集" : "APPLE TV+ 原创电影";
-    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || "HD"}</span><span>${it.year}</span><span>·</span>
-      <span>${it.kind === "series" ? "悬疑 · " + it.eps + " 集" : "剧情 · " + Math.round(it.dur / 60) + " 分钟"}</span>`;
+    $("#heroDesc").textContent = it.desc || it.sub || "";
+    $("#heroKind").textContent = it.kind === "series" ? "NETFLIX 自制剧" : "NETFLIX 电影";
+    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span>
+      <span>${it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影"}</span>`;
     const art = $("#heroArt");
     art.style.setProperty("--a1", it.colors[0]);
     art.style.setProperty("--a2", it.colors[1]);
     art.style.setProperty("--a3", it.colors[0]);
+    art.style.setProperty("--img", it.poster ? `url("${it.poster}")` : "none");
     art.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 620, easing: "cubic-bezier(.32,.72,0,1)" });
     $(".hero-btns").animate([{ opacity: .35 }, { opacity: 1 }], { duration: 320, easing: "cubic-bezier(.32,.72,0,1)" });
     Array.from(heroDotsEl.children).forEach((d, k) => d.classList.toggle("on", k === heroIndex));
@@ -347,25 +357,49 @@
       setHero(heroIndex + 1);
     }, 9000);
   }
-  setHero(0);
-  startHeroTimer();
 
   /* ======================= 详情 ======================= */
   const detail = $("#detail");
   let detailItem = null;
   let detailFrom = "rail";
 
-  function openDetail(it) {
-    if (!it) return;
-    detailFrom = F.zone === "detail" || F.zone === "deps" ? detailFrom : F.zone;
-    detailItem = it;
+  async function loadDetailFor(it) {
+    if (!it) return null;
+    if (DETAILS[it.id]) return DETAILS[it.id];
+    if (it._loading) return it._loading;
+    it._loading = (async () => {
+      const r = await fetch("/json/appletv/detail?id=" + encodeURIComponent(it.id), { cache: "no-store" });
+      const j = await r.json();
+      if (!j.ok || !j.data) throw new Error(j.error || "详情读取失败");
+      const d = j.data;
+      DETAILS[it.id] = d;
+      it.desc = d.desc || it.desc || it.title;
+      it.eps = (d.eps || []).length || 1;
+      it.dur = d.duration || it.dur || 0;
+      it.detail = d;
+      if (d.poster) it.poster = d.poster;
+      applyProgress();
+      return d;
+    })();
+    try { return await it._loading; } finally { it._loading = null; }
+  }
+
+  function paintDetail(it) {
+    const d = DETAILS[it.id] || null;
+    const eps = d ? (it.kind === "series" ? d.eps : []) : [];
     $("#dTitle").textContent = it.title;
     $("#dArt").style.setProperty("--a1", it.colors[0]);
     $("#dArt").style.setProperty("--a2", it.colors[1]);
     $("#dArt").style.setProperty("--a3", it.colors[0]);
-    $("#dMeta").innerHTML = `<span class="badge">${it.tag || "HD"}</span><span>${it.year}</span><span>·</span>
-      <span>${it.kind === "series" ? it.eps + " 集" : Math.round(it.dur / 60) + " 分钟"}</span>`;
-    $("#dDesc").textContent = it.desc || "";
+    $("#dArt").style.setProperty("--img", it.poster ? `url("${it.poster}")` : "none");
+    const meta = [];
+    meta.push(`<span class="badge">${(d && d.remark) || it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>`);
+    if (d && d.score) meta.push(`<span class="score">★ ${d.score}</span>`);
+    meta.push(`<span>${(d && d.year) || it.year || ""}</span>`);
+    if (d && d.area) { meta.push(`<span>·</span><span>${d.area}</span>`); }
+    meta.push(`<span>·</span><span>${it.kind === "series" ? (eps.length || it.eps || "多") + " 集" : (d && d.duration ? Math.round(d.duration / 60) + " 分钟" : "电影")}</span>`);
+    $("#dMeta").innerHTML = meta.join("");
+    $("#dDesc").textContent = (d && d.desc) || it.desc || "正在读取片源信息…";
     const pg = PROG[it.id] || 0;
     const sg = it.kind === "series" ? EP[it.id] : null;
     $("#dPlayText").textContent = it.kind === "series"
@@ -373,30 +407,43 @@
       : (pg > 0 && pg < (it.dur || 1) - 5 ? "继续播放" : "播放");
     $("#dAddText").textContent = LIST.indexOf(it.id) >= 0 ? "已在待播" : "加入待播";
 
-    const eps = it.kind === "series" ? CATALOG.episodeTpl.slice(0, it.eps) : [];
-    $("#dEpsWrap").style.display = eps.length ? "" : "none";
+    $("#dEpsWrap").style.display = it.kind === "series" ? "" : "none";
+    $("#dEpsTitle").textContent = it.kind === "series" ? `剧集 · ${eps.length || it.eps || ""}` : "剧集";
     const cur = EP[it.id];
-    $("#dEps").innerHTML = eps.map((e) => {
+    $("#dEps").innerHTML = eps.length ? eps.map((e) => {
       const isCur = cur && cur.no === e.no;
-      const pc = isCur ? Math.max(2, Math.min(100, (cur.t / e.dur) * 100)) : 0;
+      const dur = e.dur || epDur(it, e.no);
+      const pc = isCur ? Math.max(2, Math.min(100, (cur.t / dur) * 100)) : 0;
       return `<div class="ep${isCur ? " cur" : ""}" data-ep="${e.no}">
         <div class="no">${e.no}</div>
         <div class="thumb" style="--b1:${it.colors[0]};--b2:${it.colors[1]}">
+          ${it.poster ? `<img src="${it.poster}" alt="" loading="lazy">` : ""}
           ${isCur ? `<div class="epbar"><i style="width:${pc.toFixed(1)}%"></i></div>` : ""}
         </div>
-        <div class="einfo"><div class="ename">${e.name}</div><div class="edesc">${e.desc}</div></div>
+        <div class="einfo"><div class="ename">${esc(e.name)}</div><div class="edesc">${d.source ? esc(d.source) + " · 在线播放" : "在线播放"}</div></div>
         ${isCur ? `<div class="etag">观看中</div>` : ""}
-        <div class="edur">${Math.round(e.dur / 60)} 分钟</div>
+        <div class="edur">${e.dur ? Math.round(e.dur / 60) + " 分钟" : ""}</div>
       </div>`;
-    }).join("");
+    }).join("") : `<div class="railempty">正在读取剧集…</div>`;
 
     $("#dEps").querySelectorAll(".ep").forEach((el, i) =>
       el.addEventListener("click", () => { F.zone = "deps"; F.dep = i; paint(); playItem(it, eps[i]); }));
+  }
 
+  function openDetail(it) {
+    if (!it) return;
+    detailFrom = F.zone === "detail" || F.zone === "deps" ? detailFrom : F.zone;
+    detailItem = it;
+    paintDetail(it);
     detail.classList.add("on");
     F.zone = "detail"; F.det = 0;
     $("#dWrap").scrollTop = 0;
     paint();
+    if (!DETAILS[it.id]) {
+      loadDetailFor(it).then(() => {
+        if (detailItem && detailItem.id === it.id && detail.classList.contains("on")) paintDetail(it);
+      }).catch((e) => { toast("片源信息读取失败"); });
+    }
   }
 
   function closeDetail() {
@@ -413,9 +460,12 @@
 
   /* 播放时优先回到上次那一集 */
   function resumeEp(it) {
-    if (!it || it.kind !== "series") return null;
+    if (!it) return null;
+    const d = DETAILS[it.id];
+    if (!d || !d.eps.length) return null;
+    if (it.kind !== "series") return d.eps[0];
     const s = EP[it.id];
-    return CATALOG.episodeTpl[(s ? s.no : 1) - 1] || CATALOG.episodeTpl[0];
+    return d.eps.find((e) => e.no === (s ? s.no : 1)) || d.eps[0];
   }
 
   /* 待播：写 localStorage，资料库与详情按钮同步 */
@@ -431,9 +481,19 @@
   dClose.addEventListener("click", closeDetail);
 
   /* 从任何入口进播放：详情留着垫在下面，退出播放回到详情 */
-  function playItem(it, ep) {
+  async function playItem(it, ep) {
     if (!it) return;
     P.from = F.zone;
+    if (!DETAILS[it.id]) {
+      toast("正在连接片源…");
+      try { await loadDetailFor(it); }
+      catch (e) { toast("片源读取失败，请稍后再试"); return; }
+      if (detail.classList.contains("on") && detailItem && detailItem.id === it.id) paintDetail(it);
+    }
+    const d = DETAILS[it.id];
+    if (!ep) ep = resumeEp(it);
+    if (!ep && d && d.eps.length) ep = d.eps[0];
+    if (it.kind === "movie" && d && d.eps.length) ep = d.eps[0];
     openPlayer(it, ep);
   }
 
@@ -452,29 +512,111 @@
   /* ======================= 播放器 ======================= */
   const player = $("#player");
   const P = {
-    open: false, playing: true, t: 0, dur: 3120, item: null, ep: null,
+    open: false, playing: true, t: 0, dur: 0, item: null, ep: null, real: false,
     raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0
   };
   const pNodes = () => $$("#pCtl .k");
 
+  /* --------- 真实视频：hls.js --------- */
+  let hls = null;
+  function ensureHls(cb) {
+    if (window.Hls) return cb();
+    const s = document.createElement("script");
+    s.src = "/vendor/hls.min.js";
+    s.onload = cb;
+    s.onerror = () => toast("播放组件加载失败");
+    document.head.appendChild(s);
+  }
+
+  function b64u(s) {
+    const bytes = new TextEncoder().encode(String(s));
+    let bin = "";
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function stopVideo() {
+    const v = $("#pv");
+    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+    v.hidden = true;
+    $("#mock").style.display = "";
+    P.real = false;
+  }
+
+  function startVideo(url, at) {
+    const v = $("#pv");
+    P.real = true;
+    $("#mock").style.display = "none";
+    v.hidden = false;
+    const src = "/json/appletv/hls?u=" + b64u(url);
+    ensureHls(() => {
+      if (!P.open || !P.real || P.item == null) return;
+      if (window.Hls && Hls.isSupported()) {
+        if (hls) { try { hls.destroy(); } catch (e) {} }
+        hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60 });
+        hls.loadSource(src);
+        hls.attachMedia(v);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (at > 0) { try { v.currentTime = at; } catch (e) {} }
+          v.play().catch(() => {});
+        });
+        hls.on(Hls.Events.ERROR, (ev, data) => {
+          if (data && data.fatal) {
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(); } catch (e) {} }
+            else toast("片源加载失败（" + (data.details || data.type) + "）");
+          }
+        });
+      } else {
+        v.src = src;
+        v.addEventListener("loadedmetadata", () => {
+          if (at > 0) { try { v.currentTime = at; } catch (e) {} }
+          v.play().catch(() => {});
+        }, { once: true });
+      }
+    });
+  }
+
+  /* 视频事件回写进度条与播放状态（真实播放时进度以 video 为准） */
+  (function bindVideo() {
+    const v = $("#pv");
+    const syncDur = () => { if (v.duration && isFinite(v.duration)) P.dur = v.duration; };
+    v.addEventListener("loadedmetadata", syncDur);
+    v.addEventListener("durationchange", syncDur);
+    v.addEventListener("timeupdate", () => {
+      if (!P.open || !P.real) return;
+      P.t = v.currentTime || 0;
+      syncDur();
+      paintTime();
+    });
+    v.addEventListener("play", () => { P.playing = true; paintToggle(); showCtl(); });
+    v.addEventListener("pause", () => { P.playing = false; paintToggle(); });
+    v.addEventListener("waiting", () => { $("#pBuf").style.width = "100%"; });
+    v.addEventListener("ended", () => { onEnd(); });
+    v.addEventListener("error", () => { if (P.real) toast("视频播放出错，请换一部试试"); });
+  })();
+
   function openPlayer(it, ep) {
     clearTimeout(P.endTimer);
     P.item = it; P.ep = ep;
+    const isSeriesEp = it.kind === "series" && ep;
     const saved = it.kind === "series" ? EP[it.id] : null;
-    if (ep) {
+    if (isSeriesEp) {
       P.t = saved && saved.no === ep.no ? saved.t : 0;
-      if (P.t >= ep.dur - 3) P.t = 0;      // 上一轮已看到片尾，重看从头
+      if (ep.dur && P.t >= ep.dur - 3) P.t = 0;      // 上一轮已看到片尾，重看从头
     } else {
       P.t = PROG[it.id] || 0;
-      if (P.t >= (it.dur || 3120) - 5) P.t = 0;
+      if (it.dur && P.t >= it.dur - 5) P.t = 0;
     }
-    P.dur = ep ? ep.dur : (it.dur || 3120);
+    P.dur = (isSeriesEp && ep.dur) || it.dur || 0;
     P.playing = true;
     buildSheetRows(it, ep);
     $("#pTitle").textContent = it.title;
-    $("#pSub").textContent = ep ? `第 ${ep.no} 集 · ${ep.name}` : "电影 · " + it.year;
+    $("#pSub").textContent = isSeriesEp ? `第 ${ep.no} 集 · ${ep.name}` : "电影 · " + (it.year || "");
     $("#psTitle").textContent = it.title;
-    $("#psSub").textContent = ep ? `第 ${ep.no} 集 · ${ep.name} · ${Math.round(ep.dur / 60)} 分钟` : `电影 · ${Math.round(it.dur / 60)} 分钟`;
+    $("#psSub").textContent = isSeriesEp
+      ? `第 ${ep.no} 集 · ${ep.name}` + (ep.dur ? ` · ${Math.round(ep.dur / 60)} 分钟` : "")
+      : `电影 · ${it.year || ""}`;
     $("#mockFrame").style.setProperty("--a1", it.colors[0]);
     $("#mockFrame").style.setProperty("--a2", it.colors[1]);
     $("#mockFrame").style.setProperty("--a3", it.colors[0]);
@@ -485,6 +627,9 @@
     paint();
     showCtl(true);
     tickStart();
+
+    stopVideo();
+    if (ep && ep.url) startVideo(ep.url, P.t); else toast("该片暂无可用线路");
   }
 
   function closePlayer() {
@@ -502,22 +647,21 @@
       if (it.kind === "series" && P.ep) {
         EP[it.id] = { no: P.ep.no, t: Math.round(P.t) };
         saveEp(EP);
-        PROG[it.id] = Math.round(overall(it) * it.dur);
+        PROG[it.id] = Math.round(overall(it) * (it.dur || 0));
         saveProg(PROG);
-        const src = CATALOG.items.find((x) => x.id === it.id);
-        if (src) src.progress = overall(it);
+        it.progress = overall(it);
       } else {
         PROG[it.id] = Math.round(P.t);
         saveProg(PROG);
-        const src = CATALOG.items.find((x) => x.id === it.id);
-        if (src) src.progress = Math.min(1, P.t / P.dur);
+        if (P.dur) it.progress = Math.min(1, P.t / P.dur);
+        if (P.dur && !it.dur) it.dur = Math.round(P.dur);
       }
     }
+    stopVideo();
     F.zone = P.from === "detail" || detail.classList.contains("on") ? "detail" : P.from;
     if (F.zone === "detail") F.det = 0; else if (F.zone === "deps") F.zone = "detail";
-    if (F.zone === "nav" || F.zone === "hero") { /* 保持原位 */ }
     /* 回到详情时重画一次：继续播放按钮、剧集「观看中」与进度要跟着变 */
-    if (detail.classList.contains("on") && detailItem) openDetail(detailItem);
+    if (detail.classList.contains("on") && detailItem) paintDetail(detailItem);
     else paint();
   }
 
@@ -528,9 +672,9 @@
       if (!P.open) return;
       const dt = Math.min(0.25, (now - P.last) / 1000);
       P.last = now;
-      if (P.playing) {
+      if (P.playing && !P.real) {          // 真实视频由 timeupdate 驱动，不在这里累加
         P.t += dt;
-        if (P.t >= P.dur) { P.t = P.dur; onEnd(); }
+        if (P.dur && P.t >= P.dur) { P.t = P.dur; onEnd(); }
       }
       paintTime();
       P.raf = requestAnimationFrame(step);
@@ -554,12 +698,12 @@
   }
 
   function paintTime() {
-    const r = Math.max(0, Math.min(1, P.t / P.dur));
+    const r = P.dur ? Math.max(0, Math.min(1, P.t / P.dur)) : 0;
     $("#pCur").style.width = (r * 100).toFixed(2) + "%";
     $("#pBuf").style.width = Math.min(100, r * 100 + 6).toFixed(2) + "%";
     $("#pKnob").style.left = (r * 100).toFixed(2) + "%";
     $("#pElapsed").textContent = fmt(P.t);
-    $("#pRemain").textContent = "-" + fmt(P.dur - P.t);
+    $("#pRemain").textContent = P.dur ? "-" + fmt(P.dur - P.t) : "--:--";
   }
 
   function showCtl(sticky) {
@@ -584,12 +728,20 @@
   }
 
   function togglePlay() {
+    if (P.real) {
+      const v = $("#pv");
+      if (v.paused) v.play().catch(() => {});
+      else v.pause();
+      showCtl(true);
+      return;
+    }
     P.playing = !P.playing;
     showCtl(true);
   }
 
   function seek(delta) {
-    P.t = Math.max(0, Math.min(P.dur - 0.4, P.t + delta));
+    if (P.dur) P.t = Math.max(0, Math.min(P.dur - 0.4, P.t + delta));
+    if (P.real) { try { $("#pv").currentTime = P.t; } catch (e) {} }
     paintTime();
     flashSkip(delta);
     showScrub();
@@ -601,7 +753,7 @@
     const bar = $("#pbar"), b = $("#pBubble");
     bar.classList.add("scrub");
     b.textContent = fmt(P.t);
-    b.style.left = ((P.t / P.dur) * 100).toFixed(2) + "%";
+    b.style.left = (P.dur ? (P.t / P.dur) * 100 : 0).toFixed(2) + "%";
     b.classList.add("on");
     clearTimeout(P.seekHold);
     P.seekHold = setTimeout(() => { bar.classList.remove("scrub"); b.classList.remove("on"); }, 900);
@@ -620,7 +772,8 @@
   function seekToX(clientX) {
     const rect = $("#pbar").getBoundingClientRect();
     const r = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    P.t = r * P.dur;
+    P.t = P.dur ? r * P.dur : 0;
+    if (P.real) { try { $("#pv").currentTime = P.t; } catch (e) {} }
     paintTime();
     showScrub();
     showCtl();
@@ -641,8 +794,9 @@
   /* 当前集之后还有没有下一集 */
   function nextOf(it, ep) {
     if (!it || it.kind !== "series" || !ep) return null;
-    const n = CATALOG.episodeTpl.find((e) => e.no === ep.no + 1);
-    return n && n.no <= it.eps ? n : null;
+    const d = DETAILS[it.id];
+    if (!d) return null;
+    return d.eps.find((e) => e.no === ep.no + 1) || null;
   }
 
   function buildSheetRows(it, ep) {
@@ -878,7 +1032,8 @@
       }
       if (F.zone === "detail") { dbtns[F.det].click(); return; }
       if (F.zone === "deps") {
-        const ep = CATALOG.episodeTpl[F.dep];
+        const d = DETAILS[detailItem && detailItem.id];
+        const ep = d && d.eps[F.dep];
         playItem(detailItem, ep);
         return;
       }
@@ -985,21 +1140,15 @@
 
   /* ======================= 对外接口（接后端时用） ======================= */
   window.ATV = {
-    /** 打开播放器。opt = {id,title,subtitle,duration,src}；有 src 就切到真视频 */
+    /** 打开播放器。opt = {id,title,subtitle,duration,year,colors,src}；有 src 直接播 m3u8 */
     play(opt) {
       opt = opt || {};
-      const it = { id: opt.id || "custom", title: opt.title || "未命名", year: opt.year || 2026,
-        colors: opt.colors || ["#0a2b34", "#175d63"], dur: opt.duration || 3120 };
+      const it = { id: opt.id || "custom", title: opt.title || "未命名", year: opt.year || 0,
+        kind: "movie", colors: opt.colors || ["#0a2b34", "#175d63"], dur: opt.duration || 0, progress: 0, eps: 1 };
+      ITEMS[it.id] = ITEMS[it.id] || it;
       openPlayer(it, null);
-      if (opt.src) {
-        const v = $("#pv");
-        $("#mock").style.display = "none";
-        v.hidden = false;
-        v.src = opt.src;
-        v.play().catch(() => {});
-        P.playing = !v.paused;
-        paintToggle();
-      }
+      P.dur = opt.duration || 0;
+      if (opt.src) startVideo(opt.src, 0);
       if (opt.subtitle) $("#pSub").textContent = opt.subtitle;
       return true;
     },
@@ -1010,26 +1159,48 @@
     hero(i) { setHero(i); },
     /** 搜索并出结果（不抢焦点） */
     search(q) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); setTab("search"); searchState.q = q || ""; const inp = $("#sInput"); if (inp) inp.value = searchState.q; renderSearch(); },
+    /** 打开详情（调试/自测用） */
+    detail(id) { const it = ITEMS[id] || CATALOG.items.find((x) => x.id === String(id)); if (it) openDetail(it); },
     list: () => LIST.slice(),
-    state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, zone: F.zone, tab: currentTab, hero: heroIndex,
+    items: () => CATALOG.items.slice(),
+    state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, real: P.real, zone: F.zone, tab: currentTab, hero: heroIndex,
       ep: P.ep && P.ep.no, epT: P.ep ? Math.round(P.t) : null, subs: psState.subs, audio: psState.audio })
   };
 
   /* ======================= 启动 ======================= */
-  function boot() {
+  async function loadHome() {
+    const r = await fetch("/json/appletv/home", { cache: "no-store" });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || "目录读取失败");
+    (j.items || []).forEach(toItem);
+    const mapRow = (row) => ({ title: row.title, items: (row.items || []).map((x) => ITEMS[x.id] || toItem(x)).filter(Boolean) });
+    HOME.watch = (j.watch || []).map(mapRow);
+    HOME.store = (j.store || []).map(mapRow);
+    HEROES = (j.hero || []).map((x) => toItem(x)).filter(Boolean);
+    applyProgress();
+    renderDots();
+  }
+
+  async function boot() {
+    try { await loadHome(); }
+    catch (e) { toast("片源加载失败：" + (e.message || e)); }
+
     buildRails("watch");
+    setHero(0);
+    startHeroTimer();
     F.zone = "nav"; F.nav = 0;
     paint();
     setTimeout(() => {
       const sp = $("#splash");
+      if (!sp) return;
       sp.classList.add("out");
       setTimeout(() => sp.remove(), 500);
     }, 620);
 
     /* 调试入口：?player=1 直接进播放器，?detail=1 直接开详情，?tab=search&q=山海，?focus=rail:1:2 定点（截图/自测用） */
     const q = new URLSearchParams(location.search);
-    if (q.get("player")) setTimeout(() => playItem(HEROES[heroIndex], HEROES[heroIndex].kind === "series" ? CATALOG.episodeTpl[0] : null), 900);
-    if (q.get("detail")) setTimeout(() => openDetail(CATALOG.items[0]), 900);
+    if (q.get("player") && HEROES.length) setTimeout(() => playItem(HEROES[heroIndex], null), 900);
+    if (q.get("detail") && CATALOG.items.length) setTimeout(() => openDetail(ITEMS[q.get("id")] || CATALOG.items[0]), 900);
     if (q.get("tab")) setTimeout(() => { window.ATV.tab(q.get("tab")); if (q.get("q")) window.ATV.search(q.get("q")); }, 700);
     if (q.get("hero") != null) setTimeout(() => setHero(+q.get("hero")), 500);
     const fz = (q.get("focus") || "").split(":");
