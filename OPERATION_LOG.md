@@ -537,3 +537,5 @@
 - 契约/说明同步：`module_shell_contract.md` §3.5 与版本记录改为“每次进入都播放”，补 `#winBoot`；`module_music_contract.md` 新增 §6.27 记录跨模块依赖；`README.md` 更新音乐启动与 Windows 桌面返回说明。
 - 实测（WebView2 1920×1080）：音乐启动屏 0.1s `on`、进度 2→280px（2.0s 满）、2.2s 加 `out`、约 2.68s 移除；`backHome()` 后再进 0.15s 重新 `on`、进度 15px；Windows 遮罩在 mock `/json/minimize` 下 0.2s `on`、2.75s 隐藏且仅调用一次。
 - 证据：`test-script/shots/music-boot-reenter.png`、`win-boot-progress.png`；脚本 `test-script/boot-animation-check.py`。
+- 提交：`78c4c7f feat(shell): 每次进音乐启动动画并补回 Windows 启动屏`。
+- 云端推送：`git push github feature/apple-tv` 失败，`Recv failure: Connection was reset`；提交仅保存在本地 `feature/apple-tv`。
