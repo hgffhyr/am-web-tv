@@ -205,7 +205,10 @@ class AMTV
                 FormBorderStyle = FormBorderStyle.Sizable;
                 StartPosition = FormStartPosition.CenterScreen;
                 MinimumSize = new Size(960, 600);
+                /* 每次启动一律最大化（用户明确要求）：不记忆上次的位置/尺寸，
+                   也不恢复"上次是窗口态"；点了还原按钮也不影响下次启动 */
                 WindowState = FormWindowState.Maximized;
+                Shown += delegate { try { WindowState = FormWindowState.Maximized; } catch { } };
             }
             else
             {
