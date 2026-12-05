@@ -174,8 +174,19 @@
 - 实测 1920×1080：`#backBtn` 布局盒 `88×60`、圆角 `30px`；hover 时 `background=rgb(255,255,255)`、`color=rgb(23,23,26)`、`transform=scale(1.05)`；`最近喜欢` 页标题与曲目列表不受影响。
 - 证据：`test-script/shots/back-pill-recent.png`、`test-script/shots/back-pill-hover.png`；版本 `style.css?v=63`。
 
+## 6.18 所有横向货架增加左右胶囊（2026-12-06 补）
+- `renderShelves()` 给每个非 `stack` 货架的 `.shelf-head` 末尾追加 `.shelf-nav`：两颗 44×30、圆角 15px 的胶囊，分别放左/右 chevron SVG（`data-dir="-1"` / `"1"`），鼠标点击只滚动当前 `.row`。
+- `shelfScrollRange()` 取 `min(0, clientWidth - scrollWidth)`；`scrollShelfBy()` 每次按视口宽度 80% 平移，夹在 `max..0`；有 `ScrollEngine` 走弹簧，没有则直接写 `translate3d`。
+- `syncShelfNav()` 根据当前 target 设置左右禁用态；`syncShelfNavs()` 在 `paint()` 与首帧渲染后执行；行不溢出时整组 `hidden`。
+- 点击胶囊 `preventDefault()` + `stopPropagation()`，不改 `state.row/col`、不移动白色焦点，键盘/遥控器原路径不变。
+- 初始 `推荐歌单/新歌速递/官方榜单/我的歌单/每日推荐` 都显示胶囊；左键初始禁用，点右键后左键启用。实测首行右移 `-1459px`，焦点仍是原卡片。
+- 版本：`app.js?v=86`、`style.css?v=64`；证据：`test-script/shots/shelf-capsules.png`、`test-script/shots/shelf-capsules-scrolled.png`。
+
 ## 7. 版本记录
-- 2026-12-06 当前（返回按钮胶囊）
+- 2026-12-06 当前（横向货架胶囊）
+  - 每个横向货架标题右侧新增左右两颗 44×30 胶囊，用左/右 chevron 图标；点击按 80% 视口平滑滚动当前行，边界禁用，不移动焦点
+  - `app.js?v=86`、`style.css?v=64`；证据：`shelf-capsules.png`、`shelf-capsules-scrolled.png`
+- 2026-12-06（返回按钮胶囊）
   - 右上角 `#backBtn` 从 52px 圆钮改成 88×60 胶囊，悬停变成主页键同款白底黑图标；点击仍按 `goBack()` 层级回退；`style.css?v=63`
   - 证据：`back-pill-recent.png`、`back-pill-hover.png`
 - 2026-12-06（详情曲目滚轮）

@@ -308,7 +308,18 @@
          不能继续沿用原始 j，否则鼠标 hover 会指到不存在的行。 */
       var sj = rowIndex++;
       html += '<section class="shelf">';
-      html += '<div class="shelf-head"><h2>' + esc(s.title) + '</h2><span>' + esc(s.note || "") + '</span></div>';
+      html += '<div class="shelf-head"><h2>' + esc(s.title) + '</h2><span>' + esc(s.note || "") + '</span>';
+      if (!s.stack) {
+        html += '<div class="shelf-nav">' +
+          '<button class="navCap" data-dir="-1" tabindex="-1" aria-label="向左滚动">' +
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 4 7 12l8 8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '</button>' +
+          '<button class="navCap" data-dir="1" tabindex="-1" aria-label="向右滚动">' +
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4l8 8-8 8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '</button>' +
+        '</div>';
+      }
+      html += '</div>';
       if (s.stack) {
         /* 竖排歌单：一首一行（搜索结果用），上下键换歌 */
         html += '<div class="stack" data-shelf="' + sj + '">';
@@ -329,6 +340,7 @@
       if (img) applyTint(img, card);
     });
     buildRows();
+    requestAnimationFrame(syncShelfNavs);
   }
 
   function buildRows() {
@@ -340,6 +352,48 @@
       $$(".trow", st).forEach(function (el) { rows.push([el]); });
     });
   }
+
+  /* 每条横向货架右上角的两颗胶囊：只滚这一行，不移动焦点和整页 */
+  function shelfScrollRange(rowEl) {
+    return Math.min(0, rowEl.clientWidth - rowEl.scrollWidth);
+  }
+  function syncShelfNav(rowEl) {
+    var shelf = rowEl && rowEl.closest ? rowEl.closest(".shelf") : null;
+    var nav = shelf && $(".shelf-nav", shelf);
+    if (!nav) return;
+    var max = shelfScrollRange(rowEl);
+    nav.hidden = max >= -2;
+    var s = rowScrolls.get(rowEl);
+    var cur = s ? s.target() : parseFloat(rowEl.dataset.tx || "0");
+    var prev = $('[data-dir="-1"]', nav), next = $('[data-dir="1"]', nav);
+    if (prev) prev.disabled = cur >= -1;
+    if (next) next.disabled = cur <= max + 1;
+  }
+  function syncShelfNavs() {
+    $$("#inner .shelf .row").forEach(syncShelfNav);
+  }
+  function scrollShelfBy(rowEl, dir) {
+    var max = shelfScrollRange(rowEl);
+    var s = rowScroll(rowEl);
+    var cur = s ? s.target() : parseFloat(rowEl.dataset.tx || "0");
+    var step = Math.max(220, Math.round(rowEl.clientWidth * 0.8));
+    var next = Math.max(max, Math.min(0, cur - dir * step));
+    if (next === cur) { syncShelfNav(rowEl); return; }
+    rowEl.dataset.tx = next;
+    if (s) s.setTarget(next);
+    else rowEl.style.transform = "translate3d(" + next + "px,0,0)";
+    syncShelfNav(rowEl);
+  }
+  inner.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest(".shelf-nav .navCap");
+    if (!btn) return;
+    var shelf = btn.closest(".shelf");
+    var rowEl = shelf && $(".row", shelf);
+    if (!rowEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    scrollShelfBy(rowEl, btn.dataset.dir === "-1" ? -1 : 1);
+  });
 
   /* ---------------- 焦点 ---------------- */
   function clearFocus() { $$(".focus").forEach(function (e) { e.classList.remove("focus"); }); }
@@ -521,6 +575,7 @@
     if (!el) return;
     el.classList.add("focus");
     if (state.row > 0 && !noGridScroll) keepVisible(el);
+    syncShelfNavs();
   }
 
   /* 焦点滚动（TV 式：按布局位置算目标，不受动画中间态影响）

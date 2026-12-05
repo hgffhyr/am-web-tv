@@ -423,3 +423,14 @@
 - 点击仍走 `goBack()`；资料库页退回 Apple Music「现在收听」主页。
 - 自测（`/music?embed=1&view=library`，点「最近喜欢」）：`#backBtn` 盒 `88×60`、圆角 `30px`；hover `background=rgb(255,255,255)`、`color=rgb(23,23,26)`、`transform=scale(1.05)`；列表内容不偏移。
 - 证据：`test-script/shots/back-pill-recent.png`、`test-script/shots/back-pill-hover.png`
+
+## 2026-12-06 当前 所有横向货架加左右胶囊
+- 用户截图红圈标出「推荐歌单」「新歌速递」右上角，要求所有可左右移动的位置都加左右胶囊，用给的左箭头图标。
+- `public/app.js`：`renderShelves()` 在每个非 `stack` 货架的 `.shelf-head` 加 `.shelf-nav` 两颗 44×30 胶囊，左/右 chevron SVG；新增 `shelfScrollRange()`、`syncShelfNav()`、`syncShelfNavs()`、`scrollShelfBy()`；点击只平移当前 `.row`，按 80% 视口步进，边界禁用，不改变焦点。
+- `public/style.css`：`.shelf-nav` 右对齐；`.navCap` 胶囊底、hover 白底黑图标、disabled 22% 透明；`.shelf-nav[hidden]` 不占位。
+- `public/index.html`：`app.js?v=85 → 86`、`style.css?v=63 → 64`。
+- 自测（headless Edge + CDP，`/music?embed=1`）：
+  - 5 个横向货架都出现两颗胶囊；初始左禁用、右可用。
+  - 点首行右键：row `dataset.tx=-1459`、transform `-1458.48px`，左键启用、右键仍可用，焦点仍是原 `card focus`。
+  - 不溢出时整组隐藏；点击不触发卡片打开。
+- 证据：`test-script/shots/shelf-capsules.png`、`test-script/shots/shelf-capsules-scrolled.png`
