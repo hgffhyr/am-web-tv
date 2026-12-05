@@ -119,7 +119,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .shelf-head h2{font-size:30px;font-weight:600;margin:0;color:rgba(255,255,255,.88);letter-spacing:-.2px}
 .shelf-head span{font-size:15px;color:var(--dim)}
 /* 横向货架右上角：左右各一颗胶囊，和主页键同一套白底反馈 */
-.shelf-nav{margin-left:auto;display:flex;align-items:center;gap:14px;align-self:center}
+.shelf-nav{margin-left:auto;margin-right:96px;display:flex;align-items:center;gap:14px;align-self:center}
 .shelf-nav[hidden]{display:none}
 .navCap{width:44px;height:30px;padding:0;border:0;border-radius:15px;cursor:pointer;
   display:grid;place-items:center;color:rgba(255,255,255,.78);
@@ -627,7 +627,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #backBtn:focus-visible{outline:none;background:#fff;color:#17171a;
   box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(52,193,174,.92),0 8px 24px rgba(0,0,0,.3)}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--dim);letter-spacing:.1em}
-#hint{position:absolute;right:96px;bottom:26px;font-size:13px;color:rgba(255,255,255,.24);text-align:right;line-height:1.7;pointer-events:none}
+#hint{position:absolute;right:240px;bottom:26px;font-size:13px;color:rgba(255,255,255,.24);text-align:right;line-height:1.7;pointer-events:none}
 #hint:empty{display:none}
 
 /* 回桌面时整页淡出，别硬切 */

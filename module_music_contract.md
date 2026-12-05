@@ -233,7 +233,17 @@
 - 实测 1920×1080：空闲 4s 后 `#player` 为 `on settled collapsed`、`#p-ctrl opacity 0/pointer-events none`、`#backBtn` 无 `.on/opacity 0/visibility hidden`；鼠标移到 `(520,810)` 后两者一起恢复；进全屏歌词等 4s，返回键仍 `opacity 1/visible`。
 - 版本：`app.js?v=92`；证据：`test-script/shots/player-idle-back-hidden.png`、`player-idle-back-shown.png`、`player-idle-back-lyrics.png`；脚本 `test-script/player-idle-back-check.py`。
 
+## 6.26 横向货架左右胶囊左移到内容右边线（2026-12-06 补）
+- 用户圈出「推荐歌单」右侧左右胶囊，要求往左来一点；原 `.shelf-nav` 贴屏幕右缘，和卡片右边线差 96px。
+- `.shelf-nav` 增加 `margin-right:96px`，右边缘和 `.row` 可见卡片右边线对齐：1920×1080 下盒 `[1722,y,102,30]`，右边缘 `1824`，不再贴 `1920`。
+- 底部 `#hint` 仍在右下，胶囊左移后会压住提示，所以 `#hint` 的 `right` 从 `96px` 调到 `240px`；提示仍靠右下，只是避让胶囊。
+- 实测 1920×1080：所有货架胶囊右边缘 `1824`；`#hint` 盒 `[1529,1032,151,22]`，和胶囊左边缘 `1722` 间隔 42px，无重叠。
+- 版本：`style.css?v=72`；证据：`test-script/shots/shelf-nav-final.png`；脚本 `test-script/shelf-nav-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（货架胶囊左移）
+  - `.shelf-nav` 右移 96px 内缩，和卡片右边线对齐；`#hint` 左移避让；所有货架生效
+  - 版本 `style.css?v=72`；证据：`shelf-nav-final.png`
 - 2026-12-06 当前（普通播放页返回键随栏收起）
   - 3s 空闲时右上角返回键和左下角控制栏一起收起；鼠标移动一起恢复；全屏歌词返回键仍常驻
   - 版本 `app.js?v=92`；证据：`player-idle-back-hidden.png`、`player-idle-back-shown.png`、`player-idle-back-lyrics.png`

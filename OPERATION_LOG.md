@@ -521,3 +521,11 @@
 - `public/index.html`：`app.js?v=91 → 92`。
 - 实测 1920×1080：空闲 4s，`#player=on settled collapsed`、`#p-ctrl opacity 0/pointer-events none`、`#backBtn` 无 `.on/opacity 0/visibility hidden`；鼠标移到 `(520,810)` 后两者恢复；全屏歌词 4s 后返回键仍 `opacity 1/visible`。
 - 证据：`test-script/shots/player-idle-back-hidden.png`、`player-idle-back-shown.png`、`player-idle-back-lyrics.png`；脚本 `test-script/player-idle-back-check.py`。
+
+## 2026-12-06 当前 横向货架左右胶囊左移
+- 用户圈出推荐歌单右侧左右胶囊，要求往左来一点。
+- `public/style.css`：`.shelf-nav` 增加 `margin-right:96px`，胶囊右边缘和内容卡片右边线对齐；1920×1080 下从贴屏幕右缘 `1920` 内缩到 `1824`。
+- 因底部 `#hint` 也在右下，胶囊左移后会压住提示；`#hint` 的 `right` 从 `96px` 调到 `240px` 避让。
+- `public/index.html`：`style.css?v=69 → 72`。
+- 实测：所有货架胶囊盒 `[1722,y,102,30]`、右边缘 `1824`；`#hint` 盒 `[1529,1032,151,22]`，和胶囊间隔 42px。
+- 证据：`test-script/shots/shelf-nav-final.png`；脚本 `test-script/shelf-nav-check.py`。
