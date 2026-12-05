@@ -1,0 +1,15 @@
+import os, time
+os.environ.setdefault("CDP_PORT", "9222")
+os.environ.setdefault("APP_BASE", "http://127.0.0.1:8787")
+from e2e_cdp import CDP
+c = CDP()
+c.cmd("Page.bringToFront")
+c.ev("backHome()")
+time.sleep(1.0)
+c.ev("openApp('Apple Music')")
+time.sleep(0.4)
+print("reenter 0.4 boot:", repr(c.ev("document.getElementById('musicBoot').className")), "| host:", c.ev("document.getElementById('appHost').className"))
+time.sleep(1.0)
+print("reenter 1.4 boot:", repr(c.ev("document.getElementById('musicBoot').className")), "| host:", c.ev("document.getElementById('appHost').className"))
+print("frame:", c.ev("""(function(){var d=document.getElementById('appFrame').contentDocument;return JSON.stringify({url:d.URL,cards:d.querySelectorAll('.card').length})})()"""))
+c.shot("shell-music-boot-reenter")

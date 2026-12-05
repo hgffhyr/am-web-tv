@@ -434,3 +434,11 @@
   - 点首行右键：row `dataset.tx=-1459`、transform `-1458.48px`，左键启用、右键仍可用，焦点仍是原 `card focus`。
   - 不溢出时整组隐藏；点击不触发卡片打开。
 - 证据：`test-script/shots/shelf-capsules.png`、`test-script/shots/shelf-capsules-scrolled.png`、`shelf-capsules-hover.png`
+
+## 2026-12-06 当前 首次进 Apple Music 启动动画
+- 用户追加「第一次进音乐要有启动动画」。
+- `public/home.html`：新增 `#musicBoot` 全屏启动屏（`z-index:65`，深色底 + 红色渐变 Apple Music 图标 + 白色字标）；图标 `.86→1` 缓出、字标延迟上浮，离开时整体 `scale(1.04)` + 420ms 淡出；`prefers-reduced-motion` 下只保留极短淡入淡出。
+- `openMusic()`：本页生命周期第一次进音乐时先 `musicBootStart()`，等 `/music` 的 `am-ready`（900ms 兜底）后 `appHostShow(host, true)`，启动屏再淡出；`musicBooted` 只记一次，回桌面再进不重播；`backHome()` 调 `musicBootCancel()`，启动中退出会立即摘掉遮罩。
+- `appHostShow(host, simple)` 新增 `simple` 分支：启动屏盖着时壳只走 `.on` 的 200ms 淡入，不播 420ms 入场，避免启动屏与壳同时半透明叠出中间发黑。
+- 自测（WebView2 实机 1920×1080，`/` → 点 Apple Music）：0.4s `#musicBoot=on`、`#appHost=on waiting`；1.4s 启动屏已移除、音乐主页 31 张卡片；回桌面再进 `#musicBoot` 为空、`#appHost=on entering`，不重播。
+- 证据：`test-script/shots/shell-music-boot-in.png`、`shell-music-boot-after.png`、`shell-music-boot-reenter.png`

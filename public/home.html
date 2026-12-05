@@ -510,6 +510,37 @@
   html.nocursor, html.nocursor *, body.nocursor, body.nocursor *{ cursor: none !important; }
   #appHost iframe{ width:100%; height:100%; border:0; display:block; background:#000; }  /* 实拍壁纸偏亮，给左上角时钟和底部图标条压一点底 */
   #appHost #toolFrame{ position:absolute; inset:0; z-index:3; }   /* 设置类页面盖在音乐之上 */
+  /* 第一次进 Apple Music 的启动屏：先盖住加载，等首帧好了再淡出 */
+  #musicBoot{ position:fixed; inset:0; z-index:65; display:grid; place-items:center;
+    background:radial-gradient(calc(520 * var(--u)) calc(520 * var(--u)) at 50% 46%, rgba(250,45,72,.14), transparent 70%), #000;
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .18s ease, visibility 0s linear .18s; }
+  #musicBoot.on{ opacity:1; visibility:visible; pointer-events:auto;
+    transition:opacity .18s ease, visibility 0s linear 0s; }
+  #musicBoot.out{ opacity:0; }
+  .mbInner{ display:flex; flex-direction:column; align-items:center; gap:calc(22 * var(--u)); transform:translateY(calc(-6 * var(--u))); }
+  .mbMark{ position:relative; width:calc(108 * var(--u)); height:calc(108 * var(--u));
+    border-radius:calc(26 * var(--u)); background:linear-gradient(145deg,#ff5b75 0%,#fa2d48 46%,#e9153e 100%);
+    display:grid; place-items:center; color:#fff;
+    box-shadow:0 calc(22 * var(--u)) calc(50 * var(--u)) rgba(250,45,72,.26),
+      inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.28);
+    opacity:0; transform:scale(.86) translateY(calc(10 * var(--u))); }
+  .mbMark::after{ content:""; position:absolute; inset:0; border-radius:inherit;
+    background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 48%); pointer-events:none; }
+  .mbMark svg{ width:calc(58 * var(--u)); height:calc(58 * var(--u)); fill:currentColor; position:relative; z-index:1; }
+  .mbName{ font-size:calc(22 * var(--u)); font-weight:600; letter-spacing:-.02em; color:#fff;
+    opacity:0; transform:translateY(calc(8 * var(--u))); }
+  #musicBoot.on .mbMark{ animation:mbMarkIn .72s cubic-bezier(.22,1,.36,1) forwards; }
+  #musicBoot.on .mbName{ animation:mbNameIn .55s cubic-bezier(.22,1,.36,1) .16s forwards; }
+  #musicBoot.out .mbInner{ animation:mbOut .42s cubic-bezier(.42,0,1,1) forwards; }
+  @keyframes mbMarkIn{ from{opacity:0;transform:scale(.86) translateY(calc(10 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes mbNameIn{ from{opacity:0;transform:translateY(calc(8 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes mbOut{ to{opacity:0;transform:scale(1.04)} }
+  @media (prefers-reduced-motion: reduce){
+    #musicBoot, #musicBoot.on, #musicBoot.out{ transition-duration:.01ms; }
+    #musicBoot.on .mbMark, #musicBoot.on .mbName, #musicBoot.out .mbInner{ animation:none; }
+    #musicBoot.on .mbMark, #musicBoot.on .mbName{ opacity:1; transform:none; }
+  }
   .wall::after{ content:""; position:absolute; inset:0; pointer-events:none;
     background:
       linear-gradient(104deg, rgba(0,0,0,.46) 0%, rgba(0,0,0,.22) 26%, rgba(0,0,0,0) 52%),
@@ -784,6 +815,14 @@ addEventListener('keydown', function (e) {
 </head>
 <body>
 <div id="appHost"><iframe id="appFrame" title="Apple Music"></iframe></div>
+<div id="musicBoot" aria-hidden="true">
+  <div class="mbInner">
+    <div class="mbMark">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"/></svg>
+    </div>
+    <div class="mbName">Apple Music</div>
+  </div>
+</div>
 <!-- 设置类页面挂在这里（同一个 document，共用下面那层壁纸） -->
 <div id="view"></div>
 
@@ -2852,7 +2891,7 @@ function appHostPrepare(host){
   host.classList.remove('entering');
   host.classList.add('on', 'waiting');
 }
-function appHostShow(host){
+function appHostShow(host, simple){
   if (!host.classList.contains('waiting') && host.classList.contains('entering')) return;
   /* 告诉页面"壳已经重新显示"：音乐页退场时给 #stage 加了淡出，
      必须等这一刻再撤，早了会在缩小的壳里闪一帧主页 */
@@ -2864,8 +2903,54 @@ function appHostShow(host){
   host.classList.remove('waiting', 'entering');
   void host.offsetWidth;          /* 让上一次的动画先落地，class 重新起播 */
   if (reduce) return;
+  /* 启动屏盖着的时候走 .on 自带的 200ms 淡入即可：
+     启动屏 420ms 淡出，壳在 200ms 就满，不会叠出中间发黑 */
+  if (simple) return;
   host.classList.add('entering');
   host._inT = setTimeout(() => host.classList.remove('entering'), 460);
+}
+
+let musicBooted = false, musicBootTimer = 0, musicBootOutTimer = 0;
+
+/* 首次进音乐：启动屏先盖住 iframe 的加载，首帧好了再整体淡出
+   只在本页生命周期第一次进音乐时播放；回桌面再进不重播 */
+function musicBootStart(){
+  if (musicBooted) return 0;
+  const el = document.getElementById('musicBoot');
+  if (!el) return 0;
+  clearTimeout(musicBootTimer);
+  clearTimeout(musicBootOutTimer);
+  el.classList.remove('on', 'out');
+  void el.offsetWidth;
+  el.classList.add('on');
+  el.setAttribute('aria-hidden', 'false');
+  return Date.now();
+}
+function musicBootFinish(startedAt){
+  if (musicBooted) return;
+  const el = document.getElementById('musicBoot');
+  if (!el){ musicBooted = true; return; }
+  /* 至少留 900ms 给启动动画，别首帧一好就闪走 */
+  const wait = Math.max(0, 900 - (Date.now() - startedAt));
+  clearTimeout(musicBootTimer);
+  musicBootTimer = setTimeout(() => {
+    el.classList.add('out');
+    clearTimeout(musicBootOutTimer);
+    musicBootOutTimer = setTimeout(() => {
+      el.classList.remove('on', 'out');
+      el.setAttribute('aria-hidden', 'true');
+      musicBooted = true;
+    }, 460);
+  }, wait);
+}
+function musicBootCancel(){
+  clearTimeout(musicBootTimer);
+  clearTimeout(musicBootOutTimer);
+  const el = document.getElementById('musicBoot');
+  if (el){
+    el.classList.remove('on', 'out');
+    el.setAttribute('aria-hidden', 'true');
+  }
 }
 
 function openMusic(){
@@ -2879,17 +2964,26 @@ function openMusic(){
   const curSrc = fr.getAttribute('src') || '';
   const onMusic = /\/music(?:[?#]|$)/.test(curSrc);
   const first = !curSrc || !onMusic;
+  const bootAt = musicBootStart();
   appHostPrepare(host);
   if (first){
     /* 第一次进：等音乐页自己报"首帧画完了"（/music 那边 postMessage('am-ready')），
-       报之前壳保持透明，屏幕上还是桌面+推进中的磁贴，不会闪一块黑 */
+       报之前壳保持透明，启动屏盖在上面；报之后启动屏淡出，露出应用 */
     let done = false;
-    const go = () => { if (done) return; done = true; appReadyWait = null; appHostShow(host); };
+    const go = () => {
+      if (done) return;
+      done = true;
+      appReadyWait = null;
+      if (!host.classList.contains('waiting')) return;   /* 等待期间已经回桌面：不要再把壳盖上来 */
+      appHostShow(host, !!bootAt);
+      if (bootAt) musicBootFinish(bootAt);
+    };
     appReadyWait = go;
     fr.src = '/music?embed=1';
     setTimeout(go, 900);           /* 万一消息丢了也别卡住 */
   } else {
-    appHostShow(host);
+    appHostShow(host, !!bootAt);
+    if (bootAt) setTimeout(() => musicBootFinish(bootAt), 120);   /* 已加载过但首次启动屏被中断：补一次短启动 */
   }
   syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
@@ -3053,6 +3147,7 @@ window.amHome = function(){ backHome(); };
 function backHome(){
   const host = document.getElementById('appHost');
   if (!anyAppOn()) return;
+  musicBootCancel();
   /* 还在等首帧就退出：把等待作废，否则那个回调回来会把壳又盖上来 */
   appReadyWait = null;
   clearTimeout(host._inT);

@@ -60,6 +60,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - 编译：`csc /target:winexe /out:build\AM-TV.exe /win32icon:app.ico /resource:build\splash.png,splash.png …`，`splash.png` 以 `splash.png` 为资源名嵌入，运行时用 `Assembly.GetManifestResourceStream("splash.png")` 取
 - 图标唯一来源是 `tools/make-icon.ps1`（配色常量 + 拱形贝塞尔），产物 `app.ico` 与 `build/splash.png`；换图标请改脚本重跑，再重编译两个 exe
 - 过渡层不抢焦点（`WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST`），不进任务栏；页面/音乐模块不要自己做启动遮罩
+- 例外：应用内首次进 Apple Music 的启动屏由主页 `#musicBoot` 负责，不是启动器 `SplashForm`；只在本页生命周期第一次进音乐时播放，回桌面再进不重播
 
 ## 4. 全局变量
 - 端口：`PortApi=3000`、`PortWeb=8787`、控制口 `8788`（均只读约定，改动需同步本文档）
@@ -87,6 +88,12 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 当前（首次进 Apple Music 启动动画）
+  - `public/home.html` 新增 `#musicBoot` 启动屏：深色底 + 红色渐变 Apple Music 图标 + 字标；图标 `.86→1`、字标延迟上浮，首帧就绪后整体 420ms 淡出。
+  - `openMusic()` 首次进入时先 `musicBootStart()`，等 `/music` 的 `am-ready`（失败兜底 900ms）后 `appHostShow(host, true)`；壳在启动屏后面 200ms 淡入，避免双层淡出叠出中间发黑。
+  - `musicBooted` 只在本页生命周期记一次：回桌面再进不重播；启动屏被返回中断时 `musicBootCancel()` 立即摘掉，不挡桌面。
+  - 实测（WebView2 实机，1920×1080）：0.4s `#musicBoot.on`、`#appHost.on.waiting`；1.4s 启动屏已移除、音乐主页 31 张卡片；回桌面再进 `#musicBoot` 为空、`#appHost.on.entering`，不重播。
+  - 证据：`test-script/shots/shell-music-boot-in.png`、`shell-music-boot-after.png`、`shell-music-boot-reenter.png`
 - 2026-12-06 当前（桌面磁贴点击与悬停音效）
   - `#hSub` 文案由「按下 Enter 打开」改为「点击打开」
   - 鼠标移到新磁贴、焦点实际变化时调用 `sndMove()`；同一磁贴内移动不重复响

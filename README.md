@@ -257,6 +257,7 @@ start.bat / stop.bat      一键启停
 - 音乐应用里在应用首页按 Esc / 退格 → 回到桌面，焦点自动落在 Apple Music 磁贴上
 - 播放页 → 退格回应用首页 → Esc 回桌面，两级返回
 - 音乐应用用 iframe 驻留在桌面里（`#appHost`），回桌面只是隐藏、不卸载，**音乐继续播放**；再点磁贴秒回，不重看启动屏
+- 本页第一次点 Apple Music 会先播启动屏（深色底 + Apple Music 图标/字标，至少 900ms），`/music` 首帧 `am-ready` 后 420ms 淡出，不会闪黑；回桌面再进不重播
 - 应用内按返回键 → `postMessage('am-home')` → 桌面接管焦点并落回 Apple Music 磁贴
 
 ## 性能
