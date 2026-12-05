@@ -325,3 +325,8 @@
 - 状态机同步：当前栈顶是 `music.lib.content` 时 `FSM.sync("i"+idx,...)`，否则 `fsmAlign()` 压入内容层；实测 hover 第 7 张后按 → 焦点到第 8 张。
 - 自测（1920×1080 headless，dev 8791，156 张专辑）：初始焦点 `lcat on focus:专辑`；鼠标移到第二排第 2 张（data-li=6）后焦点 `lcard`、左侧 `.focus` 数量 0、`#l-grid` transform 仍 `translate(0px, 0px)`；按 → 到 data-li=7。
 - 版本：`app.js?v=83`；证据：`test-script/shots/lib-hover-focus.png`。
+## 2026-12-06 00:50 重打并安装资料库磁铁版
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `2F3A04EBFFF286AC1E9C166B6062249F8B3A35AD005F16FC1B9F83770940E34C`；payload 含 `app.js?v=83` 与 `libHoverAt()`。
+- 覆盖安装并重启后实机 WebView2 复测（1920×1080，8787，156 张专辑）：初始焦点仍 `lcat on focus`；鼠标移到第二排第 2 张（data-li=6）后焦点到 `lcard`，`#l-grid` transform 保持 `translate(0px, 0px)`，无异常。
+- 证据：`test-script/shots/lib-hover-focus-live.png`。
