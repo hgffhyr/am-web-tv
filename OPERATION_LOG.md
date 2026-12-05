@@ -20,6 +20,8 @@
 | 16:35 | 复制运行资源 | 从旧目录复制 `node.exe`、`build/lib`、`build/splash.png`、`netease/node_modules` | 新目录可独立编译运行，资源不纳入 git |
 | 16:36 | 配置 VS Code | 新建 `.vscode/tasks.json`、`.vscode/launch.json` | `build: AM-TV` 任务 + `run: server` + WebView2 调试配置 |
 | 16:37 | 本地编译 | 按任务同参数执行 `csc` | 成功，`build/AM-TV.exe` 94,720 字节，附带 pdb |
+| 16:31 | 切换本地服务 | 停旧服务 pid 1164，启动新仓库 `node.exe server.js` | 新服务 pid 18752，`/json/appletv/home` 返回 200 |
+| 16:32 | 页面验证 | Edge 无头 1920×1080 截 `build/atv-local-verify.png` | 首屏回主视觉，左侧 3.6vw 留白完整，第一列海报未被裁 |
 
 ## 失败记录
 
