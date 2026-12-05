@@ -226,7 +226,17 @@
 - 实测 1920×1080：进播放页等 4.5s，`#player` 为 `on settled collapsed`、`#p-ctrl` 为 `opacity 0 / pointer-events none`；鼠标移到 `(520,810)` 空白区，`#player` 去掉 collapsed，`#p-ctrl` 为 `opacity 1 / pointer-events auto`，进度条和五键重新出现。
 - 版本：`app.js?v=91`；证据：`test-script/shots/player-controls-after-mouse.png`；脚本 `test-script/player-controls-mouse-check.py`。
 
+## 6.25 普通播放页返回键随控制栏一起收起（2026-12-06 补）
+- 问题：普通播放页 `syncBackBtn()` 对 `state.mode === "player"` 一律显示，3s 空闲只收 `.bar/.ctrl/.ico`，右上角 `#backBtn` 单独留着，和左下角控制栏不一致。
+- 增加 `playerIdle = state.mode === "player" && state.zone !== "lyrics" && state.collapsed`；`show = lyricsOnly || (!playerIdle && ...)`。普通播放页控制栏收起时 `#backBtn` 也摘 `.on`，`aria-hidden=true`。
+- 鼠标移动时 `playerHover()` 先取消 collapsed，`paint()` 重新显示控制栏和返回键；全屏歌词仍由 `lyricsOnly` 常驻，不受影响。
+- 实测 1920×1080：空闲 4s 后 `#player` 为 `on settled collapsed`、`#p-ctrl opacity 0/pointer-events none`、`#backBtn` 无 `.on/opacity 0/visibility hidden`；鼠标移到 `(520,810)` 后两者一起恢复；进全屏歌词等 4s，返回键仍 `opacity 1/visible`。
+- 版本：`app.js?v=92`；证据：`test-script/shots/player-idle-back-hidden.png`、`player-idle-back-shown.png`、`player-idle-back-lyrics.png`；脚本 `test-script/player-idle-back-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（普通播放页返回键随栏收起）
+  - 3s 空闲时右上角返回键和左下角控制栏一起收起；鼠标移动一起恢复；全屏歌词返回键仍常驻
+  - 版本 `app.js?v=92`；证据：`player-idle-back-hidden.png`、`player-idle-back-shown.png`、`player-idle-back-lyrics.png`
 - 2026-12-06 当前（播放页控制区鼠标唤回）
   - 3s 空闲收起后，任意真实鼠标移动先唤回控制区，再按指针位置给按钮焦点；全屏歌词不受影响
   - 版本 `app.js?v=91`；证据：`player-controls-after-mouse.png`

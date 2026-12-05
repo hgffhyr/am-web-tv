@@ -513,3 +513,11 @@
 - `public/index.html`：`app.js?v=90 → 91`。
 - 实测 1920×1080：进播放页等 4.5s，`#player` 为 `on settled collapsed`、`#p-ctrl opacity 0/pointer-events none`；鼠标移到 `(520,810)` 空白区，`#player` 去 collapsed，`#p-ctrl opacity 1/pointer-events auto`，进度条和五键出现。
 - 证据：`test-script/shots/player-controls-after-mouse.png`；脚本 `test-script/player-controls-mouse-check.py`。
+
+## 2026-12-06 当前 普通播放页返回键随控制栏一起收起
+- 用户截图圈出普通播放页右上角返回键，要求 3s 不操作鼠标时它和左下角控制栏一起消失。
+- `public/app.js`：`syncBackBtn()` 增加 `playerIdle = state.mode === "player" && state.zone !== "lyrics" && state.collapsed`；普通播放页收起时 `show=false`，返回键摘 `.on` 并 `aria-hidden=true`。全屏歌词 `lyricsOnly` 优先，仍常驻。
+- 鼠标移动继续走 `playerHover()`：先取消 collapsed，`paint()` 同时恢复控制栏和返回键。
+- `public/index.html`：`app.js?v=91 → 92`。
+- 实测 1920×1080：空闲 4s，`#player=on settled collapsed`、`#p-ctrl opacity 0/pointer-events none`、`#backBtn` 无 `.on/opacity 0/visibility hidden`；鼠标移到 `(520,810)` 后两者恢复；全屏歌词 4s 后返回键仍 `opacity 1/visible`。
+- 证据：`test-script/shots/player-idle-back-hidden.png`、`player-idle-back-shown.png`、`player-idle-back-lyrics.png`；脚本 `test-script/player-idle-back-check.py`。
