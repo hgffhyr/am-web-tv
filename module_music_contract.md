@@ -198,7 +198,19 @@
 - 实测 1920×1080：主页键 `[1750,52,64,60]`，返回键 `[1738,52,88,60]`，center 都是 `1782,82`；进资料库后 `#backBtn.on`，点击仍走 `goBack()`。
 - 版本 `style.css?v=66`；证据：`test-script/shots/backpos-home.png`、`backpos-library.png`；脚本 `test-script/back-position-check.py`。
 
+## 6.21 搜索态 home 槽位换返回键 + 搜索结果鼠标焦点（2026-12-06 补）
+- `syncHomeBack(on)` 只改顶部 `#tab-home` 槽位：搜索态（`state.mode === "search"` 或 `searchActive`）把房子 SVG 原地换成 `#backBtn` 同款 U 形回转箭头，加 `.is-back`；退出搜索恢复房子图标和「返回 Aerial 主屏幕」的 aria/title。
+- `syncBackBtn()` 在搜索态不再显示 88×60 的 `#backBtn` 浮层，避免和 home 槽位上的返回键叠两层；`#tab-home` 点击在搜索态走 `closeSearch()`，非搜索态仍走 `goHomeSoft()`。home 键的正常行为没有被替换。
+- `.pill .tab.home.is-back` 保持 64×60 圆胶囊，半透明毛玻璃底、30px U 形箭头；位置仍与顶部 home 槽位一致。
+- `gridHoverAt()` 移除 `searchActive` 早退；搜索结果 stack 列表里每个 `.trow` 在 `rows` 中单独占一行，`data-row` 是货架序号，不能直接当焦点行；改为按元素反查 `rows` 下标，设 `state.row = sr`、`state.col = 0`，并用 `noGridScroll` 只换焦点、不滚动页面。
+- 实测 1920×1080：音乐首页 home 槽位 `[1750,52,64,60]`、房子图标；点搜索 tab 后同一槽位变 U 形返回图标，`#backBtn` 不显示；搜「李荣浩」后焦点第一行，鼠标移到第 6 行焦点从 `col 0` 变 `col 5`；点右上角返回退出搜索，房子图标恢复。
+- 版本：`app.js?v=88`、`style.css?v=67`；证据：`test-script/shots/search-focus-hover.png`、`search-back-home.png`；脚本 `test-script/search-focus-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（搜索态 home/back + 鼠标焦点）
+  - 搜索态把顶部 `#tab-home` 原地换成 U 形返回键，点击收搜索；退出搜索恢复 home 图标和回 Aerial 行为，不显示 `#backBtn` 浮层
+  - 搜索结果 stack 列表的鼠标悬停按 `rows` 下标找焦点行，焦点跟随鼠标；只换焦点不滚页
+  - 版本 `app.js?v=88`、`style.css?v=67`；证据：`search-focus-hover.png`、`search-back-home.png`
 - 2026-12-06 当前（返回键定位）
   - `#backBtn` 改为 `top:52px; right:94px`，中心与顶部主页键 `#tab-home` 的 `[1782,82]` 对齐；尺寸/图标/点击不变，home 键不取代、不改行为
   - 版本 `style.css?v=66`；证据：`backpos-home.png`、`backpos-library.png`

@@ -439,13 +439,34 @@
     }, 260);
   }
 
+  /* 搜索态把顶部 home 槽位原地换成返回键：不新增浮层、不取代 home 的正常行为。
+     退出搜索后 syncHomeBack(false) 把房子图标和“回 Aerial”行为还回去。 */
+  var HOME_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 39V22L24 6l18 16v17H31v-8a7 7 0 0 0-14 0v8z"/></svg>';
+  var BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+    '<path d="M3.5 6.5H14.5c4 0 7 2.7 7 6s-3 6-7 6H8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M8 2.5 3.5 6.5 8 10.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function syncHomeBack(on) {
+    var home = document.getElementById("tab-home");
+    if (!home) return;
+    var key = on ? "1" : "0";
+    if (home.dataset.back === key) return;
+    home.dataset.back = key;
+    home.classList.toggle("is-back", !!on);
+    home.innerHTML = on ? BACK_ICON : HOME_ICON;
+    home.setAttribute("aria-label", on ? "返回" : "返回 Aerial 主屏幕");
+    home.title = on ? "返回" : "返回 Aerial 主屏幕";
+  }
+
   /* 右上角返回按钮：主页不显示；资料库/详情/播放页/搜索/播放列表/账号/清单等非主页视图都显示 */
   function syncBackBtn() {
     var b = document.getElementById("backBtn");
     if (!b) return;
-    var show = state.mode !== "grid" || !!searchActive ||
+    var inlineSearch = state.mode === "search" || !!searchActive;
+    syncHomeBack(inlineSearch);
+    /* 搜索态由 home 槽位当返回键；这里不再叠一颗 88×60 的返回胶囊 */
+    var show = !inlineSearch && (state.mode !== "grid" ||
       (typeof SP !== "undefined" && SP && SP.open) ||
-      (typeof PL !== "undefined" && PL && PL.open);
+      (typeof PL !== "undefined" && PL && PL.open));
     b.classList.toggle("on", !!show);
     b.setAttribute("aria-hidden", show ? "false" : "true");
   }
@@ -3123,16 +3144,32 @@
       libHoverAt(e.clientX, e.clientY);
     }
   });
-  /* 音乐主页磁铁焦点：鼠标指到哪张卡，白框吸到哪张。
+  /* 音乐主页/搜索结果磁铁焦点：鼠标指到哪张卡、哪一行，白框吸到哪。
      用 elementFromPoint 取指针下真实卡片，不靠 mouseover 的“刚移动”时间窗；
      只改 state.row/col 和焦点，不触发 keepVisible，所以页面不会追着鼠标跑。 */
   function gridHoverAt(x, y) {
-    if (state.mode !== "grid" || searchActive) return;
+    if (state.mode !== "grid") return;
     if (Date.now() < gridHoverHoldUntil) return;   // 滚轮换行动画期间不抢
     if (CARD_CONFIRM.on) return;
     var hit = document.elementFromPoint(x, y);
     var gc = hit && hit.closest && hit.closest("#inner .card, #inner .trow");
     if (!gc) return;
+    /* 搜索结果用 stack 列表：每首 .trow 在 rows 里各占一行，
+       data-row 还是货架序号，不能直接拿来当焦点行。按元素反查 rows 下标。 */
+    if (searchActive && gc.classList.contains("trow")) {
+      var sr = -1;
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i] && rows[i][0] === gc) { sr = i; break; }
+      }
+      if (sr < 0) return;
+      if (sr === state.row && state.col === 0) return;
+      state.row = sr; state.col = 0; state.wantCol = 0;
+      noGridScroll = true;
+      paint();
+      noGridScroll = false;
+      if (window.FSM && FSM.sync) FSM.sync("g" + sr + "_0", "music.grid");
+      return;
+    }
     var gr = +gc.dataset.row, gcol = +gc.dataset.col;
     if (!(gr >= 0) || !(gcol >= 0)) return;
     if (gr === state.row && gcol === state.col) return;
@@ -3326,7 +3363,12 @@
     }
     var qb = e.target.closest("#quit .qbtn");
     if (qb && state.mode === "quit") { QUIT.i = +qb.dataset.a; paintQuit(); closeQuit(QUIT.i === 1); return; }
-    if (e.target.closest("#tab-home")) { goHomeSoft(); return; }
+    if (e.target.closest("#tab-home")) {
+      /* 搜索态同一槽位是返回：先收搜索，回主页；非搜索态仍是回 Aerial */
+      if (state.mode === "search" || searchActive) closeSearch();
+      else goHomeSoft();
+      return;
+    }
     if (e.target.closest("#tab-plist")) { openPL(); return; }
     var plcard = e.target.closest("#pl .pl-card");
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {

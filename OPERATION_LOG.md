@@ -480,3 +480,12 @@
 - `public/index.html`：`style.css?v=65 → 66`。
 - 实测 1920×1080：`#tab-home` 盒 `[1750,52,64,60]`，`#backBtn` 盒 `[1738,52,88,60]`，两者中心都是 `[1782,82]`；进资料库后 `#backBtn` 为 `on`，点击行为未改。
 - 证据：`test-script/shots/backpos-home.png`、`backpos-library.png`；脚本 `test-script/back-position-check.py`。
+## 2026-12-06 当前 搜索态 home 槽位换返回键 + 搜索结果鼠标焦点
+- 用户要求：在搜索下时 home 换成 back 键，并修复搜索下焦点不跟随鼠标的问题。
+- `public/app.js`：新增 `HOME_ICON`、`BACK_ICON`、`syncHomeBack()`；`syncBackBtn()` 在 `state.mode === "search"` 或 `searchActive` 时把 `#tab-home` 原地换成 U 形返回键（`.is-back`），同时不显示 88×60 的 `#backBtn` 浮层，避免叠两层。
+- `#tab-home` 点击：搜索态走 `closeSearch()`，非搜索态仍 `goHomeSoft()`；home 键没有被取代，只是搜索态临时换图标/行为。
+- `gridHoverAt()` 移除 `searchActive` 早退；搜索 stack 列表的 `.trow` 在 `rows` 中单独占行，改用元素反查 `rows` 下标设置 `state.row`，`state.col=0`，`noGridScroll` 只换焦点不滚页。
+- `public/style.css`：`.pill .tab.home.is-back` 保持 64×60 圆胶囊，半透明毛玻璃底 + 30px U 形箭头。
+- `public/index.html`：`app.js?v=87 → 88`、`style.css?v=66 → 67`。
+- 实测 1920×1080：搜索前 home `[1750,52,64,60]` 房子图标；点搜索后同一槽位变 U 形返回、`#backBtn` 不显示；搜「李荣浩」首行焦点，鼠标移到第 6 行焦点 `col 0 → 5`；点右上角返回后搜索关闭、房子图标恢复。
+- 证据：`test-script/shots/search-focus-hover.png`、`search-back-home.png`；脚本 `test-script/search-focus-check.py`。
