@@ -27,6 +27,9 @@
 | 16:34 | 打开 Apple TV | 通过 CDP 9222 执行 `openApp('Apple TV')` | 成功，壳内切入 Apple TV，进程保持运行 |
 | 16:35 | 修正 VS Code 任务 | 增加 `stage: AM-TV`，运行/调试改为根目录 exe | 任务链改为 build → stage → run，符合宿主目录要求 |
 | 16:36 | 前台展示 | 将 AM-TV 窗体置顶并切到前台 | 全屏显示 Apple TV，进程 pid 23756 |
+| 16:39 | 新增一键启动 | 新建根目录 `启动 Apple TV.bat` | 检查 exe/node/server，已在运行则提示，否则拉起宿主 |
+| 16:40 | 修正脚本 | `find` 改为 `%SystemRoot%\System32\find.exe`，`timeout` 改 `ping` | 避免 Git 自带 find 和输入重定向报错 |
+| 16:40 | 一键启动实测 | 关闭旧进程后双击脚本 | 成功拉起 `AM-TV.exe` pid 288，WebView2 页面加载完成 |
 
 ## 失败记录
 
