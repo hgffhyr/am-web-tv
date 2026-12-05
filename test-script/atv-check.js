@@ -96,7 +96,9 @@ async function waitFor(fn, timeout = 15000, step = 300) {
     })`);
     return v && v.items > 100 ? v : null;
   }, 25000);
-  ok("豆瓣首页加载（>100 部候选，两排货架）", home && home.items > 100 && home.rails >= 2, home);
+  ok("主题首页加载（>100 部候选，两排货架）", home && home.items > 100 && home.rails >= 2, home);
+  const topicSrc = await evalJS(`fetch('/json/appletv/home').then(r=>r.json()).then(j=>({source:j.source,titles:(j.watch||[]).map(x=>x.title),hero:(j.hero||[]).map(x=>x.title)}))`);
+  ok("首页来源改为站内主题", topicSrc && topicSrc.source === "topic" && topicSrc.titles.join(",") === "电影,剧集", topicSrc);
   ok("封面为真实海报", home && home.posters >= 10, home && { posters: home.posters });
   ok("主视觉有片名", home && !!home.title && home.title !== "夜色将明", home && { title: home.title });
 
@@ -107,14 +109,14 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   await shot("atv-real-1-home");
 
   // 2) 电影详情
-  await evalJS(`ATV.detail('405610')`);
+  await evalJS(`ATV.detail('91572')`);
   const md = await waitFor(async () => {
     const v = await evalJS(`({on:document.getElementById('detail').classList.contains('on'), t:document.getElementById('dTitle').textContent,
       meta:document.getElementById('dMeta').textContent, desc:document.getElementById('dDesc').textContent})`);
-    return v && v.on && /末路爱侣/.test(v.t) && /★/.test(v.meta) && /导演|主演/.test(v.desc) ? v : null;
+    return v && v.on && /肖申克的救赎/.test(v.t) && /★/.test(v.meta) && v.desc.length > 20 ? v : null;
   }, 20000);
-  ok("电影详情：片名 / 评分 / 年份", md && /★/.test(md.meta) && /2018/.test(md.meta), md);
-  ok("电影详情：真实简介（导演/主演）", md && /导演|主演/.test(md.desc), md && { desc: md.desc.slice(0, 40) });
+  ok("电影详情：片名 / 评分 / 年份", md && /★/.test(md.meta) && /1994/.test(md.meta), md);
+  ok("电影详情：真实简介", md && md.desc.length > 20 && !/正在读取/.test(md.desc), md && { desc: md.desc.slice(0, 40) });
   await shot("atv-real-2-detail-movie");
 
   // 3) 真播：m3u8 → hls.js → video 出画面
@@ -144,14 +146,14 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   await key("Escape");
   const back = await evalJS(`({p:document.getElementById('player').classList.contains('on'), d:document.getElementById('detail').classList.contains('on'),
     save: localStorage.getItem('atv.progress')})`);
-  ok("返回键退出播放器并落盘进度", back.p === false && back.d === true && /405610/.test(back.save || ""), back);
+  ok("返回键退出播放器并落盘进度", back.p === false && back.d === true && /91572/.test(back.save || ""), back);
 
-  // 6) 剧集详情：11 集 + 集列表
-  await evalJS(`ATV.detail('459804')`);
+  // 6) 剧集详情：≥2 集 + 集列表
+  await evalJS(`ATV.detail('3761')`);
   const sd = await waitFor(async () => {
     const v = await evalJS(`({t:document.getElementById('dTitle').textContent, eps:document.querySelectorAll('#dEps .ep').length,
       title:document.getElementById('dEpsTitle').textContent})`);
-    return v && /女佣/.test(v.t) && v.eps >= 2 ? v : null;
+    return v && /你却爱着一个他/.test(v.t) && v.eps >= 2 ? v : null;
   }, 15000);
   ok("剧集详情：真实集数（≥2 集）", sd && sd.eps >= 2, sd);
   await shot("atv-real-4-detail-series");
@@ -201,12 +203,12 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   await shot("atv-real-6-watch");
 
   // 10) 待播
-  await evalJS(`ATV.detail('405610')`);
+  await evalJS(`ATV.detail('91572')`);
   await sleep(500);
   await key("ArrowRight");
   await key("Enter");
   const wl = await evalJS(`({list:ATV.list(), txt:document.getElementById('dAddText').textContent})`);
-  ok("加入待播写入", wl.list.includes("405610") && wl.txt === "已在待播", wl);
+  ok("加入待播写入", wl.list.includes("91572") && wl.txt === "已在待播", wl);
 
   ok("无未捕获异常", errors.length === 0, errors);
 

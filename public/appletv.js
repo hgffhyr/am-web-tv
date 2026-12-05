@@ -1,7 +1,7 @@
 /* =========================================================================
    Apple TV 应用 · 交互层
-   - 数据：GET /json/appletv/home（keke1 category/76 剧集 + category/77 电影）
-   - 详情：GET /json/appletv/detail?id=<vid>（含真实剧集与 m3u8 直链）
+   - 数据：GET /json/appletv/home（站内主题：豆瓣 Top100 电影 + 站长推荐剧集）
+   - 详情：GET /json/appletv/detail?id=<vid>（主题卡片直接带 vid，含真实剧集与 m3u8 直链）
    - 播放：hls.js 播放 /json/appletv/hls（服务端回源转发，解决站点无 CORS）
    - 焦点：分区模型（nav / hero / rail / detail / deps / player / psheet），
      与 public/netflix.html 同一套做法，不另造框架
@@ -43,7 +43,7 @@
       kind: raw.kind === "series" ? "series" : "movie",
       year: raw.year || 0, poster: raw.poster || "", tag: raw.tag || "",
       sub: raw.sub || "", desc: raw.desc || raw.sub || "",
-      provider: raw.provider || "", doubanId: raw.doubanId || "",
+      provider: raw.provider || "",
       score: Number(raw.score) || 0, area: raw.area || "",
       colors: colorsOf(raw.id), eps: 0, dur: 0, progress: 0
     };
@@ -147,7 +147,7 @@
       <div class="ttl">${esc(it.title)}</div>
       ${wide ? `<div class="sub">${sub}</div>` : ""}
       ${it.tag ? `<div class="tag">${it.tag}</div>` : ""}
-      ${it.provider === "douban" && it.score ? `<div class="rating">★ ${Number(it.score).toFixed(1)}</div>` : ""}
+      ${it.provider === "topic" && it.score ? `<div class="rating">★ ${Number(it.score).toFixed(1)}</div>` : ""}
       ${started && wide ? `<div class="prog"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
     </div>`;
   }
@@ -448,10 +448,10 @@
     $("#heroTitle").textContent = it.title;
     $("#heroKey").textContent = it.title;
     $("#heroDesc").textContent = it.desc || it.sub || "";
-    $("#heroKind").textContent = it.provider === "douban"
+    $("#heroKind").textContent = it.provider === "topic"
       ? (it.kind === "series" ? "剧集" : "电影")
       : (it.kind === "series" ? "NETFLIX 自制剧" : "NETFLIX 电影");
-    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span><span>${it.provider === "douban" ? (it.kind === "series" ? "推荐 · " + (it.eps || "多") + " 集" : "推荐") : (it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影")}</span>`;
+    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span><span>${it.provider === "topic" ? (it.kind === "series" ? "推荐 · " + (it.eps || "多") + " 集" : "推荐") : (it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影")}</span>`;
     const art = $("#heroArt");
     art.style.setProperty("--a1", it.colors[0]);
     art.style.setProperty("--a2", it.colors[1]);
@@ -481,12 +481,7 @@
     if (DETAILS[it.id]) return DETAILS[it.id];
     if (it._loading) return it._loading;
     it._loading = (async () => {
-      const url = it.provider === "douban"
-        ? "/json/appletv/douban-detail?id=" + encodeURIComponent(it.doubanId || it.id) +
-          "&kind=" + encodeURIComponent(it.kind) +
-          "&title=" + encodeURIComponent(it.title || "") +
-          "&year=" + encodeURIComponent(it.year || 0)
-        : "/json/appletv/detail?id=" + encodeURIComponent(it.id);
+      const url = "/json/appletv/detail?id=" + encodeURIComponent(it.id);
       const r = await fetch(url, { cache: "no-store" });
       const j = await r.json();
       if (!j.ok || !j.data) throw new Error(j.error || "详情读取失败");
@@ -514,7 +509,8 @@
     $("#dArt").style.setProperty("--img", it.poster ? `url("${it.poster}")` : "none");
     const meta = [];
     meta.push(`<span class="badge">${(d && d.remark) || it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>`);
-    if (d && d.score) meta.push(`<span class="score">★ ${d.score}</span>`);
+    const sc = it.score || (d && d.score);
+    if (sc) meta.push(`<span class="score">★ ${sc}</span>`);
     meta.push(`<span>${(d && d.year) || it.year || ""}</span>`);
     if (d && d.area) { meta.push(`<span>·</span><span>${d.area}</span>`); }
     meta.push(`<span>·</span><span>${it.kind === "series" ? (eps.length || it.eps || "多") + " 集" : (d && d.duration ? Math.round(d.duration / 60) + " 分钟" : "电影")}</span>`);
@@ -546,7 +542,7 @@
         ${isCur ? `<div class="etag">观看中</div>` : ""}
         <div class="edur">${e.dur ? Math.round(e.dur / 60) + " 分钟" : ""}</div>
       </div>`;
-    }).join("") : `<div class="railempty">${d ? "豆瓣推荐 · 旧片源暂无同名条目" : "正在读取剧集…"}</div>`;
+    }).join("") : `<div class="railempty">${d ? "暂无片源" : "正在读取剧集…"}</div>`;
 
     $("#dEps").querySelectorAll(".ep").forEach((el, i) =>
       el.addEventListener("click", () => { F.zone = "deps"; F.dep = i; paint(); playItem(it, eps[i]); }));
@@ -629,7 +625,7 @@
     }
     const d = DETAILS[it.id];
     if (!d || !Array.isArray(d.eps) || !d.eps.length) {
-      toast(it.provider === "douban" ? "豆瓣推荐 · 暂无片源" : "片源读取失败");
+      toast("暂无片源");
       return;
     }
     if (!ep) ep = resumeEp(it);
