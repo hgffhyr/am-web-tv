@@ -15,17 +15,19 @@
 
 | 文件 | 改动内容 |
 | --- | --- |
-| `tools/launcher.cs` | 模式变量、Alt+1/Alt+2 切换、按模式开关鼠标钩子/光标/快捷键、系统标题栏窗口、单实例、模式注入与通知 |
-| `public/home.html` | 模式接收与应用、右键=返回、滚轮=音量、磁贴长按左键菜单、Windows 模式不再加 `nocursor`、F11 拦截按模式放行 |
-| `public/app.js` | 音乐页模式接收与应用、右键=返回、滚轮=音量、Windows 模式不自动藏光标、F11 拦截按模式放行 |
+| `tools/launcher.cs` | 模式变量、Alt+1/Alt+2 切换、按模式开关鼠标钩子/光标/快捷键、系统标题栏窗口、单实例、模式注入与通知、F11 全屏切换 |
+| `public/home.html` | 模式接收与应用、右键=返回、滚轮=滚内容、磁贴长按左键菜单、Windows 模式不再加 `nocursor`、F11 拦截按模式放行、↑↓ 调音量、hover 焦点规则 |
+| `public/app.js` | 音乐页模式接收与应用、右键=返回、滚轮=滚内容、Windows 模式不自动藏光标、F11 拦截按模式放行、↑↓ 调音量、hover 焦点规则 |
 | `public/index.html` | F11 拦截按模式放行 |
-| `public/style.css` | Windows 模式可点元素 `cursor:pointer`（仅新增 `html.input-windows` 作用域下的规则） |
+| `public/style.css` | Windows 模式样式（仅新增 `html.input-windows` 作用域下的规则）：可点元素 `cursor:pointer`、焦点可见性规则 |
+| `public/views/*`（各设置视图） | 逐个接入右键=返回（接各自已有的 back/onRemoteBack 路径） |
+| `server.js` | **仅一处破例**：心跳看门狗加宽限，允许 Ctrl+R 刷新重连（见 3.8） |
 | `module_input_contract.md` | 本文档 |
 
 只读不可修改（本模块不动）：
 
-- `public/focusfsm.js`、`public/scroll-engine.js`、`public/tvkey.js`
-- `server.js`（复用现有 `/json/volume`，不新增接口）
+- `public/focusfsm.js`、`public/tvkey.js`
+- `public/scroll-engine.js`（滚轮只调用其现有滚动入口；若必须新增接口，先在 `module_scroll_contract.md` 写变更申请，确认后再动）
 - `tools/volume.ps1` / `volume-core.ps1` / `volume-daemon.ps1`
 - `netease/**`
 
@@ -40,6 +42,8 @@
 | Windows | `"windows"` | 本分支默认。桌面鼠标键盘交互 |
 | TV | `"tv"` | 现有全部行为（藏光标、吞鼠标、锁键、无边框全屏、方向键导航） |
 
+调试参数：`?input=tv` / `?input=windows` 可强制模式（供 e2e 回归使用；现有 24 条 TV 键盘流用例统一带 `?input=tv`）。
+
 ### 3.2 模式切换
 
 | 操作 | 效果 |
@@ -53,6 +57,7 @@
 - **持久化**：宿主写 `%LOCALAPPDATA%\AM-TV\input-mode.txt`（内容 `windows` 或 `tv`），启动读取，缺省 `windows`。
 - 首帧一致：宿主用 `AddScriptToExecuteOnDocumentCreated` 注入 `window.__AM_MODE`，页面第一帧即按正确模式渲染。
 - 运行时同步：宿主 → 顶层 `home.html`（WebView2 WebMessage / ExecuteScript），顶层 `postMessage` 转发 `#appFrame` / `#toolFrame`。
+- 切 TV 时保留当前焦点；切回 Windows 时光标移到屏幕中心。
 
 ### 3.3 消息协议（宿主 → 网页，顶层 → iframe）
 
@@ -77,33 +82,48 @@
 if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 ```
 
-### 3.5 Windows 模式鼠标行为（仅两条 + 滚轮）
+### 3.5 Windows 模式鼠标行为
 
 | 输入 | 行为 | 实现口径 |
 | --- | --- | --- |
-| 左键 | = 确定（Enter） | 沿用现有 click 激活路径：点磁贴打开、点歌播放、点按钮执行、点 tab 切换 |
+| 左键 | = 确定（Enter） | 沿用现有 click 激活路径：点磁贴打开、点歌播放、点按钮执行、点 tab 切换；已打开的应用重复点击直接忽略，不触发排队重进 |
 | 右键 | = 返回（Escape/Backspace） | `contextmenu` → `preventDefault()` + 走各页面现有 back 路径（关弹层 → 返回上级 → 退回桌面）；不弹系统菜单 |
-| 滚轮 | = 系统音量 | 见 3.6；**不接 ScrollEngine，不滚列表** |
-| 长按左键 600ms（仅桌面磁贴） | 呼出磁贴编辑菜单 | 对齐 TV 长按 Enter；TV 模式的"右键=菜单"保留不变 |
+| 右键（桌面磁贴页顶层） | = 回到音乐（返回上一个应用） | 有驻留应用则重新进入 `lastApp`，没有则无操作 |
+| 滚轮 | = 滚动内容 | 见 3.6；**不调音量** |
+| 长按左键 600ms | 呼出菜单 | 桌面磁贴与音乐卡片统一；对齐 TV 长按 Enter；TV 模式的"右键=菜单"保留不变 |
 
-### 3.6 滚轮调音量规则
+设置类视图（网络/遥控器等）：右键=返回逐个接入各视图已有的 back/onRemoteBack 路径。
 
-- 复用现有通道：`GET /json/volume?level=n`（`server.js` → `tools/volume.ps1` → Core Audio，改 Windows 系统主音量）。
-- **每一格（`deltaY` 归一化 120）= ±2**，滚 5 格 = ±10；无加速、无惯性。
-- 单次 wheel 事件增量限幅 ±2，触控板高频小步长事件按比例累积，内部浮点累计后取整。
-- 目标音量夹取 `0–100`。
-- 写接口节流 ≤ 1 次/100ms，期间增量合并，避免每格都起一次请求。
-- 生效范围：Windows 模式下所有页面（桌面、音乐 iframe、工具 iframe）。
-- 显示轻量音量提示（当前音量百分比，约 1.5s 自动消失），复用现有提示样式，不新增面板。
+### 3.6 焦点可见性规则（Windows 模式）
 
-### 3.7 Windows 模式其余已定行为
+- **鼠标指到可聚焦内容（磁贴/卡片/按钮/列表行）范围内 → 该内容显示焦点**；鼠标离开所有内容范围 → 焦点不显示。
+- 键盘操作时焦点照常显示（TV 焦点环样式不变）。
+- 鼠标静止时不抢键盘焦点（沿用现有"鼠标真的动了才允许 hover 抢焦点"的 700ms 规则）。
+- 滚轮滚动货架/列表：音乐主页推荐歌单等货架上下滚动、资料库、搜索结果、歌单曲目、播放队列统一支持；通过 ScrollEngine 现有滚动入口实现，平滑惯性沿用现有弹簧曲线。
+- Ctrl+滚轮：不做特殊处理（页面缩放保持禁用）。
+
+### 3.7 音量规则（Windows 模式：键盘 ↑↓）
+
+- **↑ = 音量+，↓ = 音量-**，步长 ±2，支持按住连续调节。
+- **静音时按 ↑ = 取消静音并加音量**；**↓ 按到 0 即静音**。
+- 复用现有通道：`GET /json/volume?level=n`、`?mute=0/1`（`server.js` → `tools/volume.ps1` → Core Audio，改 Windows 系统主音量）。
+- Windows 模式下 ↑↓ 专职调音量，**焦点上下移动交给鼠标 hover**；←→ 保留左右移动；TV 模式 ↑↓ 导航原样不动。
+- 音量键（AudioVolumeUp/Down）±5 的现有行为保留。
+- 调节时显示轻量音量提示（当前百分比，约 1.5s 自动消失）。
+- 云电脑无 Windows 音量，测试用 stub 替身 `/json/volume`。
+
+### 3.8 Windows 模式其余已定行为
 
 - 光标常显，可点元素手型；不自动藏光标（含播放页）。
-- 键盘完全恢复：方向键/Enter/Esc 照常用；F11、Win 键、Ctrl+Alt+Tab 等系统键不拦截；WebView2 浏览器快捷键放行。
-- 窗口：系统标题栏（可拖动/最小化/最大化/关闭），默认最大化，F11 切全屏；切回时记忆窗口位置尺寸。
+- 键盘恢复：F11、Win 键、Ctrl+Alt+Tab 等系统键不拦截；WebView2 浏览器快捷键放行。
+- **F11 全屏由宿主自己实现**（WebView2 无浏览器外框，F11 无默认全屏行为）：F11 = 无边框全屏 ⇄ 还原窗口；**全屏时 Esc 仍 = 返回**（与右键一致），退全屏只用 F11。
+- **Ctrl+R 宽限（server.js 唯一破例改动）**：心跳看门狗加宽限/重连豁免，允许 Ctrl+R 刷新后页面重连，不再被看门狗带走；宽限期服务器行为变化记入风险。
+- 窗口：系统标题栏（可拖动/最小化/最大化/关闭），默认最大化；切回窗口时记忆位置尺寸。
 - 点 × = 直接退出（音乐停、后台服务一起退）；最小化 = 后台继续播放。
-- 单实例：重复启动只唤起已有窗口（防 8787/3000/8788 端口混用）。
-- 不做：滚轮滚动列表、hover 特效、系统右键菜单、托盘、文本选择放开、Tab 焦点改造。
+- 单实例：重复启动只唤起已有窗口；与 TV 版也互斥（防 8787/3000/8788 端口混用），检测到已运行则提示并唤起。
+- **idle/屏保**：Windows 模式下鼠标移动/点击/滚轮都计入活动（`noteActivity`），否则鼠标使用中屏保会误弹。
+- 不做：hover 额外动效（焦点环即 hover 反馈）、系统右键菜单、托盘、文本选择放开、Tab 焦点改造。
+- 发布：安装目录、桌面快捷方式、窗口标题带 Orange 区分，不覆盖 TV 版。
 
 ## 4. 全局变量
 
@@ -123,25 +143,28 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 | --- | --- | --- |
 | shell 模块 | `module_shell_contract.md`（main @2292a05 版） | `appHost` / `openApp` / `backHome` / `openTool` 的进出与 `nocursor` 挂载点；本模块只在 Windows 分支跳过 `nocursor` |
 | focus 模块 | `module_focus_contract.md`（main @2292a05 版） | FSM 的 `back` 动作路径；右键=返回复用，不改 FSM |
-| scroll 模块 | `module_scroll_contract.md`（main @2292a05 版） | 仅声明：滚轮**不**接入 ScrollEngine |
-| 音量通道 | `server.js` `/json/volume` + `tools/volume.ps1` | 滚轮调音量复用，接口不动 |
+| scroll 模块 | `module_scroll_contract.md`（main @2292a05 版） | 滚轮滚动调用 ScrollEngine 现有入口；如需新增接口先写变更申请 |
+| 音量通道 | `server.js` `/json/volume` + `tools/volume.ps1` | ↑↓ 调音量复用，接口不动 |
 | 遥控器按键层 | `public/tvkey.js` | 不改；音量键 ±5 行为保留 |
 
 ## 6. 修改范围、风险点、边界条件
 
-修改范围：见第 2 节文件表；不改公共配置、不改 `server.js` 接口、不改 TV 路径。
+修改范围：见第 2 节文件表；不改公共配置；TV 路径原样。
 
 风险点与对策：
 
-1. **TV 模式回归**：所有新逻辑必须包在 Windows 分支；交付前跑通现有 e2e（24 条，TV 键盘流）。
-2. **切换不能刷新页面**：刷新会断音乐并触发 `server.js` 心跳看门狗自杀。
-3. **iframe 焦点**：焦点在音乐 iframe 时顶层收不到鼠标事件，右键/滚轮处理必须在顶层与 iframe 各挂一份。
-4. **首帧模式不一致**：必须宿主注入 `__AM_MODE`，否则启动先按 TV 渲染会闪一下光标。
-5. **端口冲突**：单实例互斥，避免 Windows 版复用到 TV 版实例的服务。
-6. **宿主层不可在云电脑验证**：全局钩子、光标、窗口行为需回 Windows 机器编译后人工验收；网页层在云电脑 CDP 验证。
-7. **`dist/launcher.cs` 旧稿**：Windows 机器上的打包用 launcher 与仓库 `tools/launcher.cs` 有差异，编译前先 diff 对齐。
-8. **边界**：Alt+1/2 仅前台生效；切 TV 时保留当前焦点；切回 Windows 时光标移到屏幕中心；多显示器时全屏到窗口所在屏。
+1. **TV 模式回归**：所有新逻辑必须包在 Windows 分支；交付前跑通现有 e2e（24 条，带 `?input=tv`）。
+2. **切换不能刷新页面**：刷新会断音乐并触发心跳看门狗。
+3. **心跳宽限的副作用**：宽限放大后，TV 模式页面真崩溃时退出会变慢，宽限值取最小可用（目标：覆盖一次 Ctrl+R 重载）。
+4. **iframe 焦点**：焦点在音乐 iframe 时顶层收不到鼠标事件，右键/滚轮/↑↓ 处理必须在顶层与 iframe 各挂一份。
+5. **首帧模式不一致**：必须宿主注入 `__AM_MODE`，否则启动先按 TV 渲染会闪一下光标。
+6. **端口冲突**：单实例互斥（含 TV 版），避免复用到旧实例服务。
+7. **↑↓ 改音量后的键盘导航**：Windows 模式上下移动依赖鼠标 hover，纯键盘用户只能左右移动，属已确认取舍。
+8. **宿主层不可在云电脑验证**：全局钩子、光标、窗口、F11、真实音量需回 Windows 机器编译后人工验收；网页层在云电脑 CDP 验证（音量走 stub）。
+9. **`dist/launcher.cs` 旧稿**：Windows 机器上的打包用 launcher 与仓库 `tools/launcher.cs` 有差异，编译前先 diff 对齐。
+10. **边界**：Alt+1/2 仅前台生效；多显示器时全屏到窗口所在屏；持久化文件损坏回退 `windows`。
 
 ## 7. 版本记录
 
-- 2026-12-05：初版。与用户逐条确认：默认 Windows、Alt+2 切 TV / Alt+1 切回、记住上次模式、系统标题栏、点 × 直接退出、单实例；鼠标左键=确定、右键=返回、滚轮=系统音量（一格 ±2，5 格 ±10，无加速）；磁贴编辑菜单改为长按左键 600ms；TV 模式原样保留。
+- 2026-12-05：初版。默认 Windows、Alt+2 切 TV / Alt+1 切回、记住上次模式、系统标题栏、点 × 直接退出、单实例；左键=确定、右键=返回；TV 模式原样保留。
+- 2026-12-05：定稿修订。① 焦点规则：鼠标 hover 到内容才显示焦点，离开内容不显示，键盘操作照常；② 滚轮改为滚内容（音乐主页货架及所有列表），不调音量；③ 音量改键盘 ↑↓（±2，静音按 ↑ 取消静音，↓ 到底即静音），Windows 模式 ↑↓ 专职音量、焦点上下移动交给鼠标、←→ 保留；④ 音乐卡片菜单=长按左键 600ms；⑤ 桌面顶层右键=回到音乐；⑥ Ctrl+R 加心跳宽限（server.js 唯一破例）；⑦ 全屏 Esc=返回、F11 宿主实现全屏；⑧ Ctrl+滚轮不特殊处理；⑨ idle 计入鼠标活动；⑩ 设置视图逐个接右键返回；⑪ 已打开应用重复点击忽略；⑫ 单实例含 TV 版互斥、发布命名带 Orange；⑬ 新增 `?input=` 调试参数供回归。
