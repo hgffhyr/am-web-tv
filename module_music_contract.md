@@ -154,8 +154,18 @@
 - 行为不变：点击/Enter 仍走 `goBack()`，按层级回退；`syncBackBtn()` 控制显隐。
 - 版本：`style.css?v=62`；`app.js?v=82` 不变。证据：`test-script/shots/back-final.png`。
 
+## 6.15 资料库右侧鼠标磁铁焦点（2026-12-06 00:40 补）
+- `public/app.js` 新增 `libHoverAt(x,y)`，只在 `state.mode === "library"` 时由全局 `mousemove` 调用；指针落在 `#l-content .lcard, #l-content .lrow` 上时，把 `LIB.zone` 切到 `"content"`，并按 `data-li` 和 5 列规则写 `LIB.r/LIB.c`。
+- 复用主页磁铁的约束：只改焦点和状态，不调 `libKeepVisible()`；`noLibScroll` 标志在 hover 期间屏蔽自动滚动，所以内容区不会追着鼠标跑。进入资料库不动鼠标时仍保持左侧当前分类焦点；真正移动指针到右侧才切到内容区。
+- 磁铁聚焦后同步状态机：当前栈顶是 `music.lib.content` 时 `FSM.sync("i"+idx,...)`，否则 `fsmAlign()` 压入内容层；鼠标停住后按方向键从当前卡片继续走（实测 hover 第 7 张后按 → 到第 8 张）。
+- 左侧分类仍只响应点击，不做悬停抢焦点；点击右侧卡片仍走原 `libActivate()`。
+- 版本：`app.js?v=83`；证据：`test-script/shots/lib-hover-focus.png`。
+
 ## 7. 版本记录
-- 2026-12-06 00:15
+- 2026-12-06 00:40
+  - 资料库右侧专辑卡 / 歌曲行启用鼠标磁铁焦点，悬停不改内容滚动位置
+  - hover 后同步 `music.lib.content` 状态机，方向键可从鼠标落点继续导航
+  - 版本 `app.js?v=83`；证据见 §6.15
   - 右上角返回按钮换成 U 形回转箭头（圆圈外框保留），图标加到 38×38、线宽 2.4
   - 位置由 right:36 改为 right:96、top:34，落到 5vw 安全区，和参考图红框对齐
   - 版本 `style.css?v=62`；证据见 §6.14

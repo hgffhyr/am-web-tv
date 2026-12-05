@@ -161,6 +161,10 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
 
 ## 10. 版本记录
+- 2026-12-06 00:40
+  - 资料库右侧加鼠标磁铁：hover `#l-content .lcard/.lrow` 写成 `LIB.zone="content"` 并同步 `music.lib.content` 的节点；不调用 `libKeepVisible`，不改变内容滚动
+  - 进入资料库不动鼠标仍落左侧分类；hover 后才切内容区。键盘方向键已验证可从鼠标落点继续
+  - 版本 `app.js?v=83`
 - 2026-12-05 23:55
   - 音乐主页顶部胶囊最右新增 home 图标；顶部焦点行仍由 `$("#tabs .tab").concat($("#top .pill.right .tab"))` 收集，主页键自动成为第 7 项
   - Enter 走 `state.col >= 4 → topBtn.click()`，主页键点击回 Aerial；不新增 FSM 状态、不改变 `music.grid` 的货架导航

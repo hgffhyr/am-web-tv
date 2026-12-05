@@ -318,3 +318,10 @@
 - 已停旧 `AM-TV.exe` 与安装目录 node 服务，`/silent /nolaunch` 覆盖安装后重启；安装目录 `index.html` / `style.css` 与项目源文件一致。
 - 实机 WebView2 复测（1920×1080，8787）：资料库页 `#backBtn` 为 x1772、y34、52×52，右缘 96px；点击后资料库关闭、按钮隐藏，无异常。
 - 证据：`test-script/shots/back-final-live.png`。
+## 2026-12-06 00:40 资料库右侧启用鼠标磁铁焦点
+- 需求：资料库左侧默认焦点保留，但右侧专辑卡 / 歌曲行要像音乐主页一样跟随鼠标亮白框。
+- `public/app.js` 新增 `libHoverAt()`，在全局 `mousemove` 里于 `gridHoverAt()` 后调用；命中 `#l-content .lcard, #l-content .lrow` 时写 `LIB.zone="content"` 和 `LIB.r/LIB.c`，不改变左侧分类点击逻辑。
+- `paintFocus()` 的资料库内容分支加 `noLibScroll` 守卫：hover 时不调 `libKeepVisible`，内容区不追着鼠标滚；进入资料库不动鼠标仍停在左侧「专辑」。
+- 状态机同步：当前栈顶是 `music.lib.content` 时 `FSM.sync("i"+idx,...)`，否则 `fsmAlign()` 压入内容层；实测 hover 第 7 张后按 → 焦点到第 8 张。
+- 自测（1920×1080 headless，dev 8791，156 张专辑）：初始焦点 `lcat on focus:专辑`；鼠标移到第二排第 2 张（data-li=6）后焦点 `lcard`、左侧 `.focus` 数量 0、`#l-grid` transform 仍 `translate(0px, 0px)`；按 → 到 data-li=7。
+- 版本：`app.js?v=83`；证据：`test-script/shots/lib-hover-focus.png`。

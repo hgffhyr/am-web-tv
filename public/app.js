@@ -493,7 +493,7 @@
         if (cats[LIB.cat]) cats[LIB.cat].classList.add("focus");
       } else {
         var lel = $$("#l-content .lcard, #l-content .lrow")[libIndex()];
-        if (lel) { lel.classList.add("focus"); libKeepVisible(lel); }
+        if (lel) { lel.classList.add("focus"); if (!noLibScroll) libKeepVisible(lel); }
       }
       return;
     }
@@ -1666,6 +1666,8 @@
   };
   var COLUMNS = 5;
   var RECENT_N = 50;
+  /* 鼠标在资料库右侧磁铁聚焦时，不追着鼠标滚内容（和主页 gridHoverAt 一样） */
+  var noLibScroll = false;
 
   /* 歌曲 / 最近喜欢 是竖排列表，不是网格 */
   function libIsList(k) { return k === "songs" || k === "recent"; }
@@ -3018,6 +3020,7 @@
     if (moved) {
       playerHover(e);
       gridHoverAt(e.clientX, e.clientY);
+      libHoverAt(e.clientX, e.clientY);
     }
   });
   /* 音乐主页磁铁焦点：鼠标指到哪张卡，白框吸到哪张。
@@ -3038,6 +3041,32 @@
     paint();
     noGridScroll = false;
     if (window.FSM && FSM.sync) FSM.sync("g" + gr + "_" + gcol, "music.grid");
+  }
+
+  /* 资料库右侧磁铁焦点：鼠标指到专辑卡 / 歌曲行，焦点吸到该卡。
+     和主页一样只改 LIB 坐标与 .focus，不调 libKeepVisible，内容区不跟着鼠标滚。
+     鼠标移到右侧时才从左侧分类切到内容区；进入资料库不动鼠标则仍停在左侧。 */
+  function libHoverAt(x, y) {
+    if (state.mode !== "library") return;
+    var hit = document.elementFromPoint(x, y);
+    var liEl = hit && hit.closest && hit.closest("#l-content .lcard, #l-content .lrow");
+    if (!liEl) return;
+    var idx = +liEl.dataset.li;
+    if (!(idx >= 0)) return;
+    var isList = libIsList(LIB.cats[LIB.cat].k);
+    var lr = isList ? idx : Math.floor(idx / COLUMNS);
+    var lc = isList ? 0 : idx % COLUMNS;
+    if (LIB.zone === "content" && LIB.r === lr && LIB.c === lc) return;
+    LIB.zone = "content";
+    LIB.r = lr; LIB.c = lc;
+    noLibScroll = true;
+    paint();
+    if (window.FSM) {
+      var top = FSM.active();
+      if (top && top.id === "music.lib.content") FSM.sync("i" + idx, "music.lib.content");
+      else fsmAlign();
+    }
+    noLibScroll = false;
   }
 
   document.addEventListener("mouseover", function (e) {
