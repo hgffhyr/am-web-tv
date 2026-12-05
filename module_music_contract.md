@@ -213,7 +213,17 @@
 - 实测 1920×1080：点清单键后 60ms 把鼠标移到 `(100,900)`，1s 后 `#queue` class 仍为 `on`，清单正常显示。
 - 版本：`app.js?v=89`；证据：`test-script/shots/queue-mouseleave-open.png`；脚本 `test-script/queue-mouseleave-check.py`。
 
+## 6.23 全屏歌词返回键常驻（2026-12-06 补）
+- 问题：全屏歌词是沉浸页，3s 空闲/控制区显隐链路会让右上角 `#backBtn` 没有稳定落到 `.on`；素材背景较暗或与玻璃底接近时，按钮看起来像在 2.5s 后消失，鼠标靠近触发 hover 白底才重新可见。
+- `syncBackBtn()` 增加 `lyricsOnly = state.mode === "player" && state.zone === "lyrics"`，全屏歌词态强制 `show`，`.on` 与 `aria-hidden=false` 不受 HUD/空闲收起影响。
+- `public/style.css` 增加 `#player.lyrics-on ~ #backBtn`：`opacity:1 !important; visibility:visible !important; pointer-events:auto !important; z-index:95`，并用稳定的深色玻璃底 `rgba(26,26,28,.52)`，不再依赖鼠标 hover 才显现。
+- 实测 1920×1080：全屏歌词鼠标移到屏幕中央停 3s，`#backBtn` class `on`、opacity `1`、visibility `visible`；强制摘掉 `.on` 后仍可见；点它可退回普通播放页。
+- 版本：`app.js?v=90`、`style.css?v=69`；证据：`test-script/shots/lyrics-back-persistent.png`、`lyrics-back-persistent-classless.png`；脚本 `test-script/lyrics-back-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（全屏歌词返回键常驻）
+  - 全屏歌词态 `#backBtn` 强制显示并加稳定深色玻璃底，鼠标空闲不再消失；点击仍退回普通播放页
+  - 版本 `app.js?v=90`、`style.css?v=69`；证据：`lyrics-back-persistent.png`、`lyrics-back-persistent-classless.png`
 - 2026-12-06 当前（待播清单鼠标移出）
   - 点清单键后鼠标在 280ms 动画期内移出控制区，不再取消清单展开；只有指针移到其他控制键才取消
   - 版本 `app.js?v=89`；证据：`queue-mouseleave-open.png`

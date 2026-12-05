@@ -463,10 +463,13 @@
     if (!b) return;
     var inlineSearch = state.mode === "search" || !!searchActive;
     syncHomeBack(inlineSearch);
+    /* 全屏歌词是沉浸页，但返回键必须常驻：不能被 HUD 显隐或 3s 空闲计时带走。
+       这里把它单独算进 show，CSS 再给全屏歌词态兜一层可见性。 */
+    var lyricsOnly = state.mode === "player" && state.zone === "lyrics";
     /* 搜索态由 home 槽位当返回键；这里不再叠一颗 88×60 的返回胶囊 */
-    var show = !inlineSearch && (state.mode !== "grid" ||
+    var show = lyricsOnly || (!inlineSearch && (state.mode !== "grid" ||
       (typeof SP !== "undefined" && SP && SP.open) ||
-      (typeof PL !== "undefined" && PL && PL.open));
+      (typeof PL !== "undefined" && PL && PL.open)));
     b.classList.toggle("on", !!show);
     b.setAttribute("aria-hidden", show ? "false" : "true");
   }

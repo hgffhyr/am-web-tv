@@ -497,3 +497,11 @@
 - `public/index.html`：`app.js?v=88 → 89`。
 - 实测 1920×1080：点清单键后 60ms 把鼠标移到 `(100,900)`，1s 后 `#queue` class 为 `on`，清单正常显示；证据 `test-script/shots/queue-mouseleave-open.png`。
 - 脚本：`test-script/queue-mouseleave-check.py`。
+
+## 2026-12-06 当前 全屏歌词返回键常驻
+- 用户截图圈出全屏歌词右上角返回键，反馈进入 2.5s 后消失，鼠标靠近附近才显示。
+- `public/app.js`：`syncBackBtn()` 增加 `lyricsOnly = state.mode === "player" && state.zone === "lyrics"`，全屏歌词态加入 `show`，始终保留 `.on` 和 `aria-hidden=false`，不受 HUD/空闲收起链路影响。
+- `public/style.css`：新增 `#player.lyrics-on ~ #backBtn`，强制 `opacity:1/visibility:visible/pointer-events:auto`、`z-index:95`，给稳定的深色玻璃底，避免背景相近时和 hover 才显形。
+- `public/index.html`：`app.js?v=89 → 90`、`style.css?v=67 → 69`。
+- 实测 1920×1080：全屏歌词鼠标停在屏幕中央 3s，`#backBtn` 为 `on/opacity 1/visible`；强制摘 `.on` 后仍可见；点击可退回普通播放页。
+- 证据：`test-script/shots/lyrics-back-persistent.png`、`lyrics-back-persistent-classless.png`；脚本 `test-script/lyrics-back-check.py`。

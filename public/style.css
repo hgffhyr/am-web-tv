@@ -613,6 +613,14 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
     background .18s ease, color .18s ease, visibility .22s;
 }
 #backBtn.on{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+/* 全屏歌词是沉浸页：返回键必须常驻。不能被 HUD 显隐/空闲收起影响，
+   也不靠鼠标靠近才显形；给一个稳定的深色玻璃底，避免和歌词背景同色时“消失”。 */
+#player.lyrics-on ~ #backBtn{
+  opacity:1 !important;visibility:visible !important;pointer-events:auto !important;
+  z-index:95;background:rgba(26,26,28,.52);border-color:rgba(255,255,255,.24);
+}
+#player.lyrics-on ~ #backBtn:hover{background:#fff;color:#17171a}
+#player.lyrics-on ~ #backBtn:active{background:#fff;color:#17171a}
 #backBtn:hover{background:#fff;color:#17171a;transform:scale(1.05)}
 #backBtn:active{background:#fff;color:#17171a;transform:scale(.96)}
 #backBtn svg{width:34px;height:34px;display:block;margin-left:0}
