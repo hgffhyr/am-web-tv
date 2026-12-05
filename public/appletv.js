@@ -1085,8 +1085,45 @@
   /* ======================= 按键 ======================= */
   const tabIndexOf = (t) => navEls.findIndex((el) => el.dataset.tab === t);
 
+  /* 当前焦点元素：边界反馈只动这一颗，不整排/整页乱动 */
+  function focusEl() {
+    if (F.zone === "nav") return navEls[F.nav];
+    if (F.zone === "hero") return heroBtns[F.hero];
+    if (F.zone === "rail") {
+      const row = railRows[F.row];
+      return row && row.nodes[F.col];
+    }
+    if (F.zone === "detail") return dbtns[F.det];
+    if (F.zone === "deps") return $$("#dEps .ep")[F.dep];
+    if (F.zone === "sgrid") return (searchRows[F.row] || [])[F.col];
+    if (F.zone === "search") return $("#sInput");
+    if (F.zone === "psheet") return $$("#psRows .psrow")[F.ps];
+    if (F.zone === "popt") return $$("#pOptList .optrow")[F.opt];
+    if (F.zone === "player") return pNodes()[F.pc];
+    return null;
+  }
+
+  /* 顶到边界：焦点朝按键方向轻顶一下再弹回。用 translate longhand，
+     不覆盖卡片/按钮已有的 transform 焦点缩放，和 Apple Music 的 bump 同类。 */
+  let bumpLastEl = null, bumpLastDir = "", bumpLastAt = 0;
+  function bumpEdge(dir) {
+    const el = focusEl();
+    if (!el || !el.classList) return;
+    /* 长按连发：同一颗元素同一方向不重复起跳，否则会抖成筛子 */
+    const now = Date.now();
+    if (el === bumpLastEl && dir === bumpLastDir && now - bumpLastAt < 320) { bumpLastAt = now; return; }
+    bumpLastEl = el; bumpLastDir = dir; bumpLastAt = now;
+    const cls = "bump-" + dir;
+    el.classList.remove("bump-up", "bump-down", "bump-left", "bump-right");
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(bumpEdge._t);
+    bumpEdge._t = setTimeout(() => el.classList.remove(cls), 360);
+  }
+
   function pressUp() {
     if (!P.open) {
+      if (F.zone === "nav") { bumpEdge("up"); return; }
       if (F.zone === "rail") {
         /* 先上一层货架，不能从中间/底部直接跳到主视觉或顶栏。
            只有已经在第一排货架时，才按分区语义去顶栏（资料库/搜索）或主视觉。 */
@@ -1101,7 +1138,12 @@
       }
       if (F.zone === "hero") { F.zone = "nav"; paint(); return; }
       if (F.zone === "deps") { F.zone = "detail"; paint(); return; }
-      if (F.zone === "detail") { $("#dWrap").scrollTo({ top: 0, behavior: "smooth" }); return; }
+      if (F.zone === "detail") {
+        const wrap = $("#dWrap");
+        if (wrap.scrollTop <= 1) bumpEdge("up");
+        else wrap.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       if (F.zone === "sgrid") {
         if (F.row > 0) { F.row--; paint(); }
         else focusSearchInput();
@@ -1110,7 +1152,7 @@
       if (F.zone === "search") { blurSearchInput(); F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); paint(); return; }
       return;
     }
-    if (F.zone === "popt") { if (F.opt > 0) { F.opt--; paint(); } return; }
+    if (F.zone === "popt") { if (F.opt > 0) { F.opt--; paint(); } else bumpEdge("up"); return; }
     if (F.zone === "psheet") {
       if (F.ps > 0) { F.ps--; paint(); } else closeSheet();
       return;
@@ -1124,45 +1166,49 @@
         if (currentTab === "search") { focusSearchInput(); return; }
         if (currentTab === "library") {
           if (railRows.length) { F.zone = "rail"; F.row = 0; F.col = Math.min(F.col, railRows[0].nodes.length - 1); paint(); }
+          else bumpEdge("down");
           return;
         }
         F.zone = "hero"; paint(); return;
       }
-      if (F.zone === "hero") { if (railRows.length) { F.zone = "rail"; F.row = 0; F.col = Math.min(F.col, railRows[0].nodes.length - 1); paint(); } return; }
+      if (F.zone === "hero") { if (railRows.length) { F.zone = "rail"; F.row = 0; F.col = Math.min(F.col, railRows[0].nodes.length - 1); paint(); } else bumpEdge("down"); return; }
       if (F.zone === "rail") {
         if (F.row < railRows.length - 1) { F.row++; F.col = Math.min(F.col, railRows[F.row].nodes.length - 1); paint(); }
+        else bumpEdge("down");
         return;
       }
       if (F.zone === "detail") {
         const eps = $$("#dEps .ep");
         if (eps.length) { F.zone = "deps"; F.dep = 0; paint(); }
+        else bumpEdge("down");
         return;
       }
       if (F.zone === "search") {
-        if (!searchRows.length) return;
+        if (!searchRows.length) { bumpEdge("down"); return; }
         blurSearchInput();
         F.zone = "sgrid"; F.row = 0; F.col = 0; paint();
         return;
       }
       if (F.zone === "sgrid") {
         if (F.row < searchRows.length - 1) { F.row++; F.col = Math.min(F.col, searchRows[F.row].length - 1); paint(); }
+        else bumpEdge("down");
         return;
       }
       return;
     }
-    if (F.zone === "popt") { if (F.opt < OPT.items.length - 1) { F.opt++; paint(); } return; }
-    if (F.zone === "psheet") { if (F.ps < psRows.length - 1) { F.ps++; paint(); } return; }
+    if (F.zone === "popt") { if (F.opt < OPT.items.length - 1) { F.opt++; paint(); } else bumpEdge("down"); return; }
+    if (F.zone === "psheet") { if (F.ps < psRows.length - 1) { F.ps++; paint(); } else bumpEdge("down"); return; }
     if (F.zone === "player") { showCtl(); return; }
   }
 
   function pressLeft() {
     if (!P.open) {
-      if (F.zone === "nav") { if (F.nav > 0) { F.nav--; paint(); } return; }
-      if (F.zone === "hero") { if (F.hero > 0) { F.hero--; paint(); } return; }
-      if (F.zone === "rail") { if (F.col > 0) { F.col--; paint(); } return; }
-      if (F.zone === "detail") { if (F.det > 0) { F.det--; paint(); } return; }
-      if (F.zone === "deps") { if (F.dep > 0) { F.dep--; paint(); } return; }
-      if (F.zone === "sgrid") { if (F.col > 0) { F.col--; paint(); } return; }
+      if (F.zone === "nav") { if (F.nav > 0) { F.nav--; paint(); } else bumpEdge("left"); return; }
+      if (F.zone === "hero") { if (F.hero > 0) { F.hero--; paint(); } else bumpEdge("left"); return; }
+      if (F.zone === "rail") { if (F.col > 0) { F.col--; paint(); } else bumpEdge("left"); return; }
+      if (F.zone === "detail") { if (F.det > 0) { F.det--; paint(); } else bumpEdge("left"); return; }
+      if (F.zone === "deps") { if (F.dep > 0) { F.dep--; paint(); } else bumpEdge("left"); return; }
+      if (F.zone === "sgrid") { if (F.col > 0) { F.col--; paint(); } else bumpEdge("left"); return; }
       return;
     }
     if (F.zone === "player") {
@@ -1171,27 +1217,28 @@
       return;
     }
     if (F.zone === "popt") { closeOpt(); return; }
-    if (F.zone === "psheet") { /* 单列，无横向 */ }
+    if (F.zone === "psheet") { bumpEdge("left"); }
   }
 
   function pressRight() {
     if (!P.open) {
-      if (F.zone === "nav") { if (F.nav < navEls.length - 1) { F.nav++; paint(); } return; }
-      if (F.zone === "hero") { if (F.hero < heroBtns.length - 1) { F.hero++; paint(); } return; }
+      if (F.zone === "nav") { if (F.nav < navEls.length - 1) { F.nav++; paint(); } else bumpEdge("right"); return; }
+      if (F.zone === "hero") { if (F.hero < heroBtns.length - 1) { F.hero++; paint(); } else bumpEdge("right"); return; }
       if (F.zone === "rail") {
         const row = railRows[F.row];
         if (row && F.col < row.nodes.length - 1) { F.col++; paint(); }
+        else bumpEdge("right");
         return;
       }
-      if (F.zone === "detail") { if (F.det < dbtns.length - 1) { F.det++; paint(); } return; }
+      if (F.zone === "detail") { if (F.det < dbtns.length - 1) { F.det++; paint(); } else bumpEdge("right"); return; }
       if (F.zone === "deps") {
         const eps = $$("#dEps .ep");
-        if (F.dep < eps.length - 1) { F.dep++; paint(); }
+        if (F.dep < eps.length - 1) { F.dep++; paint(); } else bumpEdge("right");
         return;
       }
       if (F.zone === "sgrid") {
         const row = searchRows[F.row];
-        if (row && F.col < row.length - 1) { F.col++; paint(); }
+        if (row && F.col < row.length - 1) { F.col++; paint(); } else bumpEdge("right");
         return;
       }
       return;
@@ -1201,7 +1248,7 @@
       else seek(10);
       return;
     }
-    if (F.zone === "popt") { return; }
+    if (F.zone === "popt") { bumpEdge("right"); return; }
     if (F.zone === "psheet") { closeSheet(); return; }
   }
 

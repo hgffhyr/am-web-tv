@@ -15,6 +15,7 @@
 - `public/vendor/xsound.min.js`（**新增**：XSound 4.3.35，MIT，Web Audio 音效库；`xsound.LICENSE.txt` 同目录）
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
 - `test-script/atv-check.js`（CDP 自测，20 项）
+- `test-script/atv-edge-check.js`（边界按键动画专项，7 项）
 - 本文档
 
 只读不可改：
@@ -132,6 +133,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
+12. 边界按键动画：`nav / hero / rail / detail / deps / sgrid / search / psheet / popt` 顶到实际边界时，给当前焦点元素加 `.bump-up|down|left|right`，用 `translate` 朝按键方向轻顶再回弹（0.5vh/0.5vw，`--dur-focus` + `--ease-focus`）；只做反馈，不移动焦点、不触发跳转。同元素同方向 320ms 内不重复起跳，避免长按连发抖动。播放器底部控件左右端是 `seek(±10)` 主动作，不套边界回弹。
 
 ### 6.3 主视觉轮播
 1. `HEROES` 取豆瓣推荐前 5 部（电影/剧集混排），服务端已补齐豆瓣简介/评分/海报；9s 自动换一次，播放器或详情打开时暂停轮换。
@@ -139,6 +141,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十五版：边界按键回弹反馈）
+  - `public/appletv.js` 新增 `focusEl()` / `bumpEdge(dir)`；所有方向键在 `nav / hero / rail / detail / deps / sgrid / search / psheet / popt` 的实际边界调用
+  - `public/appletv.css` 新增 `.bump-up/down/left/right` 与 `atvBump*` keyframes；只动 `translate`，保留 `.card.f` 的 1.08 缩放和 4px 白环
+  - 同元素同方向 320ms 内不重复起跳；`prefers-reduced-motion` 沿用全局 0.001s 关闭
+  - 实测：专项 `test-script/atv-edge-check.js` 7/7（货架左/右/下边界、顶栏上/左边界、货架中间上移不误触）；全量 `atv-check` 20/20；WebView2 实机顶栏 ↑ 与货架 ← 命中 `atvBumpUp/Left`
 - 2026-12-05（第十四版：修复货架中间/底部按 ↑ 直接跳顶）
   - `pressUp()` 在 `F.zone === "rail"` 时先判断 `F.row > 0`：逐排上移并收敛列号，不再直接 `F.zone = "hero"`
   - 仅第一排货架按原规则处理：立即观看 → hero，资料库/搜索 → nav

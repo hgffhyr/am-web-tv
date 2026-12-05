@@ -251,6 +251,17 @@ body.naked .pageh{padding-top:9.6vh}
 }
 .card.f .art{filter:brightness(1.08)}
 
+/* ===================== 边界按键反馈 ===================== */
+/* 焦点到边界时朝按键方向轻顶一下再弹回。只动 translate，不覆盖卡片/按钮的焦点缩放。 */
+@keyframes atvBumpUp{0%,100%{translate:0 0}38%{translate:0 -.5vh}}
+@keyframes atvBumpDown{0%,100%{translate:0 0}38%{translate:0 .5vh}}
+@keyframes atvBumpLeft{0%,100%{translate:0 0}38%{translate:-.5vw 0}}
+@keyframes atvBumpRight{0%,100%{translate:0 0}38%{translate:.5vw 0}}
+.bump-up{animation:atvBumpUp var(--dur-focus) var(--ease-focus)}
+.bump-down{animation:atvBumpDown var(--dur-focus) var(--ease-focus)}
+.bump-left{animation:atvBumpLeft var(--dur-focus) var(--ease-focus)}
+.bump-right{animation:atvBumpRight var(--dur-focus) var(--ease-focus)}
+
 /* ===================== 页脚 ===================== */
 #foot{
   padding:5vh 3.6vw 8vh;font-size:.76vw;line-height:1.9;color:rgba(255,255,255,.3);

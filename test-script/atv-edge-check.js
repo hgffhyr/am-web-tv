@@ -1,0 +1,113 @@
+/* Apple TV 边界按键动画验证：CDP 9333，逐项检查 .bump-* 与 computed animation */
+const CDP = process.env.CDP || "http://127.0.0.1:9333";
+const BASE = process.argv[2] || "http://127.0.0.1:8787/appletv.html";
+let ws, seq = 0;
+const pending = new Map();
+const rpc = (method, params) => new Promise((resolve, reject) => {
+  const id = ++seq;
+  pending.set(id, { resolve, reject });
+  ws.send(JSON.stringify({ id, method, params: params || {} }));
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function evalJS(expression) {
+  const r = await rpc("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + " " + (r.exceptionDetails.exception || {}).description);
+  return r.result.value;
+}
+const VK = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27 };
+async function key(name) {
+  await rpc("Input.dispatchKeyEvent", { type: "keyDown", key: name, windowsVirtualKeyCode: VK[name], nativeVirtualKeyCode: VK[name] });
+  await rpc("Input.dispatchKeyEvent", { type: "keyUp", key: name, windowsVirtualKeyCode: VK[name], nativeVirtualKeyCode: VK[name] });
+}
+async function waitFor(fn, timeout = 12000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const v = await fn();
+    if (v) return v;
+    await sleep(120);
+  }
+  return null;
+}
+const results = [];
+function ok(name, cond, extra) {
+  results.push({ name, pass: !!cond, extra });
+  console.log((cond ? "PASS " : "FAIL ") + name + (extra != null ? "  " + JSON.stringify(extra) : ""));
+}
+async function load(focus) {
+  await rpc("Page.navigate", { url: BASE + "?focus=" + focus });
+  await waitFor(() => evalJS(`!!document.querySelector('.f') && !document.getElementById('splash')`));
+  await sleep(700);
+}
+async function snapshot() {
+  return evalJS(`(()=>{const el=document.querySelector('.f');if(!el)return null;const cs=getComputedStyle(el);return {
+    cls:el.className, tag:el.tagName, text:(el.textContent||'').trim().slice(0,20),
+    anim:cs.animationName, translate:cs.translate
+  }})()`);
+}
+(async () => {
+  const list = await fetch(CDP + "/json/list").then((r) => r.json());
+  const page = list.find((t) => t.type === "page");
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      const p = pending.get(m.id); pending.delete(m.id);
+      m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+    }
+  };
+  await rpc("Page.enable");
+  await rpc("Runtime.enable");
+  await rpc("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+
+  await load("rail:0:0");
+  await key("ArrowLeft");
+  await sleep(80);
+  let s = await snapshot();
+  ok("货架左边界：bump-left + 动画生效", s && /\bbump-left\b/.test(s.cls) && s.anim === "atvBumpLeft", s);
+  await sleep(450);
+  s = await snapshot();
+  ok("边界类 360ms 后自动清理", s && !/bump-/.test(s.cls), s && { cls: s.cls });
+
+  await load("rail:0:0");
+  const railCount = await evalJS(`document.querySelectorAll('.rail').length`);
+  const lastRail = Math.max(0, railCount - 1);
+  await load("rail:" + lastRail + ":0");
+  await key("ArrowDown");
+  await sleep(80);
+  s = await snapshot();
+  ok("货架下边界：bump-down + 动画生效", s && /\bbump-down\b/.test(s.cls) && s.anim === "atvBumpDown", s);
+
+  await load("rail:" + lastRail + ":0");
+  await key("ArrowUp");
+  await sleep(80);
+  s = await snapshot();
+  ok("货架中间上移不触发边界动画", s && !/bump-/.test(s.cls), s && { cls: s.cls });
+
+  await load("rail:0:47");
+  await key("ArrowRight");
+  await sleep(80);
+  s = await snapshot();
+  ok("货架右边界：bump-right + 动画生效", s && /\bbump-right\b/.test(s.cls) && s.anim === "atvBumpRight", s);
+
+  await load("nav:0:0");
+  await key("ArrowUp");
+  await sleep(80);
+  s = await snapshot();
+  ok("顶栏上边界：bump-up + 动画生效", s && /\bbump-up\b/.test(s.cls) && s.anim === "atvBumpUp", s);
+
+  await load("nav:0:0");
+  await key("ArrowLeft");
+  await sleep(80);
+  s = await snapshot();
+  ok("顶栏左边界：bump-left + 动画生效", s && /\bbump-left\b/.test(s.cls) && s.anim === "atvBumpLeft", s);
+
+  const shot = await rpc("Page.captureScreenshot", { format: "png" });
+  const shotDir = require("path").join(__dirname, "shots");
+  require("fs").mkdirSync(shotDir, { recursive: true });
+  require("fs").writeFileSync(require("path").join(shotDir, "atv-edge-bump.png"), Buffer.from(shot.data, "base64"));
+
+  const failed = results.filter((r) => !r.pass).length;
+  console.log(`\n${results.length - failed}/${results.length} 通过`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });
