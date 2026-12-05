@@ -218,7 +218,10 @@ async function buildHome() {
   ]);
 
   if (movies.length || series.length) {
-    const heroPool = interleave(movies, series, 10).slice(0, 5);
+    /* 主视觉避开《霸王别姬》：封面人脸近景太吓人，仍保留在电影货架里 */
+    const heroPool = interleave(movies, series, 10)
+      .filter((it) => it.title !== "霸王别姬")
+      .slice(0, 5);
     const home = {
       updated: Date.now(),
       source: "topic",

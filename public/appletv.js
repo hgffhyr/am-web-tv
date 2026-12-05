@@ -1505,7 +1505,7 @@
     (j.items || []).forEach(toItem);
     const mapRow = (row) => ({ title: row.title, items: (row.items || []).map((x) => ITEMS[x.id] || toItem(x)).filter(Boolean) });
     HOME.watch = (j.watch || []).map(mapRow);
-    HEROES = (j.hero || []).map((x) => toItem(x)).filter(Boolean);
+    HEROES = (j.hero || []).map((x) => toItem(x)).filter((it) => it && it.title !== "霸王别姬");
     applyProgress();
     renderDots();
   }

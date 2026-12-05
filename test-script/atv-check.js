@@ -105,6 +105,8 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   ok("首页来源改为站内主题", topicSrc && topicSrc.source === "topic" && topicSrc.titles.join(",") === "电影,剧集", topicSrc);
   ok("封面为真实海报", home && home.posters >= 10, home && { posters: home.posters });
   ok("主视觉有片名", home && !!home.title && home.title !== "夜色将明", home && { title: home.title });
+  const heroData = await evalJS(`fetch('/json/appletv/home').then(r=>r.json()).then(j=>(j.hero||[]).map(x=>x.title))`);
+  ok("主视觉不出现《霸王别姬》", heroData && !heroData.includes("霸王别姬"), heroData);
 
   const nav = await evalJS(`({f:document.querySelectorAll('.f').length, t:(document.querySelector('.f')||{}).textContent})`);
   ok("首屏焦点在「立即观看」", nav.f === 1 && /立即观看/.test(nav.t || ""), nav);

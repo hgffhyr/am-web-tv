@@ -14,7 +14,7 @@
 - `public/appletv.js`（真实目录、详情、hls 播放、焦点、播放器、音效）
 - `public/vendor/xsound.min.js`（**新增**：XSound 4.3.35，MIT，Web Audio 音效库；`xsound.LICENSE.txt` 同目录）
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
-- `test-script/atv-check.js`（CDP 自测，23 项）
+- `test-script/atv-check.js`（CDP 自测，24 项）
 - `test-script/atv-edge-check.js`（边界按键动画专项，7 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - 本文档
@@ -141,8 +141,13 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 2. 主页不再显示「豆瓣」来源前缀：Hero 类型显示「电影/剧集」，来源文案为「推荐」；keke1 分类兜底时仍显示「NETFLIX」；换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 4. 首页「电影」「剧集」各拆成上下两排，每排 12 部，横向仍可滚动查看本排剩余片目；只有第一排显示分类标题，第二排紧接其下，不再重复「电影」「剧集」。
+5. 主视觉排除《霸王别姬》：服务端组 Hero 时过滤该片，前端 `loadHome()` 再做一次兜底过滤；影片仍保留在电影货架中，只是不参与顶部轮播。
 
 ## 7. 版本记录
+- 2026-12-05（第二十三版：主视觉避开《霸王别姬》）
+  - `buildHome()` 组 Hero 时过滤标题为「霸王别姬」的条目，再取前 5；前端 `loadHome()` 对接口 Hero 数组做同样的兜底过滤
+  - 影片不删除，仍保留在「电影」货架，只是不进入顶部自动轮播
+  - 实测 Hero 变为「肖申克的救赎 / 你却爱着一个他 / 百日谎言 / 泰坦尼克号 / 今天是太阳雨」；全量 24/24
 - 2026-12-05（第二十二版：电影/剧集各两排）
   - `buildRails()` 把首页每个货架拆成上下两段，每段 12 部；`railRows` 按视觉排记录，方向键上下在「电影上排 → 电影下排 → 剧集上排 → 剧集下排」间移动
   - 第二排不加分类标题，`.rail.cont` 去掉额外上边距，保持两排紧贴；每排仍可横向滚动
