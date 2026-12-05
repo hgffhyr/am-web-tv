@@ -200,3 +200,12 @@
 ## 2026-12-05 22:07 重打资料库滚轮版安装包
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `2D7BA79BA39296B61F1F625F2A78765DBACDF8C3F3808714F440C0D4BA06E473`；payload 内 `public/index.html` 为 `app.js?v=75`，`public/app.js` 含资料库 `wheel` 分支。
+
+## 2026-12-05 22:20 音乐主页按行滚轮 / 去除悬停抢焦点
+- `public/app.js` 的 `wheel`：主页 `state.mode === "grid"` 且非搜索结果时，不再连续平移；一次滚轮手势只跳一个货架行，向上滚轮=上一行，向下滚轮=下一行，目标为 `shelf.offsetTop - PAD_TOP` 并夹在 `0..-(scrollHeight - clientHeight + PAD_BOTTOM)`。
+- 滚轮目标行落焦点到该行第 0 张卡；`rows` 的货架行下标与 `state.row` 对齐。
+- 移除 `mouseover` 的 grid 分支，主页鼠标悬停不再改 `state.row/col`，避免滚货架时指针扫过卡片导致焦点和页面跳。
+- 左键点击卡片时置 `noGridScroll`，`paintFocus` 跳过 `keepVisible()`，只激活卡片，不重画焦点挪页面。
+- 搜索结果保留连续阻尼滚动；资料库右侧滚轮行为不变。
+- `public/index.html`：`app.js?v=76`；`style.css?v=59` 不变。
+- 自测（live WebView2 CDP）：初始焦点 `row=1`；滚轮向下一次 `row=2`（新歌速递首卡），鼠标悬停到别的卡焦点保持 `row=2`；滚轮向上一次回 `row=1`（推荐歌单首卡）。

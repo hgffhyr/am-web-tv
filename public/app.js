@@ -46,6 +46,7 @@
   // 右下角的 build 串已去掉：电视上不需要看到版本号
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
+  var noGridScroll = false;   // 左键点卡片只激活，不因为重画焦点去挪页面位置
   var inner = $("#inner");
   var scroller = $("#scroller");
   var audio = $("#au");
@@ -481,7 +482,7 @@
     if (!el) { el = row[0]; if (el) state.col = 0; }
     if (!el) return;
     el.classList.add("focus");
-    if (state.row > 0) keepVisible(el);
+    if (state.row > 0 && !noGridScroll) keepVisible(el);
   }
 
   /* 焦点滚动（TV 式：按布局位置算目标，不受动画中间态影响）
@@ -2983,19 +2984,39 @@
       var dtr = e.target.closest("#d-tracks .tr");
       if (dtr) { state.tr = +dtr.dataset.i; mouseMovedAt = 0; paint(); return; }
     }
-    if (state.mode !== "grid") return;
-    var el = e.target.closest(".card, .trow");
-    if (el) {
-      state.row = +el.dataset.row; state.col = +el.dataset.col; state.wantCol = state.col;
-      mouseMovedAt = 0;
-      paint();
-    }
+    /* 音乐主页不跟鼠标悬停跑焦点：只认滚轮，避免滚货架时指针扫到别的卡片就跳焦点/跳位置 */
   });
 
-  /* 鼠标滚轮：音乐主页货架是 transform 滚动的，原生 overflow 不参与，
-     所以单独把 wheel 映射到同一套 ScrollEngine，保持 Apple 的连续阻尼手感。
-     主页 grid 和资料库右侧内容（专辑/歌曲/最近喜欢）都接；滚动的是内容层，
-     不移动左侧分类，也不改当前焦点。 */
+  /* 音乐主页滚轮：一格 = 一整个货架行，而不是连续像素滚动。
+     state.row 是货架行下标（0 是顶部 tab），一次手势只跳一行；左键点击不参与滚动。 */
+  var gridWheelLock = 0;
+  var gridWheelIdle = null;
+  function gridRowY(rowIndex) {
+    if (rowIndex <= 0) return 0;
+    var row = rows[rowIndex];
+    if (!row || !row.length) return 0;
+    var shelf = row[0].closest && row[0].closest(".shelf");
+    var top = shelf ? shelf.offsetTop : row[0].offsetTop;
+    var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
+    return Math.max(-maxUp, Math.min(0, -(top - PAD_TOP)));
+  }
+  function gridWheelStep(dir) {
+    var next = Math.max(0, Math.min(rows.length - 1, state.row + dir));
+    if (next === state.row) return false;
+    state.row = next;
+    state.col = 0;
+    state.wantCol = 0;
+    paint();
+    var y = gridRowY(next);
+    var s = getInnerScroll();
+    if (s) s.setTarget(y);
+    else inner.style.transform = "translate3d(0," + y + "px,0)";
+    inner.dataset.ty = y;
+    return true;
+  }
+
+  /* 鼠标滚轮：音乐主页按货架行跳；搜索结果的自由网格仍保留连续阻尼滚动。
+     资料库右侧内容（专辑/歌曲/最近喜欢）继续独立滚动，不移动左侧分类。 */
   document.addEventListener("wheel", function (e) {
     if (e.ctrlKey) return;
     var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (scroller.clientHeight || 1080) : 1);
@@ -3019,12 +3040,21 @@
     }
 
     if (state.mode !== "grid") return;
-    var s = getInnerScroll();
-    if (!s) return;
+    if (searchActive) {                       // 搜索结果自由滚，不强行按行吸附
+      var s = getInnerScroll();
+      if (!s) return;
+      e.preventDefault();
+      var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
+      s.setTarget(Math.max(-maxUp, Math.min(0, s.target() - delta)));
+      return;
+    }
+    /* 主页：一次滚轮手势只走一行（向上滚轮=上一行，向下=下一行） */
     e.preventDefault();
-    var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
-    var next = Math.max(-maxUp, Math.min(0, s.target() - delta));
-    s.setTarget(next);
+    clearTimeout(gridWheelIdle);
+    gridWheelIdle = setTimeout(function () { gridWheelLock = 0; }, 180);
+    if (gridWheelLock) return;
+    gridWheelLock = 1;
+    gridWheelStep(delta > 0 ? 1 : -1);
   }, { passive: false });
 
   /* 鼠标右键长按卡片：只认 #inner 里的推荐/首页磁贴。
@@ -3120,7 +3150,10 @@
     if (qc) { rePlay(queue, +qc.dataset.qi); return; }
     var el = e.target.closest(".card, .trow");
     if (el && state.mode === "grid") {
-      state.row = +el.dataset.row; state.col = +el.dataset.col; paint();
+      state.row = +el.dataset.row; state.col = +el.dataset.col;
+      noGridScroll = true;
+      paint();
+      noGridScroll = false;
       activateFocused();
       return;
     }
