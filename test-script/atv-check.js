@@ -73,6 +73,10 @@ function ok(name, cond, extra) {
   await rpc("Runtime.enable");
   await rpc("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await rpc("Page.navigate", { url: URL_ });
+  await sleep(1200);
+  /* 清掉上一轮的进度/待播，保证每次从干净状态跑 */
+  await evalJS(`localStorage.clear()`);
+  await rpc("Page.reload");
   await sleep(2200);
 
   // 1) 首屏
@@ -150,10 +154,10 @@ function ok(name, cond, extra) {
   ok("走到 +10 秒按钮并快进", p2.playing === false && p2.t > p1.t + 5, { before: p1.t, after: p2.t });
   await shot("atv-3-paused");
 
-  // 6) ↑ 下方信息层
+  // 6) ↑ 下方信息层（剧集多一行「下一集」）
   await key("ArrowUp");
-  const sh = await evalJS(`({on: document.getElementById('psheet').classList.contains('on'), rows: document.querySelectorAll('#psRows .psrow').length})`);
-  ok("上键拉出信息层（3 行）", sh.on && sh.rows === 3, sh);
+  const sh = await evalJS(`({on: document.getElementById('psheet').classList.contains('on'), rows: document.querySelectorAll('#psRows .psrow').length, first:(document.querySelector('#psRows .psrow .l')||{}).textContent})`);
+  ok("上键拉出信息层（含下一集，4 行）", sh.on && sh.rows === 4 && /下一集/.test(sh.first || ""), sh);
   await shot("atv-4-sheet");
 
   // 7) 返回退出
@@ -161,6 +165,61 @@ function ok(name, cond, extra) {
   await key("Escape");
   const back = await evalJS(`({p: document.getElementById('player').classList.contains('on'), d: document.getElementById('detail').classList.contains('on')})`);
   ok("返回键：先收信息层，再退播放器", back.p === false, back);
+
+  // 8) 主视觉轮播：换到第二部，标题 / 圆点跟着换
+  await key("Escape");            // 关详情
+  await sleep(300);
+  await evalJS(`ATV.hero(1)`);
+  const hero = await evalJS(`({t:document.getElementById('heroTitle').textContent, key:document.getElementById('heroKey').textContent, dot:[...document.querySelectorAll('#heroDots i')].findIndex(d=>d.classList.contains('on'))})`);
+  ok("主视觉切到第二部（标题与圆点同步）", hero.t === "星际信使" && hero.key === "星际信使" && hero.dot === 1, hero);
+
+  // 9) 搜索：进分区即聚焦输入框，打字出结果，↓ 进结果网格，回车开详情
+  await evalJS(`ATV.tab('search')`);
+  await sleep(400);
+  const sf = await evalJS(`({zone:ATV.state().zone, focused:document.activeElement.id, naked:document.body.classList.contains('naked'), heroHidden:getComputedStyle(document.getElementById('hero')).display==='none'})`);
+  ok("搜索分区：整页布局 + 输入框获得焦点", sf.zone === "search" && sf.focused === "sInput" && sf.naked && sf.heroHidden, sf);
+  await rpc("Input.insertText", { text: "海" });
+  await sleep(500);
+  const sr = await evalJS(`({n:document.querySelectorAll('#sGrid .card').length, hint:document.getElementById('sHint').textContent, q:(document.getElementById('sInput')||{}).value})`);
+  ok("输入「海」实时过滤出结果", sr.n >= 1 && /结果/.test(sr.hint) && sr.q === "海", sr);
+  await key("ArrowDown");
+  const sg = await evalJS(`({zone:ATV.state().zone, f:document.querySelector('.card.f .ttl') && document.querySelector('.card.f .ttl').textContent})`);
+  ok("↓ 从输入框进结果网格", sg.zone === "sgrid" && !!sg.f, sg);
+  await key("Enter");
+  await sleep(500);
+  const sd = await evalJS(`({on:document.getElementById('detail').classList.contains('on'), t:document.getElementById('dTitle').textContent})`);
+  ok("结果回车打开详情", sd.on && sd.t === "山海之间", sd);
+
+  // 10) 待播：详情里右移到「加入待播」→ 写入 localStorage → 资料库出现
+  await key("ArrowRight");
+  await key("Enter");
+  const wl = await evalJS(`({list:ATV.list(), txt:document.getElementById('dAddText').textContent, saved:localStorage.getItem('atv.watchlist')})`);
+  ok("加入待播写入并更新按钮文案", wl.list.includes("mountain") && wl.txt === "已在待播" && /mountain/.test(wl.saved || ""), wl);
+  await key("Escape");
+  await sleep(300);
+  await evalJS(`ATV.tab('library')`);
+  await sleep(400);
+  const lib = await evalJS(`({rails:[...document.querySelectorAll('.rail h2')].map(h=>h.textContent), cards:[...document.querySelectorAll('.rail .card .ttl')].map(t=>t.textContent)})`);
+  ok("资料库出现「我的待播」且含该片", lib.rails.includes("我的待播") && lib.cards.includes("山海之间"), lib);
+  await shot("atv-5-library");
+
+  // 11) 连播：进剧集第 1 集，把进度点到片尾，自动接第 2 集
+  await evalJS(`ATV.tab('watch')`);
+  await sleep(400);
+  await evalJS(`document.querySelector('.rail .card').click()`);
+  await sleep(400);
+  await key("ArrowDown");
+  await key("Enter");
+  await sleep(700);
+  const p0 = await evalJS(`ATV.state()`);
+  await evalJS(`(()=>{const b=document.getElementById('pbar');const r=b.getBoundingClientRect();
+    b.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.right+40,clientY:r.top+r.height/2}));})()`);
+  await sleep(300);
+  const pSeek = await evalJS(`ATV.state()`);
+  await sleep(2600);
+  const pEnd = await evalJS(`ATV.state()`);
+  ok("拖到片尾后自动接下一集", p0.ep === 1 && pSeek.t > p0.dur - 5 && pEnd.ep === 2 && pEnd.open, { before: p0.ep, seekT: Math.round(pSeek.t), after: pEnd.ep });
+  await shot("atv-6-next");
 
   ok("无未捕获异常", errors.length === 0, errors);
 

@@ -51,12 +51,28 @@
   };
 
   const LS_PROG = "atv.progress";
+  const LS_LIST = "atv.watchlist";
   const loadProg = () => { try { return JSON.parse(localStorage.getItem(LS_PROG)) || {}; } catch (e) { return {}; } };
   const saveProg = (o) => { try { localStorage.setItem(LS_PROG, JSON.stringify(o)); } catch (e) {} };
   const PROG = loadProg();
 
+  /* 待播（资料库）：只存 id，顺序按加入先后 */
+  const loadList = () => {
+    try {
+      const a = JSON.parse(localStorage.getItem(LS_LIST));
+      return Array.isArray(a) ? a.filter((id) => CATALOG.items.some((it) => it.id === id)) : [];
+    } catch (e) { return []; }
+  };
+  const LIST = loadList();
+  const saveList = () => { try { localStorage.setItem(LS_LIST, JSON.stringify(LIST)); } catch (e) {} };
+
   /* 用 localStorage 覆盖一次进度，让「继续观看」是真的接着上次 */
   CATALOG.items.forEach((it) => { if (PROG[it.id] != null) it.progress = PROG[it.id] / it.dur; });
+
+  /* 主视觉轮播：tvOS 顶部会轮流播几部重点片 */
+  const HEROES = [CATALOG.items[0], CATALOG.items[2], CATALOG.items[1]];
+  let heroIndex = 0;
+  let heroTimer = 0;
 
   const fmt = (s) => {
     s = Math.max(0, Math.round(s));
@@ -68,19 +84,32 @@
   const railsEl = $("#rails");
   const railRows = [];      // [{items:[...], nodes:[el...]}]
 
-  function cardHTML(it, wide) {
+  function cardHTML(it, wide, plain) {
     const p = Math.max(0, Math.min(1, it.progress || 0));
+    const started = !plain && p > 0 && p < .98;
+    let sub = "";
+    if (wide) {
+      const tail = started
+        ? "还剩 " + Math.max(1, Math.round((it.dur * (1 - p)) / 60)) + " 分钟"
+        : (it.kind === "series" ? it.eps + " 集" : Math.round(it.dur / 60) + " 分钟");
+      sub = (!plain && it.kind === "series") ? "第 1 集 · " + tail : tail;
+    }
     return `<div class="card ${wide ? "wide" : "poster"}" data-id="${it.id}" tabindex="-1">
       <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}"></div>
       <div class="ttl">${it.title}</div>
+      ${wide ? `<div class="sub">${sub}</div>` : ""}
       ${it.tag ? `<div class="tag">${it.tag}</div>` : ""}
-      ${p > 0 && p < .98 && wide ? `<div class="prog"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
+      ${started && wide ? `<div class="prog"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ""}
     </div>`;
   }
+
+  const searchState = { q: "", items: [] };
+  let searchRows = [];   // 搜索结果按视觉行分组，供方向键走位
 
   function buildRails(tab) {
     const all = CATALOG.items;
     const watching = all.filter((i) => i.progress > 0 && i.progress < .98);
+    const listItems = LIST.map((id) => all.find((i) => i.id === id)).filter(Boolean);
     const sets = {
       watch: [
         { title: "继续观看", items: watching.length ? watching : all.slice(0, 3), wide: true },
@@ -89,8 +118,8 @@
         { title: "为你推荐", items: [all[2], all[4], all[5], all[6]], wide: true }
       ],
       library: [
-        { title: "继续观看", items: watching.length ? watching : all.slice(0, 2), wide: true },
-        { title: "我的待播", items: [all[1], all[3], all[7]], wide: true }
+        { title: "继续观看", items: watching, wide: true },
+        { title: "我的待播", items: listItems, wide: true, plain: true }
       ],
       store: [
         { title: "热门电影", items: all.filter((i) => i.kind === "movie") },
@@ -99,19 +128,22 @@
     };
 
     railRows.length = 0;
+    searchRows = [];
     railsEl.innerHTML = "";
 
-    if (tab === "search") {
-      railsEl.innerHTML = `<div class="empty">
-        <svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 114.1 11.6l4.4 4.4-1.4 1.4-4.4-4.4A6.5 6.5 0 0110.5 4zm0 2a4.5 4.5 0 100 9 4.5 4.5 0 000-9z"/></svg>
-        <b>搜索还没接入</b><span>接入片库后这里会出全屏键盘与结果区</span></div>`;
-      return;
-    }
+    if (tab === "search") { buildSearch(); return; }
+    if (tab === "library") railsEl.insertAdjacentHTML("beforeend", `<h1 class="pageh">资料库</h1>`);
 
     (sets[tab] || sets.watch).forEach((r) => {
       const sec = document.createElement("section");
       sec.className = "rail";
-      sec.innerHTML = `<h2>${r.title}</h2><div class="row">${r.items.map((it) => cardHTML(it, r.wide)).join("")}</div>`;
+      if (!r.items.length) {
+        const tip = tab === "library" ? "还没有加入待播 · 打开详情页点「加入待播」" : "暂无内容";
+        sec.innerHTML = `<h2>${r.title}</h2><div class="railempty">${tip}</div>`;
+        railsEl.appendChild(sec);
+        return;
+      }
+      sec.innerHTML = `<h2>${r.title}</h2><div class="row">${r.items.map((it) => cardHTML(it, r.wide, r.plain)).join("")}</div>`;
       railsEl.appendChild(sec);
       railRows.push({ items: r.items, nodes: Array.from(sec.querySelectorAll(".card")) });
     });
@@ -120,6 +152,73 @@
       el.addEventListener("click", () => { F.zone = "rail"; F.row = ri; F.col = ci; paint(); openDetail(row.items[ci]); });
     }));
   }
+
+  /* --------- 搜索：输入框 + 结果网格，键盘输入直接过滤 --------- */
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function buildSearch() {
+    railsEl.innerHTML = `<div class="searchwrap">
+        <div class="searchbar${F.zone === "search" ? " f" : ""}" id="sBar">
+          <svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 114.1 11.6l4.4 4.4-1.4 1.4-4.4-4.4A6.5 6.5 0 0110.5 4zm0 2a4.5 4.5 0 100 9 4.5 4.5 0 000-9z"/></svg>
+          <input id="sInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索剧名、类型或简介" value="${esc(searchState.q)}">
+        </div>
+        <div class="searchhint" id="sHint"></div>
+      </div>
+      <div class="sgrid" id="sGrid"></div>`;
+
+    const input = $("#sInput");
+    input.addEventListener("input", () => { searchState.q = input.value; renderSearch(); });
+    input.addEventListener("focus", () => { $("#sBar") && $("#sBar").classList.add("f"); });
+    input.addEventListener("blur", () => { $("#sBar") && $("#sBar").classList.remove("f"); });
+    renderSearch();
+  }
+
+  function renderSearch() {
+    const all = CATALOG.items;
+    const q = searchState.q.trim();
+    const hit = !q ? all : all.filter((i) =>
+      i.title.indexOf(q) >= 0 || (i.desc || "").indexOf(q) >= 0 ||
+      (q === "剧集" && i.kind === "series") || (q === "电影" && i.kind === "movie") ||
+      String(i.year) === q);
+    searchState.items = hit;
+    searchRows = [];
+
+    const grid = $("#sGrid");
+    if (!grid) return;
+    if (!hit.length) {
+      grid.innerHTML = `<div class="nores">没有找到「${esc(q)}」，换个词试试</div>`;
+    } else {
+      grid.innerHTML = hit.map((it) => `<div class="card poster" data-id="${it.id}" tabindex="-1">
+          <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}"></div>
+          <div class="ttl">${it.title}</div>
+        </div>`).join("");
+      /* 按 offsetTop 分行，供上下键按视觉行跳 */
+      Array.from(grid.children).forEach((el, i) => {
+        const r = searchRows.length - 1;
+        if (r < 0 || Math.abs(el.offsetTop - searchRows[r][0].offsetTop) > 4) searchRows.push([el]);
+        else searchRows[r].push(el);
+        el.addEventListener("click", () => { F.zone = "sgrid"; F.row = searchRows.findIndex((row) => row.includes(el)); F.col = searchRows[F.row].indexOf(el); paint(); openDetail(hit[i]); });
+      });
+    }
+
+    const hint = $("#sHint");
+    if (hint) hint.textContent = q ? `「${q}」· ${hit.length} 个结果` : `全部片目 · ${hit.length} 个 · 输入关键词筛选`;
+
+    if (F.zone === "sgrid") {
+      F.row = Math.min(F.row, Math.max(0, searchRows.length - 1));
+      F.col = Math.min(F.col, Math.max(0, (searchRows[F.row] || []).length - 1));
+    }
+    paint();
+  }
+
+  function focusSearchInput() {
+    const input = $("#sInput");
+    if (!input) return;
+    F.zone = "search"; paint();
+    input.focus();
+    const n = input.value.length; try { input.setSelectionRange(n, n); } catch (e) {}
+  }
+
 
   /* ======================= 焦点 ======================= */
   const F = { zone: "nav", nav: 0, hero: 0, row: 0, col: 0, det: 0, dep: 0, pc: 0, ps: 0 };
@@ -144,7 +243,8 @@
       heroBtns[F.hero].classList.add("f");
     } else if (F.zone === "rail") {
       const row = railRows[F.row];
-      if (!row) return;
+      if (!row || !row.nodes.length) return;
+      F.col = Math.min(F.col, row.nodes.length - 1);
       const el = row.nodes[F.col];
       el.classList.add("f");
       el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
@@ -162,6 +262,16 @@
     } else if (F.zone === "psheet") {
       const rows = $$("#psRows .psrow");
       rows[F.ps] && rows[F.ps].classList.add("f");
+    } else if (F.zone === "search") {
+      const bar = $("#sBar");
+      bar && bar.classList.add("f");
+    } else if (F.zone === "sgrid") {
+      const row = searchRows[F.row];
+      if (!row) return;
+      const el = row[F.col];
+      if (!el) return;
+      el.classList.add("f");
+      el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     }
   }
 
@@ -169,9 +279,49 @@
   function setTab(t) {
     currentTab = t;
     navEls.forEach((el) => el.classList.toggle("on", el.dataset.tab === t));
+    document.body.classList.toggle("naked", t === "search" || t === "library");
     buildRails(t);
+    if (t === "search") focusSearchInput();
   }
   navEls.forEach((el, i) => el.addEventListener("click", () => { F.zone = "nav"; F.nav = i; paint(); setTab(el.dataset.tab); }));
+
+  /* 顶栏随滚动变实：tvOS 里内容上滚后标题栏会给一层毛玻璃底 */
+  const scrollEl = $("#scroll");
+  scrollEl.addEventListener("scroll", () => {
+    $("#nav").classList.toggle("solid", scrollEl.scrollTop > 24);
+  }, { passive: true });
+
+  /* ======================= 主视觉轮播 ======================= */
+  const heroDotsEl = $("#heroDots");
+  heroDotsEl.innerHTML = HEROES.map((_, i) => `<i data-h="${i}"${i === 0 ? ' class="on"' : ""}></i>`).join("");
+
+  function setHero(i) {
+    heroIndex = (i + HEROES.length) % HEROES.length;
+    const it = HEROES[heroIndex];
+    $("#heroTitle").textContent = it.title;
+    $("#heroKey").textContent = it.title;
+    $("#heroDesc").textContent = it.desc || "";
+    $("#heroKind").textContent = it.kind === "series" ? "APPLE TV+ 原创剧集" : "APPLE TV+ 原创电影";
+    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || "HD"}</span><span>${it.year}</span><span>·</span>
+      <span>${it.kind === "series" ? "悬疑 · " + it.eps + " 集" : "剧情 · " + Math.round(it.dur / 60) + " 分钟"}</span>`;
+    const art = $("#heroArt");
+    art.style.setProperty("--a1", it.colors[0]);
+    art.style.setProperty("--a2", it.colors[1]);
+    art.style.setProperty("--a3", it.colors[0]);
+    art.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 620, easing: "cubic-bezier(.32,.72,0,1)" });
+    $(".hero-btns").animate([{ opacity: .35 }, { opacity: 1 }], { duration: 320, easing: "cubic-bezier(.32,.72,0,1)" });
+    Array.from(heroDotsEl.children).forEach((d, k) => d.classList.toggle("on", k === heroIndex));
+  }
+
+  function startHeroTimer() {
+    clearInterval(heroTimer);
+    heroTimer = setInterval(() => {
+      if (P.open || detail.classList.contains("on")) return;   // 播放/详情开着时不换主视觉
+      setHero(heroIndex + 1);
+    }, 9000);
+  }
+  setHero(0);
+  startHeroTimer();
 
   /* ======================= 详情 ======================= */
   const detail = $("#detail");
@@ -189,6 +339,9 @@
     $("#dMeta").innerHTML = `<span class="badge">${it.tag || "HD"}</span><span>${it.year}</span><span>·</span>
       <span>${it.kind === "series" ? it.eps + " 集" : Math.round(it.dur / 60) + " 分钟"}</span>`;
     $("#dDesc").textContent = it.desc || "";
+    const pg = PROG[it.id] || 0;
+    $("#dPlayText").textContent = pg > 0 && pg < (it.dur || 1) - 5 ? "继续播放" : "播放";
+    $("#dAddText").textContent = LIST.indexOf(it.id) >= 0 ? "已在待播" : "加入待播";
 
     const eps = it.kind === "series" ? CATALOG.episodeTpl.slice(0, it.eps) : [];
     $("#dEpsWrap").style.display = eps.length ? "" : "none";
@@ -217,8 +370,19 @@
   dbtns.forEach((b, i) => b.addEventListener("click", () => {
     F.zone = "detail"; F.det = i; paint();
     if (b.dataset.d === "play") playItem(detailItem, detailItem && detailItem.kind === "series" ? CATALOG.episodeTpl[0] : null);
-    else toast("已加入待播");
+    else toggleList(detailItem);
   }));
+
+  /* 待播：写 localStorage，资料库与详情按钮同步 */
+  function toggleList(it) {
+    if (!it) return;
+    const i = LIST.indexOf(it.id);
+    if (i >= 0) { LIST.splice(i, 1); toast("已从待播移除"); }
+    else { LIST.push(it.id); toast("已加入待播"); }
+    saveList();
+    if (detailItem && detailItem.id === it.id) $("#dAddText").textContent = LIST.indexOf(it.id) >= 0 ? "已在待播" : "加入待播";
+    if (currentTab === "library") buildRails("library");
+  }
   dClose.addEventListener("click", closeDetail);
 
   /* 从任何入口进播放：详情留着垫在下面，退出播放回到详情 */
@@ -231,24 +395,31 @@
   /* Hero 两个按钮：播放 / 更多信息 */
   heroBtns.forEach((b, i) => b.addEventListener("click", () => {
     F.zone = "hero"; F.hero = i; paint();
-    if (b.dataset.hero === "play") playItem(CATALOG.hero, CATALOG.episodeTpl[0]);
-    else openDetail(CATALOG.items[0]);
+    const it = HEROES[heroIndex];
+    if (b.dataset.hero === "play") playItem(it, it.kind === "series" ? CATALOG.episodeTpl[0] : null);
+    else openDetail(it);
   }));
+  heroDotsEl.addEventListener("click", (e) => {
+    const d = e.target.closest("[data-h]");
+    if (d) { setHero(+d.dataset.h); }
+  });
 
   /* ======================= 播放器 ======================= */
   const player = $("#player");
   const P = {
     open: false, playing: true, t: 0, dur: 3120, item: null, ep: null,
-    raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail"
+    raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0
   };
   const pNodes = () => $$("#pCtl .k");
 
   function openPlayer(it, ep) {
+    clearTimeout(P.endTimer);
     P.item = it; P.ep = ep;
-    P.t = PROG[it.id] || 0;
-    if (P.t >= (it.dur || 3120) - 5) P.t = 0;
+    P.t = ep && ep.no > 1 ? 0 : (PROG[it.id] || 0);
+    if (P.t >= (ep ? ep.dur : (it.dur || 3120)) - 5) P.t = 0;
     P.dur = ep ? ep.dur : (it.dur || 3120);
     P.playing = true;
+    buildSheetRows(it, ep);
     $("#pTitle").textContent = it.title;
     $("#pSub").textContent = ep ? `第 ${ep.no} 集 · ${ep.name}` : "电影 · " + it.year;
     $("#psTitle").textContent = it.title;
@@ -270,6 +441,7 @@
     P.open = false;
     cancelAnimationFrame(P.raf);
     clearTimeout(P.hideTimer);
+    clearTimeout(P.endTimer);
     if (P.item) {
       PROG[P.item.id] = Math.round(P.t);
       saveProg(PROG);
@@ -291,12 +463,27 @@
       P.last = now;
       if (P.playing) {
         P.t += dt;
-        if (P.t >= P.dur) { P.t = P.dur; P.playing = false; showCtl(true); }
+        if (P.t >= P.dur) { P.t = P.dur; onEnd(); }
       }
       paintTime();
       P.raf = requestAnimationFrame(step);
     };
     P.raf = requestAnimationFrame(step);
+  }
+
+  /* 一集播完：剧集自动接下一集（tvOS 是播完直接续），电影停在片尾 */
+  function onEnd() {
+    if (!P.playing) return;
+    P.playing = false;
+    showCtl(true);
+    paintTime();
+    const nx = nextOf(P.item, P.ep);
+    if (!nx) { toast("已播放完毕"); return; }
+    PROG[P.item.id] = 0;
+    saveProg(PROG);
+    toast(`即将播放 第 ${nx.no} 集`);
+    clearTimeout(P.endTimer);
+    P.endTimer = setTimeout(() => { if (P.open) openPlayer(P.item, nx); }, 1600);
   }
 
   function paintTime() {
@@ -374,16 +561,30 @@
 
   /* ======================= 播放器下拉信息层 ======================= */
   const psheet = $("#psheet");
-  const psRows = [
+  const PS_BASE = [
     { id: "subs", icon: "M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm2 9h7v2H5v-2z", label: "字幕", val: "中文（简体）" },
     { id: "audio", icon: "M4 9v6h4l5 4V5L8 9H4z", label: "音频", val: "国语 · 杜比全景声" },
     { id: "info", icon: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z", label: "信息", val: "4K · 杜比视界 · 25fps" }
   ];
-  $("#psRows").innerHTML = psRows.map((r) => `<div class="psrow" data-ps="${r.id}">
-      <div class="l"><svg viewBox="0 0 24 24"><path d="${r.icon}"/></svg>${r.label}</div>
-      <div class="v">${r.val}</div>
-    </div>`).join("");
-  $$("#psRows .psrow").forEach((el, i) => el.addEventListener("click", () => { F.zone = "psheet"; F.ps = i; paint(); }));
+  let psRows = PS_BASE.slice();
+
+  /* 当前集之后还有没有下一集 */
+  function nextOf(it, ep) {
+    if (!it || it.kind !== "series" || !ep) return null;
+    const n = CATALOG.episodeTpl.find((e) => e.no === ep.no + 1);
+    return n && n.no <= it.eps ? n : null;
+  }
+
+  function buildSheetRows(it, ep) {
+    const nx = nextOf(it, ep);
+    psRows = PS_BASE.slice();
+    if (nx) psRows.unshift({ id: "next", icon: "M6 18l8.5-6L6 6v12zM16 6h2v12h-2z", label: "下一集", val: `第 ${nx.no} 集 · ${nx.name}` });
+    $("#psRows").innerHTML = psRows.map((r) => `<div class="psrow" data-ps="${r.id}">
+        <div class="l"><svg viewBox="0 0 24 24"><path d="${r.icon}"/></svg>${r.label}</div>
+        <div class="v">${r.val}</div>
+      </div>`).join("");
+    $$("#psRows .psrow").forEach((el, i) => el.addEventListener("click", () => { F.zone = "psheet"; F.ps = i; paint(); }));
+  }
 
   function openSheet() {
     psheet.classList.add("on");
@@ -418,12 +619,23 @@
   $("#pbar").addEventListener("click", (e) => seekToX(e.clientX));
 
   /* ======================= 按键 ======================= */
+  const tabIndexOf = (t) => navEls.findIndex((el) => el.dataset.tab === t);
+
   function pressUp() {
     if (!P.open) {
-      if (F.zone === "rail") { F.zone = "hero"; paint(); return; }
+      if (F.zone === "rail") {
+        if (F.row === 0 && (currentTab === "library" || currentTab === "search")) { F.zone = "nav"; paint(); return; }
+        F.zone = "hero"; paint(); return;
+      }
       if (F.zone === "hero") { F.zone = "nav"; paint(); return; }
       if (F.zone === "deps") { F.zone = "detail"; paint(); return; }
       if (F.zone === "detail") { $("#dWrap").scrollTo({ top: 0, behavior: "smooth" }); return; }
+      if (F.zone === "sgrid") {
+        if (F.row > 0) { F.row--; paint(); }
+        else focusSearchInput();
+        return;
+      }
+      if (F.zone === "search") { blurSearchInput(); F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); paint(); return; }
       return;
     }
     if (F.zone === "player") { openSheet(); return; }
@@ -431,7 +643,14 @@
 
   function pressDown() {
     if (!P.open) {
-      if (F.zone === "nav") { F.zone = "hero"; paint(); return; }
+      if (F.zone === "nav") {
+        if (currentTab === "search") { focusSearchInput(); return; }
+        if (currentTab === "library") {
+          if (railRows.length) { F.zone = "rail"; F.row = 0; F.col = Math.min(F.col, railRows[0].nodes.length - 1); paint(); }
+          return;
+        }
+        F.zone = "hero"; paint(); return;
+      }
       if (F.zone === "hero") { if (railRows.length) { F.zone = "rail"; F.row = 0; F.col = Math.min(F.col, railRows[0].nodes.length - 1); paint(); } return; }
       if (F.zone === "rail") {
         if (F.row < railRows.length - 1) { F.row++; F.col = Math.min(F.col, railRows[F.row].nodes.length - 1); paint(); }
@@ -440,6 +659,16 @@
       if (F.zone === "detail") {
         const eps = $$("#dEps .ep");
         if (eps.length) { F.zone = "deps"; F.dep = 0; paint(); }
+        return;
+      }
+      if (F.zone === "search") {
+        if (!searchRows.length) return;
+        blurSearchInput();
+        F.zone = "sgrid"; F.row = 0; F.col = 0; paint();
+        return;
+      }
+      if (F.zone === "sgrid") {
+        if (F.row < searchRows.length - 1) { F.row++; F.col = Math.min(F.col, searchRows[F.row].length - 1); paint(); }
         return;
       }
       return;
@@ -455,6 +684,7 @@
       if (F.zone === "rail") { if (F.col > 0) { F.col--; paint(); } return; }
       if (F.zone === "detail") { if (F.det > 0) { F.det--; paint(); } return; }
       if (F.zone === "deps") { if (F.dep > 0) { F.dep--; paint(); } return; }
+      if (F.zone === "sgrid") { if (F.col > 0) { F.col--; paint(); } return; }
       return;
     }
     if (F.zone === "player") {
@@ -480,6 +710,11 @@
         if (F.dep < eps.length - 1) { F.dep++; paint(); }
         return;
       }
+      if (F.zone === "sgrid") {
+        const row = searchRows[F.row];
+        if (row && F.col < row.length - 1) { F.col++; paint(); }
+        return;
+      }
       return;
     }
     if (F.zone === "player") {
@@ -490,18 +725,27 @@
     if (F.zone === "psheet") { closeSheet(); return; }
   }
 
+  function sgridIndex() {
+    let n = 0;
+    for (let r = 0; r < F.row; r++) n += searchRows[r].length;
+    return n + F.col;
+  }
+
   function pressOk() {
     if (!P.open) {
       if (F.zone === "nav") {
-        setTab(navEls[F.nav].dataset.tab);
+        const t = navEls[F.nav].dataset.tab;
+        setTab(t);
+        if (t === "search") return;                  // setTab 已把焦点移进输入框
         F.zone = railRows.length ? "rail" : "nav";
         if (railRows.length) { F.row = 0; F.col = 0; }
         paint();
         return;
       }
       if (F.zone === "hero") {
-        if (F.hero === 0) playItem(CATALOG.hero, CATALOG.episodeTpl[0]);
-        else openDetail(CATALOG.hero);
+        const it = HEROES[heroIndex];
+        if (F.hero === 0) playItem(it, it.kind === "series" ? CATALOG.episodeTpl[0] : null);
+        else openDetail(it);
         return;
       }
       if (F.zone === "rail") {
@@ -515,6 +759,16 @@
         playItem(detailItem, ep);
         return;
       }
+      if (F.zone === "search") {
+        if (!searchRows.length) { toast("没有匹配的片目"); return; }
+        blurSearchInput(); F.zone = "sgrid"; F.row = 0; F.col = 0; paint();
+        return;
+      }
+      if (F.zone === "sgrid") {
+        const it = searchState.items[sgridIndex()];
+        if (it) openDetail(it);
+        return;
+      }
       return;
     }
     if (F.zone === "player") {
@@ -524,23 +778,41 @@
     }
     if (F.zone === "psheet") {
       const r = psRows[F.ps];
-      if (r.id === "info") toast("播放信息面板待接入");
+      if (r.id === "next") {
+        const nx = nextOf(P.item, P.ep);
+        closeSheet(); openPlayer(P.item, nx);
+      } else if (r.id === "info") toast("播放信息面板待接入");
       else toast(r.label + "：切换待接入");
       return;
     }
   }
 
-  function pressBack() {
+  function pressBack(e) {
+    /* 搜索框里按退格 = 删一个字（TVKey 把 Backspace 映射成了 back） */
+    const input = $("#sInput");
+    if (input && document.activeElement === input) {
+      if (e && e.key === "Backspace" && input.value) {
+        input.value = input.value.slice(0, -1);
+        searchState.q = input.value;
+        renderSearch();
+        return;
+      }
+      blurSearchInput(); F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); paint();
+      return;
+    }
     if (P.open) {
       if (F.zone === "psheet") { closeSheet(); return; }
       closePlayer();
       return;
     }
     if (F.zone === "detail" || F.zone === "deps") { closeDetail(); return; }
+    if (F.zone === "sgrid") { focusSearchInput(); return; }
     if (F.zone === "rail") { F.zone = "nav"; paint(); return; }
     if (F.zone === "hero") { F.zone = "nav"; paint(); return; }
-    if (F.zone === "nav") { try { history.back(); } catch (e) {} }
+    if (F.zone === "nav") { try { history.back(); } catch (err) {} }
   }
+
+  function blurSearchInput() { const i = $("#sInput"); if (i) i.blur(); }
 
   /* 方向键节流：遥控器长按连发时不至于一路窜过去（播放器里允许连发） */
   let lastDirAt = 0, lastDir = "", lastZone = "";
@@ -606,7 +878,14 @@
       return true;
     },
     close: closePlayer,
-    state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, zone: F.zone })
+    /** 切分区（调试/接后端时用）：watch | library | store | search */
+    tab(t) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf(t)); paint(); setTab(t); },
+    /** 主视觉换片 */
+    hero(i) { setHero(i); },
+    /** 搜索并出结果（不抢焦点） */
+    search(q) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); setTab("search"); searchState.q = q || ""; const inp = $("#sInput"); if (inp) inp.value = searchState.q; renderSearch(); },
+    list: () => LIST.slice(),
+    state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, zone: F.zone, tab: currentTab, hero: heroIndex, ep: P.ep && P.ep.no })
   };
 
   /* ======================= 启动 ======================= */
@@ -620,10 +899,12 @@
       setTimeout(() => sp.remove(), 500);
     }, 620);
 
-    /* 调试入口：?player=1 直接进播放器，?detail=1 直接开详情，?focus=rail:1:2 定点（截图/自测用） */
+    /* 调试入口：?player=1 直接进播放器，?detail=1 直接开详情，?tab=search&q=山海，?focus=rail:1:2 定点（截图/自测用） */
     const q = new URLSearchParams(location.search);
-    if (q.get("player")) setTimeout(() => playItem(CATALOG.hero, CATALOG.episodeTpl[0]), 900);
+    if (q.get("player")) setTimeout(() => playItem(HEROES[heroIndex], HEROES[heroIndex].kind === "series" ? CATALOG.episodeTpl[0] : null), 900);
     if (q.get("detail")) setTimeout(() => openDetail(CATALOG.items[0]), 900);
+    if (q.get("tab")) setTimeout(() => { window.ATV.tab(q.get("tab")); if (q.get("q")) window.ATV.search(q.get("q")); }, 700);
+    if (q.get("hero") != null) setTimeout(() => setHero(+q.get("hero")), 500);
     const fz = (q.get("focus") || "").split(":");
     if (fz.length === 3) setTimeout(() => {
       F.zone = fz[0]; F.row = +fz[1]; F.col = +fz[2];

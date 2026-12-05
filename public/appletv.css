@@ -91,6 +91,11 @@ img{display:block}
   box-shadow:0 8px 22px rgba(0,0,0,.45);
 }
 #nav .spacer{flex:1}
+#nav.solid{
+  background:rgba(10,10,12,.82);
+  backdrop-filter:blur(26px) saturate(1.2);
+  border-bottom:1px solid rgba(255,255,255,.06);
+}
 .avatar{
   width:2vw;height:2vw;border-radius:50%;
   background:linear-gradient(150deg,#5b6bff,#a24bff 55%,#ff5f8f);
@@ -157,6 +162,23 @@ img{display:block}
 .btn.primary.f{background:#fff}
 .btn.secondary.f{background:rgba(255,255,255,.26)}
 
+/* 右下角轮播圆点：tvOS 用一排小点表示当前主视觉 */
+#hero .hero-dots{
+  position:absolute;left:3.6vw;bottom:5.6vh;
+  z-index:4;display:flex;gap:.5vw;
+}
+#hero .hero-dots i{
+  width:.44vw;height:.44vw;border-radius:50%;background:rgba(255,255,255,.28);
+  transition:background var(--dur-focus),transform var(--dur-focus) var(--ease-focus);
+}
+#hero .hero-dots i.on{background:#fff;transform:scale(1.15)}
+
+/* 资料库 / 搜索是整页，不要主视觉（tvOS 里也只有「立即观看」「商店」有 hero） */
+body.naked #hero{display:none}
+body.naked #rails{padding-top:0;min-height:calc(100vh - 8vh)}
+body.naked .pageh{padding-top:9.6vh}
+.pageh{padding:4.6vh 3.6vw 0;font-size:2.05vw;font-weight:700;letter-spacing:-.02em}
+
 /* ===================== 货架 ===================== */
 .rail{margin-top:2.4vh}
 .rail h2{
@@ -190,7 +212,9 @@ img{display:block}
 }
 .card.poster{width:10.4vw;aspect-ratio:2/3}
 .card.wide{width:19.6vw;aspect-ratio:16/9}
-.card.wide .ttl{bottom:1.1vw;font-size:.86vw}
+.card.wide .ttl{bottom:1.5vw;font-size:.86vw}
+.card.wide .sub{bottom:.55vw;font-size:.68vw;color:rgba(255,255,255,.55)}
+.card.wide .prog{bottom:.24vw}
 .card .prog{
   position:absolute;left:.7vw;right:.7vw;bottom:.48vw;height:3px;border-radius:3px;
   background:rgba(255,255,255,.28);overflow:hidden;
@@ -213,7 +237,36 @@ img{display:block}
   padding:5vh 3.6vw 8vh;font-size:.76vw;line-height:1.9;color:rgba(255,255,255,.3);
 }
 
-/* ===================== 空状态 ===================== */
+/* ===================== 搜索 ===================== */
+.searchwrap{padding:10.2vh 3.6vw 0}
+.searchbar{
+  display:flex;align-items:center;gap:.8vw;max-width:44vw;height:6.2vh;
+  padding:0 1.2vw;border-radius:12px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.07);
+  transition:border-color var(--dur-focus),background var(--dur-focus),transform var(--dur-focus) var(--ease-focus);
+}
+.searchbar.f{border-color:rgba(255,255,255,.62);background:rgba(255,255,255,.12);transform:scale(1.012)}
+.searchbar svg{width:1.15vw;height:1.15vw;fill:rgba(255,255,255,.5);flex:0 0 auto}
+.searchbar input{
+  flex:1;height:100%;border:0;background:none;outline:none;color:#fff;
+  font-size:1.02vw;letter-spacing:.01em;
+}
+.searchbar input::placeholder{color:rgba(255,255,255,.32)}
+.searchhint{padding:1.6vh 3.6vw 0;font-size:.78vw;color:rgba(255,255,255,.34)}
+.sgrid{
+  display:grid;grid-template-columns:repeat(6,1fr);
+  gap:2.6vh 1.1vw;padding:2.6vh 3.6vw 8vh;
+}
+.sgrid .card{width:100%;aspect-ratio:2/3}
+.sgrid .card .ttl{font-size:.82vw;bottom:1.05vw}
+.sgrid .card .sub{position:absolute;left:1vw;bottom:.3vw;font-size:.66vw;color:rgba(255,255,255,.55)}
+.nores{padding:6vh 3.6vw;color:rgba(255,255,255,.34);font-size:.86vw}
+
+.railempty{
+  margin:0 3.6vw;padding:2.6vh 1.4vw;border-radius:12px;
+  background:rgba(255,255,255,.05);color:rgba(255,255,255,.36);font-size:.82vw;
+}
+body.naked #foot{display:none}
 .empty{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2vh;
   padding:16vh 0 10vh;text-align:center;color:rgba(255,255,255,.34);

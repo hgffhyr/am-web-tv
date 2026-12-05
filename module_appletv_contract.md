@@ -30,7 +30,11 @@ ATV.play({
   src: 'https://.../index.m3u8'   // 传了就切到真 <video>，不传走模拟时钟
 });
 ATV.close();
-ATV.state(); // {open, playing, t, dur, zone}
+ATV.tab('search');        // watch | library | store | search
+ATV.hero(1);              // 切主视觉到第 2 部
+ATV.search('海');         // 切到搜索并填词出结果（不抢焦点）
+ATV.list();               // 当前待播 id 数组（副本）
+ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep}
 ```
 - 不传 `src` 时播放器用模拟时钟 + 渐变占位画面，界面可完整验证。
 - 传 `src` 时隐藏占位层、显示 `#pv`，播放器控件仍由本模块接管（进度读 `video.currentTime` 的对接工作留到后端阶段）。
@@ -40,6 +44,8 @@ ATV.state(); // {open, playing, t, dur, zone}
 | --- | --- |
 | `?player=1` | 首屏后直接进播放器（截图用） |
 | `?detail=1` | 首屏后直接开详情 |
+| `?tab=search&q=海` | 直接进搜索分区并填好关键词 |
+| `?hero=1` | 主视觉切到第 N 部 |
 | `?focus=rail:0:1` | 把焦点定到分区/行/列 |
 
 ### 3.3 页面路由
@@ -47,13 +53,16 @@ ATV.state(); // {open, playing, t, dur, zone}
 
 ## 4. 全局变量
 - 无跨模块全局变量。
-- 唯一持久化：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于「继续观看」和退出续播；其他模块不要读写。
+- 持久化 1：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于「继续观看」和退出续播。
+- 持久化 2：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
+- 以上两个 key 只归本模块，其他模块不要读写。
 - 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（接真源时用）。
 
 ## 5. 依赖清单
 - `module_shell_contract.md`：应用壳、iframe 承载、`openTool(url,name)` 入口
 - `module_focus_contract.md`：按键归一后的动作名（up/down/left/right/ok/back/playpause）
-- 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / detail / deps / player / psheet）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
+- 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
+- 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
 
 ## 6. 修改范围与风险
 ### 6.1 共享文件变更申请（已获本轮授权）
@@ -74,9 +83,23 @@ ATV.state(); // {open, playing, t, dur, zone}
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
 4. 无 DRM、无字幕轨、无音轨切换，相关入口只出提示条。
 5. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
+6. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；电影播完停在片尾出提示。当前进度按「片」存，不按「集」存，接后端后改为按集存。
+
+### 6.3 主视觉轮播
+1. `HEROES` 为 3 部重点片，9s 自动换一次；播放器或详情打开时暂停轮换。
+2. 换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
+3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
-- 2026-12-05
+- 2026-12-05（第二版：前端功能完善）
+  - 主视觉：`HEROES` 三部片 9s 自动轮播 + 底部圆点；播放器/详情打开时暂停轮换；`?hero=N` 调试
+  - 搜索：整页布局（隐藏 hero）、输入框实时过滤（片名/简介/年份/「剧集」「电影」）、结果网格按视觉行支持方向键走位、回车进详情；`Backspace` 删字；`?tab=search&q=` 调试
+  - 资料库：整页 + 页面标题；「我的待播」真实读写 `atv.watchlist`，详情按钮在「加入待播／已在待播」间切换，空态给引导文案
+  - 继续观看：宽卡补「第 1 集 · 还剩 N 分钟」副标题与进度条；待播卡片显示时长/集数，不显示剩余
+  - 播放器：剧集播完自动接下一集（1.6s），信息层新增「下一集」行；`ATV.state()` 增加 `tab/hero/ep`
+  - 顶栏：页面上滚 24px 后变毛玻璃实底（`#nav.solid`）
+  - 自测：`test-script/atv-check.js` 扩到 21 项，**21/21 通过**（新增轮播、搜索输入/网格/详情、待播持久化、资料库、自动连播）
+- 2026-12-05（第一版）
   - 新建应用：`public/appletv.html` / `.css` / `.js`，桌面加入「Apple TV」磁贴
   - 界面：顶栏四个分区（立即观看/资料库/商店/搜索）、Hero 主视觉、继续观看 + 热门剧集 + 热门电影 + 为你推荐四排货架、详情层（8 集列表）、播放器（标题层、进度条、6 键控制、下拉信息层、暂停/快进角标）
   - 动画令牌沿用 `--dur-focus .28s cubic-bezier(.32,.72,0,1)` / `--dur-page .34s`，`prefers-reduced-motion` 全关
