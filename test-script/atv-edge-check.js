@@ -84,7 +84,7 @@ async function snapshot() {
   s = await snapshot();
   ok("货架中间上移不触发边界动画", s && !/bump-/.test(s.cls), s && { cls: s.cls });
 
-  await load("rail:0:47");
+  await load("rail:0:11");
   await key("ArrowRight");
   await sleep(80);
   s = await snapshot();

@@ -190,21 +190,37 @@
         { title: "我的待播", items: listItems, wide: true, plain: true }
       ];
     } else {
-      rows = homeRows.map((r) => ({ title: railTitle(r.title), items: r.items, wide: false }));
+      const expanded = [];
+      homeRows.forEach((r) => {
+        const items = r.items || [];
+        /* 电影/剧集各拆成上下两排；每排 12 部，横向仍可继续滚动 */
+        const size = 12;
+        const chunks = items.length > size ? [items.slice(0, size), items.slice(size, size * 2)] : [items];
+        chunks.forEach((chunk, i) => {
+          if (!chunk.length) return;
+          expanded.push({
+            title: i === 0 ? railTitle(r.title) : "",
+            items: chunk,
+            wide: false,
+            cont: i > 0
+          });
+        });
+      });
+      rows = expanded;
       if (tab === "watch" && watching.length) rows.unshift({ title: "继续观看", items: watching.slice(0, 8), wide: true });
       if (!rows.length) rows = [{ title: "片源加载失败", items: [] }];
     }
 
     rows.forEach((r) => {
       const sec = document.createElement("section");
-      sec.className = "rail";
+      sec.className = "rail" + (r.cont ? " cont" : "");
       if (!r.items.length) {
         const tip = tab === "library" ? "还没有加入待播 · 打开详情页点「加入待播」" : "暂无内容";
         sec.innerHTML = `<h2>${r.title}</h2><div class="railempty">${tip}</div>`;
         railsEl.appendChild(sec);
         return;
       }
-      sec.innerHTML = `<h2>${r.title}</h2><div class="row">${r.items.map((it) => cardHTML(it, r.wide, r.plain)).join("")}</div>`;
+      sec.innerHTML = `${r.title ? `<h2>${r.title}</h2>` : ""}<div class="row">${r.items.map((it) => cardHTML(it, r.wide, r.plain)).join("")}</div>`;
       railsEl.appendChild(sec);
       railRows.push({ items: r.items, nodes: Array.from(sec.querySelectorAll(".card")) });
     });

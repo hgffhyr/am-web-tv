@@ -97,6 +97,10 @@ async function waitFor(fn, timeout = 15000, step = 300) {
     return v && v.items > 100 ? v : null;
   }, 25000);
   ok("主题首页加载（>100 部候选，两排货架）", home && home.items > 100 && home.rails >= 2, home);
+  const railShape = await evalJS(`[...document.querySelectorAll('.rail')].map(s=>({h:(s.querySelector('h2')||{}).textContent||'',n:s.querySelectorAll('.card').length}))`);
+  ok("电影/剧集各两排", railShape && railShape.length === 4 &&
+    railShape[0].h === "电影" && railShape[0].n === 12 && railShape[1].h === "" && railShape[1].n === 12 &&
+    railShape[2].h === "剧集" && railShape[2].n === 12 && railShape[3].h === "" && railShape[3].n === 12, railShape);
   const topicSrc = await evalJS(`fetch('/json/appletv/home').then(r=>r.json()).then(j=>({source:j.source,titles:(j.watch||[]).map(x=>x.title),hero:(j.hero||[]).map(x=>x.title)}))`);
   ok("首页来源改为站内主题", topicSrc && topicSrc.source === "topic" && topicSrc.titles.join(",") === "电影,剧集", topicSrc);
   ok("封面为真实海报", home && home.posters >= 10, home && { posters: home.posters });
