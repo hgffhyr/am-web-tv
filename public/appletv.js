@@ -1088,7 +1088,15 @@
   function pressUp() {
     if (!P.open) {
       if (F.zone === "rail") {
-        if (F.row === 0 && (currentTab === "library" || currentTab === "search")) { F.zone = "nav"; paint(); return; }
+        /* 先上一层货架，不能从中间/底部直接跳到主视觉或顶栏。
+           只有已经在第一排货架时，才按分区语义去顶栏（资料库/搜索）或主视觉。 */
+        if (F.row > 0) {
+          F.row--;
+          F.col = Math.min(F.col, Math.max(0, railRows[F.row].nodes.length - 1));
+          paint();
+          return;
+        }
+        if (currentTab === "library" || currentTab === "search") { F.zone = "nav"; paint(); return; }
         F.zone = "hero"; paint(); return;
       }
       if (F.zone === "hero") { F.zone = "nav"; paint(); return; }

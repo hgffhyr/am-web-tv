@@ -69,6 +69,7 @@
 | 17:59 | 磁贴焦点框 | `.card.f` 改为 `0 0 0 4px #fff` 外环 + 原深投影，对齐 Apple Music `.card.focus` | 无头截图 `build/atv-focus-ring.png` 白环完整；保留 1.08 缩放/12px 圆角 |
 | 18:07 | 长按移动修复 | `menuAct()` 先置 `moveMode` 再关菜单，保持编辑抖动；`moveSwap()` 防抖 POST `/json/layout`，Enter/返回立即保存并回写 `layoutV` | 长按 → 移动 → 右移 → 已放下；刷新后顺序保持；右键菜单进入移动也验证；`build/atv-check-latest.log` 17/20（3 项既有播放环境问题） |
 | 18:07 | 全页面回归 | 主页/控制中心/个性化/长按菜单/图标库/二维码/Apple Music/Apple TV/影视/网络/遥控器/手机控制台逐页 smoke | 0 未捕获异常；网络、遥控器旧地址正确跳回主页对应视图 |
+| 18:12 | Apple TV 货架上键 | `pressUp()` 在 `rail` 先 `F.row--` 逐排上移；只有第一排才去 hero/nav | `rail:2:0`：↑ 到 rail1 → rail0 → hero → nav；资料库两排同样回到 rail0 再回 nav |
 
 ## 失败记录
 
