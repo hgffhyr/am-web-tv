@@ -5,12 +5,12 @@
       "name": "AM-TV (WebView2)",
       "type": "clr",
       "request": "launch",
-      "program": "${workspaceFolder}/build/AM-TV.exe",
+      "program": "${workspaceFolder}/AM-TV.exe",
       "args": [],
       "cwd": "${workspaceFolder}",
       "console": "internalConsole",
       "stopAtEntry": false,
-      "preLaunchTask": "build: AM-TV"
+      "preLaunchTask": "stage: AM-TV"
     }
   ]
 }

@@ -35,11 +35,24 @@
       "problemMatcher": []
     },
     {
+      "label": "stage: AM-TV",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-Command",
+        "Copy-Item build\\AM-TV.exe . -Force; Copy-Item build\\AM-TV.pdb . -Force; Copy-Item build\\lib\\*.dll . -Force"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build: AM-TV"],
+      "problemMatcher": []
+    },
+    {
       "label": "run: AM-TV",
       "type": "shell",
-      "command": "${workspaceFolder}\\build\\AM-TV.exe",
+      "command": "${workspaceFolder}\\AM-TV.exe",
       "options": { "cwd": "${workspaceFolder}" },
-      "dependsOn": ["build: AM-TV", "run: server"],
+      "dependsOn": ["stage: AM-TV", "run: server"],
       "problemMatcher": []
     }
   ]
