@@ -147,3 +147,8 @@
 - 边界：不改音乐模块 `app.js`；跨域/iframe 未加载时静默跳过，不影响 Apple TV 打开。
 - 自测：live WebView2 加载音乐 iframe，注入 3 秒静音 WAV 并 `play()`，`paused=false`；调用 `openApp('Apple TV')` 后 `paused=true`，`toolFrame` 为 `/appletv.html`。
 - 提交：本轮随后提交（`feat(shell): 进入 Apple TV 自动暂停音乐`）。
+## 2026-12-05 21:03 Apple TV 详情背景改环境模糊
+
+- 需求：详情页不要把海报原图直接铺满；改成苹果 tvOS 那种模糊环境背景，反正原图放大也不清晰。
+- 实现：`public/appletv.css` 的 `#detail .dart` 改为渐变底 + `::before` 海报层：`filter:blur(54px) saturate(1.35) brightness(.82)`、`transform:scale(1.08)`；`::after` 只做轻微径向/纵向压暗，`.dshade` 继续保留左侧黑色渐变保证标题可读。
+- 自测：live WebView2 打开《今天是太阳雨》详情，`::before` 计算样式确认 `blur(54px) saturate(1.35) brightness(0.82)`；`atv-check` 25/25 通过。截图 `test-script/shots/atv-detail-blur2.png`。

@@ -321,16 +321,26 @@ body.naked #foot{display:none}
 #detail.on{display:block}
 #detail .dwrap{position:absolute;inset:0;overflow-y:auto}
 #detail .dwrap::-webkit-scrollbar{width:0}
-#detail .dhero{position:relative;height:62vh;min-height:340px}
+#detail .dhero{position:relative;height:62vh;min-height:340px;overflow:hidden}
 #detail .dart{
-  position:absolute;inset:0;
-  background-image:
-    linear-gradient(120deg, rgba(0,0,0,.3) 0%, rgba(0,0,0,0) 62%),
-    var(--img, none),
+  position:absolute;inset:0;overflow:hidden;isolation:isolate;
+  background:
+    radial-gradient(ellipse at 68% 30%,rgba(255,255,255,.07),transparent 56%),
     linear-gradient(120deg,var(--a1),var(--a2) 52%,var(--a3));
-  background-size:cover,cover,cover;
-  background-position:center,center 24%,center;
-  background-repeat:no-repeat;
+}
+/* Apple TV 详情背景：海报只做低亮度环境底，重度模糊后再压暗；
+   不把封面原图直接铺满，避免放大后发糊、抢正文。 */
+#detail .dart::before{
+  content:"";position:absolute;inset:-12%;
+  background:var(--img,none) center 24%/cover no-repeat;
+  filter:blur(54px) saturate(1.35) brightness(.82);
+  transform:scale(1.08);
+}
+#detail .dart::after{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse at 64% 34%,rgba(255,255,255,.05),transparent 54%),
+    linear-gradient(180deg,rgba(0,0,0,.08),transparent 42%,rgba(0,0,0,.2));
 }
 #detail .dshade{
   position:absolute;inset:0;
