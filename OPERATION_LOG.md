@@ -312,3 +312,9 @@
 - 落点：1920×1080 下 `#backBtn` rect 为 x1772、y34、52×52，右缘距屏幕 96px，正好对齐用户参考图红框。
 - 自测：资料库页按钮 `on`，点击后资料库关闭、`#backBtn` 隐藏；`node --check public/app.js` 无需变更（本次未改 JS）。
 - 版本：`style.css?v=62`；证据：`test-script/shots/back-final.png`、`back-new-icon4-crop.png`。
+## 2026-12-06 00:25 重打并安装返回图标版
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `FB8007CC43944F73A9EBE678DB9A68BCEFD11FFB2D737F040A5ED90CF5F23AF9`；payload 含 `public/index.html` 的 U 形 SVG / `style.css?v=62` 与 `top:34px;right:96px`。
+- 已停旧 `AM-TV.exe` 与安装目录 node 服务，`/silent /nolaunch` 覆盖安装后重启；安装目录 `index.html` / `style.css` 与项目源文件一致。
+- 实机 WebView2 复测（1920×1080，8787）：资料库页 `#backBtn` 为 x1772、y34、52×52，右缘 96px；点击后资料库关闭、按钮隐藏，无异常。
+- 证据：`test-script/shots/back-final-live.png`。
