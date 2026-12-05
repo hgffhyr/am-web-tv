@@ -110,3 +110,9 @@
 | 20:05 | 渐进识别曾在只缓存 2 个广告片时就下发区间 | `findAdRuns()` 在下一片未缓存时不再确认结束，等下一片正片进缓存后再出完整区间 |
 | 20:14 | `fresh=1` 只加在主清单，子清单 URL 没带 fresh，二次播放仍 711 片 | `rewritePlaylist()` 给子清单代理 URL 也追加 `&fresh=1`；实测 fresh 706 片 |
 | 20:17 | 分片先缓存、后注册清单时 `SEG_INDEX` 为空，探针不生效 | 真实 HLS 顺序是先取子清单再取分片；测试脚本改为先请求子清单注册，再填充缓存 |
+
+## 2026-12-05 音乐页右键取消磁贴集成
+
+- 从 `feature/music-card-remove` 取最终 `public/app.js`、`index.html`、`style.css`、`module_music_contract.md` 到当前 `feature/apple-tv`。
+- `app.js?v=72`：右键长按 600ms 弹确认框；确认后写 `amHiddenCards`，刷新仍隐藏。
+- 自测：右键弹窗、松手保持、左键进详情、卡片 10→9 且持久化。

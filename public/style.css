@@ -727,6 +727,23 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 @keyframes qPop{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:none}}
 @keyframes qPopOut{from{opacity:1;transform:none}to{opacity:0;transform:scale(.94) translateY(10px)}}
 
+/* ---------------- 鼠标长按取消磁贴 ----------------
+   复用退出确认的尺寸/曲线，但不改退出确认本身的语义和 z-index 层级。 */
+#cardConfirm{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.42);backdrop-filter:blur(20px) saturate(115%)}
+#cardConfirm.on{display:flex;animation:qFade .26s ease both}
+#cardConfirm.out{display:flex;animation:qFadeOut .2s ease both}
+#cardConfirm .qc{width:min(44vw,720px);padding:56px 58px 44px;border-radius:36px;text-align:center;
+  background:rgba(30,30,33,.88);box-shadow:0 44px 100px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.09);
+  animation:qPop .3s cubic-bezier(.4,.05,.2,1) both}
+#cardConfirm.out .qc{animation:qPopOut .2s cubic-bezier(.4,0,1,1) both}
+#cardConfirm .qt{font-size:clamp(26px,2vw,34px);font-weight:700;letter-spacing:.01em}
+#cardConfirm .qs{margin-top:14px;font-size:clamp(15px,1.05vw,19px);line-height:1.5;color:rgba(255,255,255,.55)}
+#cardConfirm .qbtns{display:flex;gap:18px;justify-content:center;margin-top:40px}
+#cardConfirm .qbtn{padding:15px 46px;border-radius:999px;font-size:clamp(16px,1.15vw,20px);cursor:pointer;
+  background:rgba(255,255,255,.1);transition:transform .24s cubic-bezier(.2,.7,.2,1),background .24s,color .24s}
+#cardConfirm .qbtn.focus{background:#fff;color:#111;transform:scale(1.07)}
+
 /* ---------------- 面板统一进出场（Apple cross-dissolve） ----------------
    全屏页面切换是「交叉淡化」，不是缩放+模糊：新页 opacity 0→1，底下那层
    同时压暗到 35% 并缩到 .985（tvOS 的层次感），退场严格对称。

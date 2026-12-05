@@ -27,6 +27,21 @@
   };
 
   var DATA = null;
+  /* 用户长按取消掉的磁贴：只记卡片 id，下次进页面在渲染阶段直接过滤。
+     不动服务端数据，也不影响播放列表/资料库里的原始条目。 */
+  var HIDDEN_KEY = "amHiddenCards";
+  var hiddenCards = (function () {
+    try {
+      var a = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]");
+      return Array.isArray(a) ? a.map(String) : [];
+    } catch (e) { return []; }
+  })();
+  var hiddenSet = Object.create(null);
+  hiddenCards.forEach(function (id) { hiddenSet[id] = true; });
+  function cardHidden(id) { return !!hiddenSet[String(id || "")]; }
+  function saveHidden() {
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenCards)); } catch (e) {}
+  }
   // 右下角的 build 串已去掉：电视上不需要看到版本号
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
@@ -277,18 +292,27 @@
 
   function renderShelves(shelves) {
     var html = "";
+    var rowIndex = 0;
     shelves.forEach(function (s, j) {
       if (!s || !s.items || !s.items.length) return;
       var isList = s.style === "list";
+      /* 磁贴只过滤卡片；搜索结果 / 歌曲行（list、stack）保持原样 */
+      var items = (s.stack || isList) ? s.items : s.items.filter(function (it) {
+        return !cardHidden(it && it.id);
+      });
+      if (!items.length) return;
+      /* data-row 必须是「可见货架」的连续序号：前面有货架被全部隐藏时，
+         不能继续沿用原始 j，否则鼠标 hover 会指到不存在的行。 */
+      var sj = rowIndex++;
       html += '<section class="shelf">';
       html += '<div class="shelf-head"><h2>' + esc(s.title) + '</h2><span>' + esc(s.note || "") + '</span></div>';
       if (s.stack) {
         /* 竖排歌单：一首一行（搜索结果用），上下键换歌 */
-        html += '<div class="stack" data-shelf="' + j + '">';
-        s.items.forEach(function (it, i) { html += trackHTML(it, i, j); });
+        html += '<div class="stack" data-shelf="' + sj + '">';
+        items.forEach(function (it, i) { html += trackHTML(it, i, sj); });
       } else {
-        html += '<div class="row" data-shelf="' + j + '">';
-        s.items.forEach(function (it, i) { html += isList ? trackHTML(it, i, j) : cardHTML(it, i, j); });
+        html += '<div class="row" data-shelf="' + sj + '">';
+        items.forEach(function (it, i) { html += isList ? trackHTML(it, i, sj) : cardHTML(it, i, sj); });
       }
       html += "</div></section>";
     });
@@ -1324,6 +1348,90 @@
     state.mode = "grid";
     paint();
   }
+
+  /* ---------------- 鼠标右键长按：取消磁贴 ----------------
+     Apple Music 的卡片是「点按进入、长按操作」；这里只接管鼠标右键长按，
+     不复用键盘 Enter 长按（那条路仍然打开完整操作菜单）。
+     确认后只在前端隐藏卡片并写 localStorage，服务端歌单数据不动。 */
+  var CARD_CONFIRM = { on: false, el: null, i: 0, closing: false, timer: null };
+  function paintCardConfirm() {
+    $$("#cardConfirm .qbtn").forEach(function (b, i) {
+      b.classList.toggle("focus", i === CARD_CONFIRM.i);
+    });
+  }
+  function openCardConfirm(el) {
+    if (!el || CARD_CONFIRM.on) return;
+    var name = (($(".info .t", el) || {}).textContent || "这个磁贴").trim();
+    CARD_CONFIRM.on = true;
+    CARD_CONFIRM.el = el;
+    CARD_CONFIRM.i = 0;
+    CARD_CONFIRM.closing = false;
+    var box = $("#cardConfirm");
+    if (!box) return;
+    $("#cc-title").textContent = "取消这个磁贴？";
+    $("#cc-sub").textContent = "“" + name + "”会从当前页面隐藏，不会删除歌单本身。";
+    box.classList.remove("out");
+    box.classList.add("on");
+    box.setAttribute("aria-hidden", "false");
+    paintCardConfirm();
+    sndSelect && sndSelect();
+  }
+  function closeCardConfirm(remove) {
+    if (!CARD_CONFIRM.on || CARD_CONFIRM.closing) return;
+    CARD_CONFIRM.closing = true;
+    /* 关闭确认层就作废这次长按，否则用户刚点“保留”又马上点同一张卡，
+       会被残留的抑制窗口当成同一次长按而吞掉 */
+    CARD_PRESS.fired = false;
+    CARD_PRESS.until = 0;
+    var box = $("#cardConfirm"), el = CARD_CONFIRM.el;
+    if (box) {
+      box.classList.remove("on");
+      box.classList.add("out");
+      box.setAttribute("aria-hidden", "true");
+    }
+    if (remove && el) setTimeout(function () { hideCardTile(el); }, 130);
+    setTimeout(function () {
+      if (box) box.classList.remove("out");
+      CARD_CONFIRM.on = false;
+      CARD_CONFIRM.el = null;
+      CARD_CONFIRM.closing = false;
+    }, 240);
+  }
+  function hideCardTile(el) {
+    if (!el || !el.parentElement) return;
+    var id = String(el.dataset.id || "");
+    if (id && !hiddenSet[id]) {
+      hiddenSet[id] = true;
+      hiddenCards.push(id);
+      saveHidden();
+    }
+    var rowEl = el.parentElement;
+    var shelf = el.closest(".shelf");
+    el.remove();
+    /* data-col 是焦点/鼠标落点用的行内序号，删掉一张后要重排，
+       否则鼠标点到后面的卡片会跳到不存在的列 */
+    $$(".card", rowEl).forEach(function (c, i) { c.dataset.col = i; });
+    if (shelf && !$(".card, .trow", shelf)) shelf.remove();
+    /* 整个货架被删掉时，后面货架的 data-row 也要跟着上移 */
+    reindexShelfRows();
+    buildRows();
+    state.row = Math.max(0, Math.min(state.row, rows.length - 1));
+    state.col = Math.max(0, Math.min(state.col, (rows[state.row] || []).length - 1));
+    state.wantCol = state.col;
+    paint();
+    toast("已取消该磁贴");
+  }
+  function reindexShelfRows() {
+    var ri = 0;
+    $$("#inner .shelf .row").forEach(function (r) {
+      ri += 1;
+      r.dataset.shelf = ri - 1;
+      $$(".card, .trow", r).forEach(function (el, i) {
+        el.dataset.row = ri;
+        el.dataset.col = i;
+      });
+    });
+  }
   function menuAction(i) {
     var m = MENU[i];
     if (!m || !menuTarget) return;
@@ -2295,6 +2403,18 @@
       e.preventDefault(); return;
     }
     var k = e.key;
+    /* 取消磁贴确认框：先拦住所有按键，避免方向键和 Enter 落到背后的货架 */
+    if (CARD_CONFIRM.on) {
+      e.preventDefault();
+      if (k === "Escape" || k === "Backspace" || k === "BrowserBack" || k === "GoBack") {
+        closeCardConfirm(false); return;
+      }
+      if (k === "ArrowLeft" || k === "ArrowRight") {
+        CARD_CONFIRM.i = CARD_CONFIRM.i ? 0 : 1; paintCardConfirm(); return;
+      }
+      if (k === "Enter") { closeCardConfirm(CARD_CONFIRM.i === 1); return; }
+      return;
+    }
     /* 搜索独立页：整页接管方向/确认/返回，其它键留给输入框 */
     if (SP.open && spKey(e)) { e.preventDefault(); return; }
     if (state.mode === "search") {
@@ -2810,7 +2930,51 @@
       paint();
     }
   });
+
+  /* 鼠标右键长按卡片：只认 #inner 里的推荐/首页磁贴。
+     和普通左键点击共存：右键按住 600ms 弹确认框；左键仍是原来的打开/播放。 */
+  var CARD_PRESS = { timer: null, el: null, sx: 0, sy: 0, fired: false, until: 0 };
+  function clearCardPress() {
+    clearTimeout(CARD_PRESS.timer);
+    CARD_PRESS.timer = null;
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (e.button !== 2 || state.mode !== "grid" || CARD_CONFIRM.on) return;
+    var el = e.target.closest("#inner .card");
+    if (!el) return;
+    clearCardPress();
+    CARD_PRESS.el = el;
+    CARD_PRESS.sx = e.clientX;
+    CARD_PRESS.sy = e.clientY;
+    CARD_PRESS.fired = false;
+    CARD_PRESS.timer = setTimeout(function () {
+      CARD_PRESS.fired = true;
+      CARD_PRESS.until = Date.now() + 900;
+      openCardConfirm(el);
+    }, 600);
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!CARD_PRESS.timer) return;
+    if (Math.abs(e.clientX - CARD_PRESS.sx) > 12 || Math.abs(e.clientY - CARD_PRESS.sy) > 12) clearCardPress();
+  });
+  document.addEventListener("pointerup", clearCardPress);
+  document.addEventListener("pointercancel", clearCardPress);
+  /* 右键长按不能把系统菜单弹出来；确认框打开时也屏蔽 */
+  document.addEventListener("contextmenu", function (e) {
+    if (e.target.closest("#inner .card") || CARD_CONFIRM.on) e.preventDefault();
+  });
+
   document.addEventListener("click", function (e) {
+    var ccb = e.target.closest("#cardConfirm .qbtn");
+    if (ccb) { closeCardConfirm(+ccb.dataset.cc === 1); return; }
+    if (e.target.id === "cardConfirm") { closeCardConfirm(false); return; }
+    if (CARD_CONFIRM.on) return;
+    if (CARD_PRESS.fired && e.target.closest("#inner .card") === CARD_PRESS.el &&
+        Date.now() < CARD_PRESS.until) {
+      e.preventDefault(); e.stopPropagation();
+      CARD_PRESS.fired = false;
+      return;
+    }
     var qb = e.target.closest("#quit .qbtn");
     if (qb && state.mode === "quit") { QUIT.i = +qb.dataset.a; paintQuit(); closeQuit(QUIT.i === 1); return; }
     if (e.target.closest("#tab-plist")) { openPL(); return; }

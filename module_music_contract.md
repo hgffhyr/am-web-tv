@@ -5,8 +5,8 @@
 
 ## 1. 模块名称 / 分支 / 负责
 - 模块：音乐 App（Apple Music 风格播放器）
-- 分支：`main`（本模块无独立 feature 分支）
-- 负责：音乐页的播放、队列、歌词、上次播放记忆
+- 分支：`feature/apple-tv`（当前集成分支；音乐改动来自 `feature/music-card-remove`，合并后回 `main`）
+- 负责：音乐页的播放、队列、歌词、上次播放记忆、网格磁贴交互
 
 ## 2. 职责范围
 - 负责文件：`public/app.js`、`public/index.html`（音乐页外壳）、`public/style.css` 中 `.m*` / `#p-*` 段
@@ -77,7 +77,20 @@
 - 空结果复用 §6.3 的 `emptyState()`；`#s-body` 自身滚动、隐藏滚动条（`spKeepVisible` 保焦点行可见）。
 - `style.css?v=47`、`app.js?v=56`。证据：`test-script/shots/music-19-searchpage.png`。
 
+## 6.5 鼠标右键长按取消磁贴（2026-12-05 补）
+- 入口：在 `#inner` 的 `.card` 上**鼠标右键**按住 **600ms**；移动超过 12px 或提前松开取消。左键普通点击保持原行为。
+- 弹层：`#cardConfirm`，标题“取消这个磁贴？”，副标题带磁贴名，按钮“保留 / 取消磁贴”；默认焦点在“保留”，`←/→` 切换、`Enter` 确认、`Esc` 关闭。
+- 右键屏蔽系统菜单：卡片上和确认框打开时 `contextmenu` 一律 `preventDefault()`。
+- 确认后：从 DOM 移除该卡片，重排同排 `data-col`；若该货架已空则移除整块，并把后续货架 `data-row` 连续上移。隐藏 id 写入 `localStorage` 的 `amHiddenCards`（字符串数组），下次渲染 `renderShelves()` 直接过滤。
+- 边界：只作用于 `.card` 磁贴，不作用 `.trow` 歌曲行；不修改服务端歌单/收藏数据，只影响当前浏览器视图。
+- 版本：`app.js?v=72`、`style.css?v=58`。
+- 证据：`test-script/shots/music-card-confirm-1080.png`、`music-card-removed-1080.png`。
+
 ## 7. 版本记录
+- 2026-12-05
+  - 新增鼠标右键长按磁贴取消：`#cardConfirm` 确认层、`amHiddenCards` 本地持久化、渲染过滤与同排 `data-col`/后续 `data-row` 重排
+  - 左键普通点击、键盘 Enter 长按操作菜单不受影响；只隐藏磁贴，不删除服务端歌单
+  - 版本 `app.js?v=72`、`style.css?v=58`；证据见 §6.5
 - 2026-12-03 23:20
   - 新增「当前播放」跨会话记忆：服务端变量 `NOW_PLAYING` + `data/now-playing.json` 落盘
   - 新增接口 `GET/POST /json/now-playing`

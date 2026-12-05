@@ -6,7 +6,7 @@
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
-<link rel="stylesheet" href="/style.css?v=57">
+<link rel="stylesheet" href="/style.css?v=58">
 <script>
 addEventListener('keydown', function (e) {
   if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
@@ -215,12 +215,24 @@ addEventListener('keydown', function (e) {
     </div>
   </div>
 
+  <!-- 鼠标长按磁贴：取消确认 -->
+  <div id="cardConfirm" aria-hidden="true">
+    <div class="qc">
+      <div class="qt" id="cc-title">取消这个磁贴？</div>
+      <div class="qs" id="cc-sub">这个磁贴会从当前页面隐藏，不会删除歌单本身。</div>
+      <div class="qbtns">
+        <div class="qbtn focus" data-cc="0">保留</div>
+        <div class="qbtn" data-cc="1">取消磁贴</div>
+      </div>
+    </div>
+  </div>
+
   <audio id="au" preload="none"></audio>
   <div id="toast"></div>
 </div>
 <script src="/focusfsm.js"></script>
 <script src="/scroll-engine.js"></script>
-<script src="/app.js?v=70"></script>
+<script src="/app.js?v=72"></script>
 <!-- 心跳：每秒告诉后端页面还在；窗口关掉后后端 3s 内自己退 -->
 <script>
 (function(){
