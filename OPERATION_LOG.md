@@ -71,6 +71,7 @@
 | 18:07 | 全页面回归 | 主页/控制中心/个性化/长按菜单/图标库/二维码/Apple Music/Apple TV/影视/网络/遥控器/手机控制台逐页 smoke | 0 未捕获异常；网络、遥控器旧地址正确跳回主页对应视图 |
 | 18:12 | Apple TV 货架上键 | `pressUp()` 在 `rail` 先 `F.row--` 逐排上移；只有第一排才去 hero/nav | `rail:2:0`：↑ 到 rail1 → rail0 → hero → nav；资料库两排同样回到 rail0 再回 nav |
 | 18:20 | 边界按键动画 | 新增 `bumpEdge(dir)` 与 `.bump-up/down/left/right`：顶到边界时当前焦点朝按键方向轻顶再回弹，`translate` 不覆盖焦点缩放；同元素同方向 320ms 内不重复起跳 | 专项 `test-script/atv-edge-check.js` 7/7；WebView2 实机顶栏 ↑ 与货架 ← 命中 `atvBumpUp/Left`；全量 `atv-check` 20/20 |
+| 18:35 | 搜索确定提交 | `input` 只走 `searchDraft()`，不再发请求；`submitSearch()` 仅在 OK/Enter 触发，先本地过滤再全站搜索并合并去重；请求序号丢弃旧响应 | `大明王朝`/`大明王朝1566` 输入中均 0 卡、提示按确定；确定完整片名 40 卡、首张「大明王朝1566」；专项 4/4、全量 20/20、WebView2 实机通过 |
 
 ## 失败记录
 

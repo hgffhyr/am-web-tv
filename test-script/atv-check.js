@@ -177,6 +177,7 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   const sf = await evalJS(`({zone:ATV.state().zone, focused:document.activeElement.id, naked:document.body.classList.contains('naked')})`);
   ok("搜索分区：整页 + 输入框聚焦", sf.zone === "search" && sf.focused === "sInput" && sf.naked, sf);
   await rpc("Input.insertText", { text: "女佣" });
+  await key("Enter");   // 输入阶段不搜，按确定才发请求
   const sr = await waitFor(async () => {
     const v = await evalJS(`({n:document.querySelectorAll('#sGrid .card').length, hint:document.getElementById('sHint').textContent})`);
     return v && v.n >= 1 && /结果/.test(v.hint || "") ? v : null;

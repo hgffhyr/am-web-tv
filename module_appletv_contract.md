@@ -16,6 +16,7 @@
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
 - `test-script/atv-check.js`（CDP 自测，20 项）
 - `test-script/atv-edge-check.js`（边界按键动画专项，7 项）
+- `test-script/atv-search-check.js`（搜索确定提交专项，4 项）
 - 本文档
 
 只读不可改：
@@ -101,7 +102,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - `appletv-source.js`：本模块自带的后端，仅被 `server.js` 挂一行 `handleAppletv`；不改 `video.js`
 - 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
 - 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
-- 搜索改为「本地秒回 + 全站补齐」：输入后先过滤已加载目录，260ms 防抖再请求 `/json/appletv/search` 并用服务端结果替换；请求带序号，过期响应丢弃，避免快速输入时结果错位。「剧集 / 电影 / 年份」仍只走本地类型筛选，不发站内关键词请求。
+- 搜索改为「输入不请求、确定才搜」：`input` 只更新关键词并清空旧结果，提示「输入完成后按确定搜索」；`OK/Enter` 才请求 `/json/appletv/search`，先本地过滤、再把全站结果合并去重；请求带序号，输入变化/退格立即失效旧响应。「剧集 / 电影 / 年份」仍只走本地类型筛选。完整片名直接搜全站，不再逐字搜导致中间态 0 结果覆盖最终结果。
 
 ## 6. 修改范围与风险
 ### 6.1 共享文件变更申请
@@ -141,6 +142,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十六版：搜索改为确定提交）
+  - `public/appletv.js` 输入阶段只执行 `searchDraft()`：清空旧结果、提示「输入完成后按确定搜索」，不请求接口
+  - `submitSearch()` 由 `OK/Enter` 触发；先本地过滤，再请求 `/json/appletv/search`，最终本地+全站合并去重；请求序号失效旧响应
+  - 搜索结果出来后首次确定仍留在输入框，避免把输入确认误当成打开第一张卡；方向键 ↓ 才进入结果网格
+  - 实测：`大明王朝1566` 输入中 0 卡，确定后 40 卡且首张片名精确；专项 4/4，全量 20/20，WebView2 实机通过
 - 2026-12-05（第十五版：边界按键回弹反馈）
   - `public/appletv.js` 新增 `focusEl()` / `bumpEdge(dir)`；所有方向键在 `nav / hero / rail / detail / deps / sgrid / search / psheet / popt` 的实际边界调用
   - `public/appletv.css` 新增 `.bump-up/down/left/right` 与 `atvBump*` keyframes；只动 `translate`，保留 `.card.f` 的 1.08 缩放和 4px 白环

@@ -152,7 +152,7 @@
     </div>`;
   }
 
-  const searchState = { q: "", items: [], timer: 0, seq: 0, loading: false };
+  const searchState = { q: "", items: [], timer: 0, seq: 0, loading: false, submitted: "" };
   let searchRows = [];   // 搜索结果按视觉行分组，供方向键走位
 
   function buildRails(tab) {
@@ -209,7 +209,7 @@
     railsEl.querySelectorAll(".row").forEach((r) => { r.scrollLeft = 0; });
   }
 
-  /* --------- 搜索：输入框 + 结果网格，键盘输入直接过滤 --------- */
+  /* --------- 搜索：输入阶段只记关键词，按确定后才请求；避免逐字搜出脏结果 --------- */
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
   function buildSearch() {
@@ -223,30 +223,44 @@
       <div class="sgrid" id="sGrid"></div>`;
 
     const input = $("#sInput");
-    input.addEventListener("input", () => { searchState.q = input.value; renderSearch(); });
+    input.addEventListener("input", () => { searchState.q = input.value; searchDraft(); });
     input.addEventListener("focus", () => { $("#sBar") && $("#sBar").classList.add("f"); });
     input.addEventListener("blur", () => { $("#sBar") && $("#sBar").classList.remove("f"); });
-    renderSearch();
+    searchDraft();
   }
 
-  function renderSearch() {
-    const all = CATALOG.items;
+  /* 输入中：不请求接口，也不拿旧结果冒充；只显示“等待确定”的空态 */
+  function searchDraft() {
     const q = searchState.q.trim();
     clearTimeout(searchState.timer);
+    searchState.seq++;
+    searchState.loading = false;
+    searchState.submitted = "";
+    searchState.items = [];
+    searchRows = [];
 
-    if (!q) {
-      searchState.seq++;
-      searchState.loading = false;
-      paintSearch(all, "");
-      return;
-    }
+    if (!q) { paintSearch(CATALOG.items, ""); return; }
 
-    /* 先给本地秒回结果，再补一次 keke1 全站搜索 */
+    const grid = $("#sGrid");
+    if (grid) grid.innerHTML = `<div class="nores">输入完成后按「确定」搜索</div>`;
+    const hint = $("#sHint");
+    if (hint) hint.textContent = `「${q}」· 输入完成后按「确定」搜索`;
+    paint();
+  }
+
+  /* 按确定：本地先给结果，再做一次全站搜索；最终把两边结果合并去重 */
+  function submitSearch() {
+    const all = CATALOG.items;
+    const q = searchState.q.trim();
+    if (!q) { toast("请输入关键词"); return; }
+    if (searchState.loading && searchState.submitted === q) return;
+
+    clearTimeout(searchState.timer);
+    searchState.submitted = q;
     const local = all.filter((i) =>
       i.title.indexOf(q) >= 0 || (i.desc || "").indexOf(q) >= 0 ||
       (q === "剧集" && i.kind === "series") || (q === "电影" && i.kind === "movie") ||
       String(i.year) === q);
-    paintSearch(local, q, true);
 
     /* 「剧集 / 电影 / 年份」是本地类型筛选，不走站内关键词搜索 */
     if (q === "剧集" || q === "电影" || /^\d{4}$/.test(q)) {
@@ -256,19 +270,28 @@
     }
 
     const seq = ++searchState.seq;
-    searchState.timer = setTimeout(async () => {
+    paintSearch(local, q, true);
+    (async () => {
       try {
         const r = await fetch("/json/appletv/search?q=" + encodeURIComponent(q));
         const j = await r.json();
         if (seq !== searchState.seq) return;
         if (!j || !j.ok) throw new Error((j && j.error) || "搜索失败");
-        const items = ((j.data && j.data.items) || []).map(toItem).filter(Boolean);
-        paintSearch(items, q, false);
+        const remote = ((j.data && j.data.items) || []).map(toItem).filter(Boolean);
+        const merged = [];
+        const seen = new Set();
+        local.concat(remote).forEach((it) => {
+          const k = it.id || it.title;
+          if (seen.has(k)) return;
+          seen.add(k);
+          merged.push(it);
+        });
+        paintSearch(merged, q, false);
       } catch (e) {
         if (seq !== searchState.seq) return;
         paintSearch(local, q, false, true);
       }
-    }, 260);
+    })();
   }
 
   function paintSearch(hit, q, loading, failed) {
@@ -1288,8 +1311,14 @@
         return;
       }
       if (F.zone === "search") {
-        if (!searchRows.length) { toast("没有匹配的片目"); return; }
-        blurSearchInput(); F.zone = "sgrid"; F.row = 0; F.col = 0; paint();
+        const q = searchState.q.trim();
+        if (!q) { toast("请输入关键词"); return; }
+        /* 第一次确定 = 发起搜索；结果出来后再次确定才进结果网格 */
+        if (!searchState.loading && searchState.submitted === q && searchState.items.length) {
+          blurSearchInput(); F.zone = "sgrid"; F.row = 0; F.col = 0; paint();
+          return;
+        }
+        submitSearch();
         return;
       }
       if (F.zone === "sgrid") {
@@ -1324,7 +1353,7 @@
       if (e && e.key === "Backspace" && input.value) {
         input.value = input.value.slice(0, -1);
         searchState.q = input.value;
-        renderSearch();
+        searchDraft();
         return;
       }
       blurSearchInput(); F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); paint();
@@ -1408,7 +1437,7 @@
     /** 主视觉换片 */
     hero(i) { setHero(i); },
     /** 搜索并出结果（不抢焦点） */
-    search(q) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); setTab("search"); searchState.q = q || ""; const inp = $("#sInput"); if (inp) inp.value = searchState.q; renderSearch(); },
+    search(q) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); setTab("search"); searchState.q = q || ""; const inp = $("#sInput"); if (inp) inp.value = searchState.q; submitSearch(); },
     /** 打开详情（调试/自测用） */
     detail(id) { const it = ITEMS[id] || CATALOG.items.find((x) => x.id === String(id)); if (it) openDetail(it); },
     list: () => LIST.slice(),
