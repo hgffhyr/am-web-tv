@@ -106,10 +106,12 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - 证据：`test-script/shots/shell-music-boot-in.png`、`shell-music-boot-after.png`、`shell-music-boot-reenter.png`
 - 2026-12-06 当前（桌面磁贴点击与悬停音效）
   - `#hSub` 文案由「按下 Enter 打开」改为「点击打开」
-  - 鼠标移到新磁贴、焦点实际变化时调用 `sndMove()`；同一磁贴内移动不重复响
+  - 鼠标进入磁贴时调用 `sndMove()`；按磁贴名去重，同一块磁贴内移动不重复响，离开磁贴再进入会重新响
+  - 悬停发声不再依赖焦点变化：初始已聚焦的 Apple Music 也能在鼠标移入时响
+  - `warmAudio()` 不再主动 `suspend()`，避免 mousemove（非用户手势）无法 `resume()` 导致页面刚加载第一次悬停没声
   - 点击 `.tile` 继续 `setFocus(i,true)` 后 `openApp(tile.dataset.name)`；文件夹磁贴走 `openFolder(folderObj())`
-  - 实测：三磁贴桌面 `#hSub=点击打开`，hover Apple TV 焦点 0→1，点击 Apple Music 后 `#appHost.on`、iframe=`/music?embed=1`
-  - 证据：`test-script/shots/home-click-hint.png`
+  - 实测：三磁贴桌面 `#hSub=点击打开`；`actx=running`，移入 Apple Music 创建 1 个振荡器，同块内移动仍为 1；移到 Apple TV 增至 2 且焦点切换；离开后重进 Apple Music 增至 3；点击 Apple Music 后 `#appHost.on`、`iframe=/music?embed=1`
+  - 证据：`test-script/shots/tile-hover-final.png`、`tile-click-open-final.png`
 - 2026-12-06（个性化直出二维码 / 手机只留外观）
   - 控制中心「个性化」不再打开 `#pers` 设置列表，点击直接 `openPhone()` 出二维码
   - `#pers` 列表删除壁纸、按键音效、屏幕保护、屏保内容四行；保留代码只为兼容旧状态机，实际不再展示

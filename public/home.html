@@ -1434,12 +1434,13 @@ function showHint(text, kind){
 let actx = null;
 /* AudioContext 第一次 new 出来要 300~600ms（要开音频输出设备），
    如果留到第一次按键才建，那一下就会卡在主线程上——实测开控制中心光 script 就 600ms。
-   所以在空档里先建好、先挂起，按键时只要 resume（键盘事件算用户手势，允许恢复）。 */
+   所以在空档里先建好；不要主动 suspend：外壳带 autoplay 放开参数，
+   悬停磁贴的 mousemove 不是用户手势，suspend 后再 resume 会被浏览器拦住，导致第一次悬停没声。 */
 function warmAudio(){
   if (actx || !SETTINGS.sound) return;
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === 'running') actx.suspend().catch(() => {});
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
   } catch (e) { actx = null; }
 }
 function blip(freq, dur){
@@ -2570,6 +2571,7 @@ addEventListener('keyup', e => {
 /* 指针指到哪块磁贴，白框就吸到哪块；面板里同理。
    只同步焦点，不触发确认，避免鼠标只是路过就打开应用。 */
 let pointerHoverKey = '';
+let pointerTileKey = '';        /* 鼠标进入/离开磁贴用；同一块磁贴内移动不重复响 */
 function pointerSync(id, scope){
   try { FSM.sync(id, scope || 'home'); } catch(e){}
 }
@@ -2580,6 +2582,8 @@ function pointerIdle(){
 document.addEventListener('mousemove', e => {
   const t = e.target;
   if (!t || !t.closest) return;
+  const tileNow = t.closest('.tile');
+  if (!tileNow) pointerTileKey = '';
   const keyOf = el => el.dataset.focus || el.dataset.name || el.className;
   const hit = el => {
     if (!el) return false;
@@ -2647,10 +2651,12 @@ document.addEventListener('mousemove', e => {
   }
   if (phoneOpen || saverOpen || moveMode || closingApp || ccClosing || anyAppOn() || !pointerIdle()) return;
 
-  const tile = t.closest('.tile');
+  const tile = tileNow;
   if (!tile) return;
+  const tileKey = tile.dataset.name || '';
+  if (tileKey !== pointerTileKey){ pointerTileKey = tileKey; sndMove(); }
   const i = focusables.findIndex(f => f.el === tile);
-  if (i >= 0 && i !== focusIdx){ setFocus(i, true); sndMove(); }
+  if (i >= 0 && i !== focusIdx) setFocus(i, true);
 }, { passive: true });
 
 /* 鼠标也能点（方便电脑上试） */

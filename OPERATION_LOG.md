@@ -456,3 +456,10 @@
 - 点击 `.qBack` 调 `closePhone()`，与返回键关闭一致；底部提示改为「点右上角返回 · 返回键关闭」。
 - 自测（WebView2 实机 1920×1080）：按钮盒 `60×60`、圆角 `50%`、位置 `[1526,330]`；鼠标点击后 `#phone` class 从 `open` 变空，面板关闭。
 - 证据：`test-script/shots/phone-back-clean.png`
+
+## 2026-12-06 当前 桌面磁贴点击打开与悬停音效收尾
+- 用户再次明确：磁贴提示改成「点击打开」，鼠标到磁贴位置要有音效；附件仍是旧六磁贴桌面截图。
+- 核对：桌面快捷方式指向项目根 `launch-aerial.vbs`，当前实际运行的是项目根 `AM-TV.exe`（PID 6652），已是三磁贴桌面；`%LOCALAPPDATA%\Programs\AM-TV` 安装目录仍是旧六磁贴版本，但未被该快捷方式启动。
+- `public/home.html`：`#hSub` 最终文案定为「点击打开」；悬停发声按磁贴名去重，进入新磁贴响一次，同块内移动不重复，离开再进入重新响；`warmAudio()` 不再主动 `suspend()`，避免页面刚加载时 mousemove 无法恢复音频上下文导致第一次悬停没声。
+- 实测（WebView2 实机 1920×1080）：`#hSub=点击打开`，`actx=running`；移入 Apple Music 振荡器 0→1，同块内移动仍 1；移到 Apple TV 增至 2 且焦点切换；离开后重进 Apple Music 增至 3；点击 Apple Music 后 `#appHost.on`、`iframe=/music?embed=1`。
+- 证据：`test-script/shots/tile-hover-final.png`、`tile-click-open-final.png`；脚本 `test-script/tile-hover-final.py`。
