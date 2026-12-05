@@ -245,7 +245,8 @@ body.naked .pageh{padding-top:9.6vh}
 }
 .card.f{
   transform:scale(1.08);
-  box-shadow:0 28px 60px rgba(0,0,0,.66),0 0 0 1px rgba(255,255,255,.22);
+  /* 与 Apple Music 磁贴同一套：向外 4px 实心白环，不压住海报圆角 */
+  box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66);
   z-index:5;
 }
 .card.f .art{filter:brightness(1.08)}

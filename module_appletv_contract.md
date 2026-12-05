@@ -130,6 +130,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
 8. 「继续观看」排序：`buildRails()` 按 `atv.resume[id].u` 倒序，最近退出播放器的一部排最左；旧数据没有 `u` 的排在后面并保持目录顺序。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
+10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 
 ### 6.3 主视觉轮播
 1. `HEROES` 取豆瓣推荐前 5 部（电影/剧集混排），服务端已补齐豆瓣简介/评分/海报；9s 自动换一次，播放器或详情打开时暂停轮换。
@@ -137,6 +138,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十三版：磁贴焦点外环对齐 Apple Music）
+  - `public/appletv.css` 的 `.card.f` 原 `0 0 0 1px rgba(255,255,255,.22)` 改为 `0 0 0 4px #fff`，在磁贴外沿画 4px 实心白环，深投影保留
+  - 保留 1.08 缩放与 12px 圆角；只改焦点视觉，不改焦点链、滚动和点击区域
+  - 实机/无头截图确认白环完整显示，未压住海报内容
 - 2026-12-05（第十二版：豆瓣首页 + 按片名回旧源 + 播放地址预热）
   - 首页「立即观看」改为豆瓣发现：「豆瓣高分电影」取 `movie_top250`、「豆瓣热门剧集」取 `tv_hot`，海报走 `/json/appletv/img` 并自动切豆瓣 Referer；豆瓣接口失败回退旧 keke1 首页
   - 新增 `GET /json/appletv/douban-detail`：豆瓣详情 + 按片名/年份搜 keke1，同名同年代才播；无片源返回 `playable:false`，详情页显示「暂无片源 / 豆瓣推荐 · 旧片源暂无同名条目」，播放键不再误开旧版
