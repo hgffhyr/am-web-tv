@@ -291,6 +291,7 @@ class AMTV
                 Log("webview2 runtime: " + (browserDir ?? "system"));
 
                 var env = await CoreWebView2Environment.CreateAsync(browserDir, ProfileDir(), opts);
+                wv2env = env;                 /* 外部站点窗口要复用同一套环境（同一 user-data-folder 一个进程只能一套） */
                 await web.EnsureCoreWebView2Async(env);
 
                 var st = web.CoreWebView2.Settings;
@@ -304,6 +305,20 @@ class AMTV
                 st.IsPinchZoomEnabled = false;
 
                 web.CoreWebView2.NewWindowRequested += delegate (object o, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
+
+                /* 页面请求"外部打开"（不内嵌的站点，比如可可兔）：只认白名单域名 */
+                web.CoreWebView2.WebMessageReceived += delegate (object o, CoreWebView2WebMessageReceivedEventArgs e)
+                {
+                    try
+                    {
+                        string msg = e.TryGetWebMessageAsString();
+                        if (string.IsNullOrEmpty(msg) || !msg.StartsWith("am-open-external|")) return;
+                        var parts = msg.Split('|');
+                        if (parts.Length < 2) return;
+                        OpenExternalSite(parts[1], parts.Length > 2 ? parts[2] : "");
+                    }
+                    catch (Exception ex) { Log("webmessage fail: " + ex.Message); }
+                };
 
                 /* 模式必须在页面首帧之前就定好：否则先按默认渲染一帧再切，
                    会看到光标闪一下、焦点环闪一下（宿主注入优先级高于 localStorage） */
@@ -337,6 +352,123 @@ class AMTV
             }
         }
     }
+    // ================= 外部站点窗口（不内嵌的站点） =================
+    /* 可可兔这类站点有反嵌（X-Frame-Options / CSP frame-ancestors）和 CDN 浏览器校验，
+       塞进 iframe 只会白屏。这里给它一个自己的窗口、WebView2 顶层导航，网页原样跑。 */
+    static CoreWebView2Environment wv2env = null;
+    static Form extForm = null;
+    static WebView2 extWeb = null;
+
+    static bool ExternalAllowed(string url)
+    {
+        try
+        {
+            var u = new Uri(url);
+            if (u.Scheme != "https") return false;
+            string h = u.Host.ToLowerInvariant();
+            /* 白名单：keke2.app / keke1.app（keke2.app 会 301 到 www.keke1.app） */
+            return h == "keke2.app" || h.EndsWith(".keke2.app") || h == "keke1.app" || h.EndsWith(".keke1.app");
+        }
+        catch { return false; }
+    }
+
+    static void OpenExternalSite(string url, string name)
+    {
+        if (!ExternalAllowed(url))
+        {
+            Log("external blocked: " + url);
+            DebugToast("这个地址不在白名单里");
+            return;
+        }
+        Log("open external: " + url);
+        try
+        {
+            if (extForm != null && !extForm.IsDisposed)
+            {
+                try { if (extWeb != null && extWeb.CoreWebView2 != null) extWeb.CoreWebView2.Navigate(url); } catch { }
+                extForm.Show();
+                if (extForm.WindowState == FormWindowState.Minimized) extForm.WindowState = FormWindowState.Normal;
+                extForm.Activate();
+                return;
+            }
+
+            var f = new Form();
+            f.Text = (string.IsNullOrEmpty(name) ? "可可兔" : name) + " · 外部网页";
+            f.StartPosition = FormStartPosition.CenterScreen;
+            f.Size = new Size(1280, 840);
+            f.MinimumSize = new Size(720, 480);
+            f.BackColor = Color.Black;
+            try { f.Icon = new Icon(Path.Combine(baseDir, "app.ico")); } catch { }
+
+            var w = new WebView2();
+            w.Dock = DockStyle.Fill;
+            w.DefaultBackgroundColor = Color.Black;
+            f.Controls.Add(w);
+
+            f.FormClosed += delegate
+            {
+                Log("external window closed");
+                try { extWeb = null; extForm = null; } catch { }
+                /* 回到 Aerial 时把任务栏再收起来（Windows 模式沉浸） */
+                try { if (IsWindowsMode() && aerialForm != null && !aerialForm.IsDisposed) aerialForm.Activate(); } catch { }
+            };
+
+            f.Shown += async delegate
+            {
+                try
+                {
+                    if (wv2env != null) await w.EnsureCoreWebView2Async(wv2env);
+                    else await w.EnsureCoreWebView2Async(null);
+                    var st = w.CoreWebView2.Settings;
+                    st.AreDevToolsEnabled = false;
+                    st.AreDefaultContextMenusEnabled = true;   /* 这是人家的网页，右键菜单按网页习惯来 */
+                    st.IsStatusBarEnabled = false;
+
+                    w.CoreWebView2.NewWindowRequested += delegate (object o, CoreWebView2NewWindowRequestedEventArgs ev)
+                    {
+                        /* 站内弹窗（播放页常见）：本窗口打开，别丢给系统浏览器 */
+                        try { ev.Handled = true; w.CoreWebView2.Navigate(ev.Uri); } catch { }
+                    };
+                    w.CoreWebView2.DocumentTitleChanged += delegate
+                    {
+                        try
+                        {
+                            string t = w.CoreWebView2.DocumentTitle;
+                            if (!string.IsNullOrEmpty(t)) f.Text = t + " · 可可兔";
+                        }
+                        catch { }
+                    };
+                    w.CoreWebView2.NavigationCompleted += delegate (object o, CoreWebView2NavigationCompletedEventArgs ev)
+                    {
+                        if (ev.IsSuccess) return;
+                        Log("external nav failed: " + ev.WebErrorStatus);
+                        var r = MessageBox.Show("这个站点没打开成功（可能被网络或校验拦了）。\n要用系统默认浏览器打开吗？",
+                            "可可兔", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                        if (r == DialogResult.Yes)
+                        {
+                            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                            try { f.Close(); } catch { }
+                        }
+                    };
+
+                    w.CoreWebView2.Navigate(url);
+                }
+                catch (Exception ex)
+                {
+                    Log("external webview2 fail: " + ex.Message);
+                    MessageBox.Show("打不开这个网页：" + ex.Message, "可可兔", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    try { f.Close(); } catch { }
+                }
+            };
+
+            extForm = f;
+            extWeb = w;
+            f.Show();
+            f.Activate();
+        }
+        catch (Exception ex) { Log("open external fail: " + ex.Message); }
+    }
+
     // ================= 任务栏图标 + 全屏锁定（F11 / Win 键） =================
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc2 cb, IntPtr p);
     delegate bool EnumProc2(IntPtr h, IntPtr p);

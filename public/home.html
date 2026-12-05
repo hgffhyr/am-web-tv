@@ -960,6 +960,8 @@ const apps = [
   // view: 在主页内部挂载（同一个 document），没有 view 的才走 iframe
   { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', view:'network' },
   { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', view:'remote' },
+  // action:'external' = 不内嵌，交宿主开独立窗口做顶层跳转（对方有反嵌 / X-Frame-Options 也能正常打开）
+  { name:'可可兔', color:['#4a2f8f','#160a38'], icon:'keke', href:'https://keke2.app', action:'external' },
   // action:'minimize' = 把自己这个全屏窗口收进任务栏，露出 Windows 桌面
   { name:'Windows 桌面', color:['#5a6b8c','#1b2233'], icon:'desktop', action:'minimize' }
 ];
@@ -1011,6 +1013,8 @@ const ICONS = {
   cloud:'<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18 10.2 4 4 0 0 1 17.5 18H7z"/></svg>',
   netflix:'<svg viewBox="0 0 24 24" style="fill:#e50914"><path d="M6 3h3.6l4.8 11.4V3H18v18h-3.4L9.6 9.2V21H6V3z"/></svg>',
   kiwi:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',
+  /* 可可兔：长耳朵 + 圆脑袋的兔子剪影（视频站，不放文字，缩到磁贴尺寸还认得出） */
+  keke:'<svg viewBox="0 0 24 24"><path d="M8.1 2.4c2.1 0 2.5 2.3 2.2 4.5-.2 1.4-.6 2.7-1.1 3.8-.8-.5-1.7-.8-2.6-.9-.6-1.1-1-2.5-1.2-3.9-.3-2.2.6-3.5 2.7-3.5zm7.8 0c2.1 0 3 1.3 2.7 3.5-.2 1.4-.6 2.8-1.2 3.9-.9.1-1.8.4-2.6.9-.5-1.1-.9-2.4-1.1-3.8-.3-2.2.1-4.5 2.2-4.5zM12 9.9c3.1 0 5.4 2.3 5.4 5.4 0 3.2-2.4 5.7-5.4 5.7s-5.4-2.5-5.4-5.7c0-3.1 2.3-5.4 5.4-5.4z"/></svg>',
   store:'<svg viewBox="0 0 24 24"><path d="M5 4h14l1.4 4H3.6L5 4zm-.5 5h15v11H4.5V9zm3 3v5h9v-5h-9z"/></svg>',
   search:'<svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 1 4.1 11.6l4.4 4.4-1.4 1.4-4.4-4.4A6.5 6.5 0 0 1 10.5 4zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/></svg>',
   gear:'<svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.1-.8-.5-1.3.9-2-1.7-1.7-2 .9-1.3-.5L13.5 4h-3l-.8 2.1-1.3.5-2-.9L4.7 7.4l.9 2-.5 1.3L3 12v3l2.1.8.5 1.3-.9 2 1.7 1.7 2-.9 1.3.5.8 2.1h3l.8-2.1 1.3-.5 2 .9 1.7-1.7-.9-2 .5-1.3L21 15v-3z"/></svg>',
@@ -2728,12 +2732,30 @@ function openApp(name){
   lastApp = name;
   const go = () => {
     if (a.action === 'minimize'){ minimizeToDesktop(); return; }
+    if (a.action === 'external'){ openExternal(a.href, name); return; }
     if (a.view){ openView(a.view, name); return; }
     if (!a.href){ showHint('「' + name + '」还没有接入'); return; }
     if (a.href.indexOf('/music') === 0){ openMusic(); return; }
     openTool(a.href, name);
   };
   tvPushTile(tileEl, go);
+}
+
+/* 外部站点：不内嵌。
+   iframe 会被对方的 X-Frame-Options / CSP frame-ancestors 直接掐掉，可可兔（keke2.app，视频站）
+   还有 CDN 的浏览器校验，套壳只会白屏；所以这里把 URL 交给宿主，由宿主开一个自己的窗口做顶层跳转。
+   没有宿主（纯浏览器调试）就开新标签页，行为一致，只是没有"Aerial 里那个窗口"的壳。 */
+function openExternal(url, name){
+  if (!url) { showHint('「' + name + '」还没有配置地址'); return; }
+  try{
+    if (window.chrome && window.chrome.webview && chrome.webview.postMessage){
+      /* 纯字符串协议（宿主侧不用引 JSON 库）：am-open-external|<url>|<显示名> */
+      chrome.webview.postMessage('am-open-external|' + url + '|' + (name || ''));
+      showHint(name ? (name + ' · 正在打开') : '正在打开');
+      return;
+    }
+  }catch(e){}
+  try { window.open(url, '_blank', 'noopener'); } catch(e){ showHint('打不开这个地址'); }
 }
 
 /* 视图：同一个 document 里挂一块 UI，壁纸/键盘/焦点都在主页这一层，
