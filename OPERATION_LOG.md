@@ -473,3 +473,10 @@
 - 自测（WebView2 1920×1080）：全屏歌词盒 `1920×1080`、`.left opacity=0`；`deltaY=260` 后 `transform` 从 `0` 到 `-259.874px`，反向 `-520` 回到 `-0.126px`；`#p-t0` 不变，未改播放进度。
 - 证据：`test-script/shots/lyric-fullscreen-clean.png`、`lyric-fullscreen-wheel-down.png`、`lyric-fullscreen-wheel-up.png`；脚本 `test-script/lyric-fullscreen-shot.py`。
 - 补充：CDP 真实 `Input.dispatchMouseEvent` 滚轮 0 → -260px → 0，证明不是只有合成事件生效。
+
+## 2026-12-06 当前 返回键定位与主页键中心对齐
+- 用户截图红框圈住顶部主页键，要求返回键以后固定在这个 x/y；明确不是取代 home 键，只改之前返回键的定位。
+- `public/style.css`：`#backBtn` 从 `top:34px;right:96px` 改为 `top:52px;right:94px`，尺寸仍 `88×60`、圆角 30；不移动、不改 `#tab-home`。
+- `public/index.html`：`style.css?v=65 → 66`。
+- 实测 1920×1080：`#tab-home` 盒 `[1750,52,64,60]`，`#backBtn` 盒 `[1738,52,88,60]`，两者中心都是 `[1782,82]`；进资料库后 `#backBtn` 为 `on`，点击行为未改。
+- 证据：`test-script/shots/backpos-home.png`、`backpos-library.png`；脚本 `test-script/back-position-check.py`。

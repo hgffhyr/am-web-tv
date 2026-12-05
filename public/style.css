@@ -592,7 +592,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #toast.err.on{opacity:1}
 /* 右上角返回：只有非主页才出现。和顶部主页键同一套胶囊，不再用圆钮 */
 #backBtn{
-  position:absolute;top:34px;right:96px;width:88px;height:60px;border-radius:30px;
+  position:absolute;top:52px;right:94px;width:88px;height:60px;border-radius:30px;
   display:grid;place-items:center;z-index:90;color:#fff;cursor:pointer;
   background:rgba(255,255,255,.11);
   border:1px solid rgba(255,255,255,.18);

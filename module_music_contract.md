@@ -168,11 +168,11 @@
 - 版本：`app.js?v=85`；证据：`test-script/shots/detail-wheel-scroll.png`。
 
 ## 6.17 右上角返回按钮改成主页键同款胶囊（2026-12-06 补）
-- `#backBtn` 不再是 52px 圆钮：改成 88×60、`border-radius:30px` 的横向胶囊，右缘仍对齐 `right:96px` 安全区，`top:34px` 不变。
+- `#backBtn` 不再是 52px 圆钮：改成 88×60、`border-radius:30px` 的横向胶囊；初版 `right:96px`、`top:34px`，最终定位见 §6.20。
 - 反馈对齐顶部主页键 `.tab.home`：静止态半透明毛玻璃、白色 U 形回转箭头；鼠标悬停/键盘 focus 变纯白底 + 深色图标 + `scale(1.05)`，`:active` 回弹到 `.96`，focus 额外保留青色焦点环。
 - 点击行为不变：仍走 `goBack()`；资料库根/最近喜欢等 `state.mode === "library"` 时 `closeLibrary()` 回 Apple Music「现在收听」主页，再按返回或点顶部 home 才回 Aerial 桌面。
 - 实测 1920×1080：`#backBtn` 布局盒 `88×60`、圆角 `30px`；hover 时 `background=rgb(255,255,255)`、`color=rgb(23,23,26)`、`transform=scale(1.05)`；`最近喜欢` 页标题与曲目列表不受影响。
-- 证据：`test-script/shots/back-pill-recent.png`、`test-script/shots/back-pill-hover.png`；版本 `style.css?v=63`。
+- 证据：`test-script/shots/back-pill-recent.png`、`test-script/shots/back-pill-hover.png`；初版版本 `style.css?v=63`。
 
 ## 6.18 所有横向货架增加左右胶囊（2026-12-06 补）
 - `renderShelves()` 给每个非 `stack` 货架的 `.shelf-head` 末尾追加 `.shelf-nav`：两颗 44×30、圆角 15px 的胶囊，分别放左/右 chevron SVG（`data-dir="-1"` / `"1"`），鼠标点击只滚动当前 `.row`。
@@ -191,7 +191,17 @@
 - 实测（WebView2 1920×1080，`/music?embed=1`，歌单详情 → 播放 → 全屏歌词）：`#p-lyrics` 盒 `1920×1080`、`.left opacity=0`；滚轮 `deltaY=260` 后 `transform` 从 `0` 到 `-259.874px`，反向 `deltaY=-520` 回到 `-0.126px`；同一过程 `#p-t0` 不变，说明没有改播放进度。CDP 真实 `Input.dispatchMouseEvent` 滚轮同样 `0 → -260px → 0`。
 - 证据：`test-script/shots/lyric-fullscreen-clean.png`、`lyric-fullscreen-wheel-down.png`、`lyric-fullscreen-wheel-up.png`；脚本 `test-script/lyric-fullscreen-shot.py`。
 
+## 6.20 返回键定位与主页键中心对齐（2026-12-06 补）
+- 用户要求：返回以后固定在这个 x/y 位置；不是取代 home 键，不要改 home 键的行为，只改之前返回键的定位。
+- `#backBtn` 从 `top:34px; right:96px` 改为 `top:52px; right:94px`，尺寸仍 `88×60`、圆角 30；布局盒 `[1738,52,88,60]`，中心 `[1782,82]`。
+- 顶部主页键 `#tab-home` 布局盒 `[1750,52,64,60]`，中心同为 `[1782,82]`；两者中心对齐，主页键仍独立显示、独立点击回 Aerial，不共用 `#backBtn`。
+- 实测 1920×1080：主页键 `[1750,52,64,60]`，返回键 `[1738,52,88,60]`，center 都是 `1782,82`；进资料库后 `#backBtn.on`，点击仍走 `goBack()`。
+- 版本 `style.css?v=66`；证据：`test-script/shots/backpos-home.png`、`backpos-library.png`；脚本 `test-script/back-position-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（返回键定位）
+  - `#backBtn` 改为 `top:52px; right:94px`，中心与顶部主页键 `#tab-home` 的 `[1782,82]` 对齐；尺寸/图标/点击不变，home 键不取代、不改行为
+  - 版本 `style.css?v=66`；证据：`backpos-home.png`、`backpos-library.png`
 - 2026-12-06 当前（全屏歌词滚轮）
   - 全屏歌词接管鼠标滚轮，只上下浏览歌词，不改播放进度；使用 `ScrollEngine` 连续阻尼，范围夹在歌词内容内
   - 手动滚动后 4 秒暂停自动跟唱，随后回到当前句；进入/退出歌词、跳句、重新渲染都会重置手动状态
