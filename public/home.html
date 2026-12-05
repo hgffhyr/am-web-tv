@@ -946,7 +946,7 @@ addEventListener('keydown', function (e) {
 </div>
 
 <script src="/tvkey.js"></script>
-<script src="/input-mode.js?v=4"></script>
+<script src="/input-mode.js?v=5"></script>
 <script src="/focusfsm.js"></script>
 <script src="/views/loader.js"></script>
 <script>
@@ -1252,10 +1252,10 @@ function build(){
   const keepName = (focusables[focusIdx] && focusables[focusIdx].el && focusables[focusIdx].el.dataset)
     ? focusables[focusIdx].el.dataset.name : '';
   applySettings();
-  // 单行：先数一遍可见 App，列数直接取 App 数（<=9 时磁贴保持原尺寸）
+  // 主屏每排固定 5 个（用户口径 2026-12-05）；超出的像 Apple TV 一样往下再排一排
   const _vis = apps.filter(a => appsHidden.indexOf(a.name) < 0 && FOLDER_ITEMS.indexOf(a.name) < 0);
-  const _n = Math.max(1, Math.min(9, _vis.length || 1));
-  EFFECTIVE_COLS = Math.max(SETTINGS.cols, _n);
+  const _n = Math.max(1, _vis.length || 1);
+  EFFECTIVE_COLS = SETTINGS.cols;
   applyMetrics();
   const m = metrics();
   plateRow.innerHTML = '';
@@ -1263,11 +1263,12 @@ function build(){
   focusables = [];
 
   const visible = _vis;
-  const plateCount = m.cols * SETTINGS.rows;
+  const plateRowsN = Math.max(SETTINGS.rows, Math.ceil(_n / m.cols));
+  const plateCount = m.cols * plateRowsN;
 
-  // 第一排放进玻璃底板（双排时前两排都在底板里，aerial 的原版行为）
+  // 第一排放进玻璃底板；往下每排都在同一块底板上（对齐 Apple TV 主屏的多排）
   const plateApps = visible.slice(0, plateCount);
-  for (let r = 0; r < SETTINGS.rows; r++){
+  for (let r = 0; r < plateRowsN; r++){
     const rowEl = document.createElement('div');
     rowEl.className = 'row';
     plateApps.slice(r * m.cols, (r + 1) * m.cols).forEach((a, c) => {

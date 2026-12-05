@@ -71,13 +71,43 @@
     }
   }
 
+  /* 窗口是否还拿着前台焦点：Win 键弹出开始菜单、Alt+Tab 走开都会掉这里 */
+  var winFocused = document.hasFocus();
+
   /* ---------- 悬停即焦点 ---------- */
   document.addEventListener("mousemove", function (e) {
     lastX = e.clientX; lastY = e.clientY;
     if (!isWindows()) return;
     activity();
+    if (!winFocused) return;      /* 前台不在我们这，光指不亮焦点 */
     syncHover(lastX, lastY);
   }, { passive: true });
+
+  /* 掉焦点（Win 键 / Alt+Tab / 开始菜单）：焦点立刻撤掉，不留一个亮着 */
+  window.addEventListener("blur", function () {
+    if (!isWindows()) return;
+    winFocused = false;
+    lastHit = null;
+    setHoverAway(true);
+    if (P.onLeave) { try { P.onLeave(); } catch (e) {} }
+  });
+
+  /* 拿回焦点：不主动点亮，等鼠标移动或点一下再还（见下面的 mousedown 守卫） */
+  window.addEventListener("focus", function () {
+    winFocused = true;
+  });
+
+  /* 点回窗口的第一次点击：只把焦点还给指针底下的元素，不触发打开/播放 */
+  document.addEventListener("mousedown", function (e) {
+    if (!isWindows()) return;
+    activity();
+    if (!root.classList.contains("hover-away")) return;
+    if (lastX < 0) return;
+    if (!hitTest(lastX, lastY)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    syncHover(lastX, lastY);
+  }, true);
 
   document.addEventListener("mouseleave", function () {
     if (!isWindows()) return;

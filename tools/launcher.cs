@@ -865,8 +865,11 @@ class AMTV
                     if (vk == 0x31 && altHeld && !isUp) { ToggleDebug(); return (IntPtr)1; }
 
                     // Alt+2：Windows / TV 互切（同一个键来回切，"切换=重启"）
+                    // 只在 Aerial 主界面是前台时响应：可可兔那种独立全屏窗口在前台时不切，
+                    // 否则一按就把主窗口重启掉、外部窗口成了孤零零盖在上面的一层。
                     if (altHeld && vk == 0x32 && !isUp)
                     {
+                        if (!AerialActive()) return CallNextHookEx(hookId, code, w, l);
                         SwitchInputMode(IsWindowsMode() ? "tv" : "windows");
                         return (IntPtr)1;
                     }
