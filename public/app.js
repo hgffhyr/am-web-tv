@@ -2994,14 +2994,33 @@
 
   /* 鼠标滚轮：音乐主页货架是 transform 滚动的，原生 overflow 不参与，
      所以单独把 wheel 映射到同一套 ScrollEngine，保持 Apple 的连续阻尼手感。
-     只接管 grid（首页/搜索结果）；详情、播放页和资料库保持各自的按键模型。 */
+     主页 grid 和资料库右侧内容（专辑/歌曲/最近喜欢）都接；滚动的是内容层，
+     不移动左侧分类，也不改当前焦点。 */
   document.addEventListener("wheel", function (e) {
-    if (state.mode !== "grid" || e.ctrlKey) return;
-    var s = getInnerScroll();
-    if (!s) return;
-    var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? scroller.clientHeight : 1);
+    if (e.ctrlKey) return;
+    var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (scroller.clientHeight || 1080) : 1);
     var delta = (e.deltaY || 0) * unit;
     if (!delta) return;
+
+    if (state.mode === "library") {
+      var content = e.target.closest && e.target.closest("#l-content");
+      if (!content) return;
+      var wrap = content.querySelector(".lgrid, .llist");
+      if (!wrap) return;
+      var sLib = libScroller(wrap);
+      if (!sLib) return;
+      var padTop = parseFloat(getComputedStyle(content).paddingTop) || 0;
+      var minY = Math.min(0, content.clientHeight - (padTop + wrap.scrollHeight));
+      if (minY >= 0) return;                 // 内容没超出，不抢页面滚动
+      e.preventDefault();
+      var nextLib = Math.max(minY, Math.min(0, sLib.target() - delta));
+      sLib.setTarget(nextLib);
+      return;
+    }
+
+    if (state.mode !== "grid") return;
+    var s = getInnerScroll();
+    if (!s) return;
     e.preventDefault();
     var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
     var next = Math.max(-maxUp, Math.min(0, s.target() - delta));

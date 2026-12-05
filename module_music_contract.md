@@ -101,7 +101,18 @@
 - 禁用项（无歌词的歌词键、空队列的清单键）不进入悬停焦点，`is-disabled` 同时屏蔽缩放/白环。
 - 版本：`app.js?v=74`、`style.css?v=59`；证据：`test-script/player-mouse-focus-check.js`、`test-script/shots/player-hover-focus.png`。
 
+## 6.8 资料库右侧鼠标滚轮（2026-12-05 22:06 补）
+- `state.mode === "library"` 时，鼠标滚轮只在指针位于 `#l-content` 内接管；左侧 `#l-cats` 不参与。
+- 滚轮映射到当前右侧容器的 `ScrollEngine`：专辑走 `#l-grid`，歌曲/最近喜欢走 `#l-list`；内容向下滚、视图向上移，范围 `minY..0`，`minY = min(0, lcontent.clientHeight - (paddingTop + wrap.scrollHeight))`。
+- 只改内容的 transform，不改 `LIB.cat`/`LIB.r`/`LIB.c`，也不抢占当前焦点；内容未溢出时直接放行。
+- 版本：`app.js?v=75`；`style.css?v=59` 不变。
+- 证据：`test-script/library-wheel-check.js`。
+
 ## 7. 版本记录
+- 2026-12-05 22:06
+  - 资料库右侧新增鼠标滚轮：专辑 `#l-grid`、歌曲/最近喜欢 `#l-list` 都接 ScrollEngine，左侧分类不滚
+  - 实测：三类 wheel 700 后 transform 均由 `0` 变为 `-700`；主页 grid wheel 600 回归仍为 `-600`
+  - 版本 `app.js?v=75`、`style.css?v=59`；证据见 §6.8
 - 2026-12-05 22:02
   - 播放页新增鼠标悬停焦点：默认无焦点，真实鼠标移动才点亮；全屏歌词/清单点击先亮焦点再进层
   - 实测：入场 `focus=none`；悬停歌词键 `p-lbtn`；80ms 时仍为 `p-lbtn`，350ms 后 `lyrics fullscreen`；悬停清单键 `p-queue`，400ms 后 `#queue.on`

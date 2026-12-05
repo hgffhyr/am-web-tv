@@ -190,3 +190,9 @@
 ## 2026-12-05 22:03 重打 Windows 安装包
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `A324FF46DF9996823DEA5CD41A3780ADA05E69A0A007CDAFA0D4214BF238A894`；payload 内 `public/index.html` 为 `app.js?v=74` / `style.css?v=59`，`public/app.js` 含 `ctrlVisible`。
+
+## 2026-12-05 22:06 资料库右侧鼠标滚轮
+- `public/app.js` 的 `wheel` 监听增加 `state.mode === "library"` 分支：指针在 `#l-content` 时，按当前 `.lgrid/.llist` 找 `ScrollEngine`，把 `deltaY` 映射到纵向目标值；左侧分类不滚。
+- 范围 `minY..0`，`minY = min(0, lcontent.clientHeight - (paddingTop + wrap.scrollHeight))`；只改内容 transform，不动 `LIB.cat/r/c` 和焦点。
+- `public/index.html`：`app.js?v=75`；`style.css?v=59` 不变。
+- 实测（live WebView2 CDP）：专辑 `#l-grid`、歌曲 `#l-list`、最近喜欢 `#l-list` 轮 700 后 transform 均 `0 → -700`；主页 grid wheel 600 回归仍 `0 → -600`。
