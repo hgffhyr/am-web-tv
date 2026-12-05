@@ -187,3 +187,6 @@
 - `public/index.html`：`app.js?v=74`、`style.css?v=59`。
 - 实测（live WebView2 CDP）：入场 `focus=none`；悬停歌词键 `p-lbtn`，移开 `focus=0`，点击 80ms 仍为 `p-lbtn`，350ms 后 `lyrics fullscreen`；悬停清单键 `p-queue`，400ms 后 `#queue.on`。
 
+## 2026-12-05 22:03 重打 Windows 安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `A324FF46DF9996823DEA5CD41A3780ADA05E69A0A007CDAFA0D4214BF238A894`；payload 内 `public/index.html` 为 `app.js?v=74` / `style.css?v=59`，`public/app.js` 含 `ctrlVisible`。
