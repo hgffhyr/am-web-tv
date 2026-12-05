@@ -524,6 +524,8 @@
   }
 
   function keepVisible(el) {
+    /* Windows 模式滚轮自由滚动期间：焦点只跟着指针走，不要把它拉回可视区 */
+    if (window.__amSuppressScroll) return;
     var vh = scroller.clientHeight;
     var shelf = el.closest(".shelf");
     var head = shelf ? $(".shelf-head", shelf) : null;
@@ -605,6 +607,7 @@
     return dScroll;
   }
   function scrollTrackList() {
+    if (window.__amSuppressScroll) return;
     var box = $("#d-tracks"), el = $$("#d-tracks .tr")[state.tr];
     if (!box || !el) return;
     /* 用「第几行 × 行高」算目标位置，不再读 rect：
@@ -633,6 +636,7 @@
     return qScroll;
   }
   function keepQueueVisible(el) {
+    if (window.__amSuppressScroll) return;
     var rowEl = $("#q-row");
     var target = el.offsetLeft - (rowEl.clientWidth - el.offsetWidth) / 2;
     var s = queueScroller();
@@ -2015,6 +2019,7 @@
     return libScroll;
   }
   function libKeepVisible(el) {
+    if (window.__amSuppressScroll) return;
     var box = $("#l-content");
     var wrap = el.parentElement;
     var isList = wrap.classList.contains("llist");
@@ -2611,6 +2616,7 @@
     return rows.length > 1 ? (rows[1].offsetTop - rows[0].offsetTop) : (h + 6);
   }
   function spKeepVisible(el) {
+    if (window.__amSuppressScroll) return;
     var box = $("#s-body"); if (!box || !el) return;
     var sc = spScroller(); if (!sc) return;
     var vh = box.clientHeight;
@@ -2774,6 +2780,8 @@
   var EMBED = /[?&]embed=1/.test(location.search);
   function mouseOff() { return document.body.classList.contains(NO_CURSOR); }
   function hideCursor(on) {
+    /* Windows 模式：光标常显，播放页也不藏（契约 module_input_contract.md） */
+    if (window.InputMode && InputMode.isWindows()) return;
     /* html 和 body 都要挂：body 不满屏时，指针落在 html 的空白区就会漏出一个箭头 */
     var de = document.documentElement;
     if (on) {
@@ -3511,6 +3519,133 @@
       setTimeout(openQueue, 400);
     }
   })();
+
+  /* ================= 输入模式：Windows（鼠标 / 滚轮 / 空格） =================
+     只在这里加分支，TV 的键盘导航一行不动。契约见 module_input_contract.md */
+  var IM = window.InputMode;
+
+  /* 父窗口（桌面）按空格：转发过来切播放/暂停 */
+  addEventListener("message", function (e) {
+    var d = e.data || {};
+    if (d && d.type === "am-toggle-play") { try { togglePlay(); } catch (err) {} }
+  });
+
+  if (IM && IM.isWindows()) {
+    /* --- 滚轮：按当前页面挑容器，自由滚动；焦点由 input-mode 的指针命中回写 --- */
+    function wheelScroll(dy) {
+      var m = state.mode;
+      if (m === "grid" && state.row > 0) {
+        var sy = getInnerScroll(); if (!sy) return;
+        var vh = scroller.clientHeight;
+        var maxUp = Math.max(0, inner.scrollHeight - vh + PAD_BOTTOM);
+        var cur = parseFloat(inner.dataset.ty || "0") || 0;
+        var y = cur - dy;
+        if (y > 0) y = 0;
+        if (-y > maxUp) y = -maxUp;
+        inner.dataset.ty = y;
+        sy.setTarget(y);
+        return;
+      }
+      if (m === "detail") {
+        var ds = detailScroller(), box = $("#d-tracks");
+        if (!ds || !box) return;
+        var max2 = Math.max(0, box.scrollHeight - box.clientHeight);
+        var y2 = Math.max(-max2, Math.min(0, ds.pos() - dy));
+        ds.setTarget(y2);
+        return;
+      }
+      if (m === "library") {
+        var wrap = $("#l-content .lgrid") || $("#l-content .llist");
+        if (!wrap) return;
+        var ls = libScroller(wrap);
+        var lmax = Math.max(0, wrap.scrollHeight - $("#l-content").clientHeight);
+        if (ls) { ls.setTarget(Math.max(-lmax, Math.min(0, ls.pos() - dy))); }
+        return;
+      }
+      if (m === "search") {
+        var sc = spScroller();
+        if (!sc) return;
+        var sbox = $("#s-body");
+        var smax = Math.max(0, sc.max ? sc.max() : 99999);
+        sc.setTarget(Math.max(-smax, Math.min(0, sc.pos() - dy)));
+        return;
+      }
+    }
+
+    /* --- 指针命中即焦点：鼠标在哪个内容上，焦点就落在哪儿 --- */
+    function hoverFocus(el) {
+      var m = state.mode;
+      if (m === "menu" || m === "quit" || m === "gate") return;   /* 弹层里不给背后的内容抢焦点 */
+      var i;
+      if (el.closest("#tabs")) {
+        i = +el.dataset.tab; if (i !== undefined && !isNaN(i)) { state.mode = "grid"; state.row = 0; state.col = i; paint(); }
+        return;
+      }
+      if (el.closest("#inner")) {
+        if (m !== "grid") return;
+        state.row = +el.dataset.row; state.col = +el.dataset.col; state.wantCol = state.col;
+        paint(); return;
+      }
+      if (el.closest("#l-cats")) {
+        if (m !== "library") return;
+        LIB.cat = +el.dataset.cat; LIB.zone = "cats"; LIB.r = 0; state.mode = "library"; paint(); return;
+      }
+      if (el.closest("#l-content")) {
+        if (m !== "library") return;
+        var li = +el.dataset.li;
+        LIB.zone = "content";
+        if (libIsList(LIB.cats[LIB.cat].k)) LIB.r = li; else { LIB.r = Math.floor(li / COLUMNS); LIB.c = li % COLUMNS; }
+        paint(); return;
+      }
+      if (el.closest("#d-tracks")) {
+        if (m !== "detail") return;
+        state.tr = +el.dataset.i; paint(); return;
+      }
+      if (el.closest("#d-acts")) {
+        if (m !== "detail") return;
+        state.act = +el.dataset.act; paint(); return;
+      }
+      if (el.closest("#q-row")) {
+        if (m !== "queue") return;
+        state.qi = +el.dataset.qi; paint(); return;
+      }
+      if (el.closest("#pl")) {
+        if (m !== "plist") return;
+        PL.j = +el.dataset.i; paint(); return;
+      }
+      if (el.closest("#p-ctrl")) {
+        if (m !== "player") return;
+        state.ctrl = +el.dataset.c; paint(); return;
+      }
+    }
+
+    IM.register({
+      hit: "#tabs .tab, #inner .card, #inner .trow, #l-cats .lcat, #l-content .lcard, #l-content .lrow, #d-tracks .tr, #d-acts .btn, #q-row .qcard, #pl .pl-card, #p-ctrl > div",
+      onHover: hoverFocus,
+      /* 右键 = 返回：逐层退（菜单/详情/播放器/搜索…），退到音乐主页顶层就回桌面。
+         音乐主页的 grid 有两排焦点（tab 行 / 货架），TV 里退一步是"先回到 tab 行"，
+         鼠标用户没有这个预期：在主页顶层右键就是要出去，所以这里不走 Escape，
+         直接请宿主把自己收回桌面（键在 iframe 里，退不回父窗口那一层）。 */
+      onBack: function () {
+        var root = state.mode === "grid"
+                   && !(typeof SP !== "undefined" && SP.open)
+                   && !(PL && PL.open)
+                   && !(GATE && GATE.on)
+                   && !(document.getElementById("pl") && document.getElementById("pl").classList.contains("on"));
+        if (root) {
+          try { parent.postMessage({ type: "am-back-home" }, "*"); } catch (e) {}
+          return;
+        }
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      },
+      onTogglePlay: function () { try { togglePlay(); } catch (e) {} },
+      onWheel: wheelScroll,
+      onLongPress: function (el) {
+        if (el.closest("#inner") && state.mode === "grid") { openMenu(el); }
+      },
+      onActivity: function () {}
+    });
+  }
 })();
 
 /* 全屏壳兜底：F11 一律吃掉 */

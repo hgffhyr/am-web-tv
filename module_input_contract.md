@@ -123,7 +123,7 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 - **Esc 固定 = 返回**（与右键一致），无全屏特例。
 - **切换重启后的落点 = 直接进入音乐**（自动打开音乐应用，不是落桌面）；正常启动（非切换）仍进桌面。
 - **分支单向同步**：orange 定期 merge main 的修复与功能，**orange 的改动不合回 main**，保护主分支。
-- 窗口：系统标题栏（可拖动/最小化/最大化/关闭），默认最大化；切回窗口时记忆位置尺寸。
+- 窗口：系统标题栏（可拖动/最小化/最大化/关闭），默认最大化。**"记忆位置尺寸"本轮未实现**（每次启动都是最大化）；需要的话下一轮再加。
 - 点 × = 直接退出（音乐停、后台服务一起退）；最小化 = 后台继续播放。
 - 单实例：重复启动只唤起已有窗口；与 TV 版也互斥（防 8787/3000/8788 端口混用），检测到已运行则提示并唤起。
 - **idle/屏保**：Windows 模式下鼠标移动/点击/滚轮都计入活动（`noteActivity`），鼠标使用中屏保不误弹。
@@ -140,6 +140,8 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 | `localStorage["am.inputMode"]` | 浏览器 | 仅无宿主时的模式记忆 | 本模块可写 |
 | `%LOCALAPPDATA%\AM-TV\input-mode.txt` | 磁盘 | 宿主侧模式持久化 | 宿主可写 |
 | `launcher.cs :: inputMode` | 宿主进程 | 当前模式 | 宿主可写 |
+| `window.amOpenApp(name)` | `home.html` | 宿主调用：切模式重启后直接进音乐（`launcher` 在 `NavigationCompleted` 里 `ExecuteScriptAsync`） | 宿主调用，桌面可读 |
+| `window.InputMode` | `input-mode.js` | `get/isWindows/apply/register/setHoverAway/resetHit`，各页只读调用 | 本模块可写 |
 
 既有变量仅读取、不改语义：`home.html` 的 `ccVol`（当前音量缓存）、`nocursor` class（TV 路径原样使用）。
 
@@ -180,3 +182,41 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 - 2026-12-05：用户再修订。① **空格 = 播放/暂停**（桌面主页/音乐主页/播放页，背后在放歌时；输入框内仍为输入字符），取代"空格=确定"；② **Ctrl+P 一并拦截**；③ **滚轮只在音乐界面**顶栏下内容区像网页一样上下滚，桌面磁贴页滚轮不操作；④ **↑↓ 调音量方案废弃**，方向键完整保留导航，音量用系统音量键或控制中心；⑤ **切换重启后直接进入音乐**（正常启动仍进桌面）；⑥ **分支单向**：orange 定期 merge main，orange 改动不合回 main。
 - 2026-12-05：焦点规则最终澄清：**焦点严格由鼠标实时 hover 决定**，不在元素上即非焦点，禁止滚轮后自动吸附/补焦点；补充实现口径：`am-toggle-play` 跨页面消息、无播放时空格无操作、长按左键吞掉松手 click、hover 沿用 TV 焦点动画；代码结构定为 Windows 模式逻辑收敛至独立 `input-mode.js`/`input-mode.css`，现有文件仅加钩子。
 - 2026-12-05：hover 命中补充——滚轮滚动过程中指针经过的元素依次成为焦点，滚停后焦点=指针最后接触的元素；滚动期间逐帧 elementFromPoint 命中更新，键盘驱动滚动仍防抢。
+
+## 8. 实现状态（2026-12-05，orange 分支）
+
+### 8.1 网页层（已完成，云电脑 CDP 验证通过）
+
+| 文件 | 实现 |
+| --- | --- |
+| `public/input-mode.js`（新建） | 模式判定（`?input=` > `__AM_MODE` > `localStorage` > `windows`，iframe 退回读 `parent.InputMode`）、`InputMode` API、`html.input-windows` / `input-tv`、mousemove 悬停命中 + `hover-away`、右键=返回（输入框内不误退）、滚轮=滚内容（180ms settle + 逐帧 `elementFromPoint` 接力）、空格=播放暂停（输入框/输入法守卫）、长按左键 600ms + 吞 click、Ctrl+R/Ctrl+P/F5 拦截 |
+| `public/input-mode.css`（新建） | Windows 模式手型光标、`hover-away` 清各类焦点环、放开搜索框/歌词/简介文本选择 |
+| `public/home.html` | 引入两文件；桌面注册 `hit:'.tile'`（hover→`setFocus`、右键→关屏保或 Escape、空格→转发 `am-toggle-play`、长按→`openMenu`、activity→`noteActivity`）；新增 `window.amOpenApp(name)`（宿主用）；新增 `am-back-home` 消息接收（音乐页退无可退时收回应用） |
+| `public/app.js` | `hideCursor()` 在 Windows 模式跳过；5 个滚动保持函数加 `__amSuppressScroll` 守卫；新增 Windows 块：`am-toggle-play` 接 `togglePlay`、`wheelScroll` 按 grid/detail/library/search 分派、`hoverFocus` 按容器分派、`IM.register`。**右键规则**：音乐主页顶层（grid 且无菜单/详情/播放器/搜索/播放列表）→ `postMessage({type:'am-back-home'})` 回桌面；其余层 → 合成 Escape 逐层退 |
+| `public/index.html` | 引入两文件并升版本号 |
+| `test-script/win_input_test.py`（新建） | 7 组 22 条 CDP 用例 |
+
+**验证结果（云电脑，headless Chromium + stub 8790）**
+
+- `test-script/win_input_test.py`：**22/22 通过**（模式判定与类名、悬停即焦点/hover-away、左键开应用、卡片详情右键只退一层、主页顶层右键回桌面、空格转发、Ctrl+R/Ctrl+P 拦截、滚轮改滚动目标、指针在卡片上即焦点、`?input=tv` 生效且无 `input-windows`）。
+- `test-script/e2e_cdp.py`：默认（Windows）**24/24**；`APP_BASE=http://127.0.0.1:8790/?input=tv` 强制 TV 也 **24/24**，TV 路径无回归。
+
+### 8.2 宿主层（已写，云电脑无法编译/运行，待 Windows 机器验收）
+
+`tools/launcher.cs` 改动：
+
+1. 模式：`inputMode` + `LoadInputMode()` / `SaveInputMode()`，文件 `%LOCALAPPDATA%\AM-TV\input-mode.txt`；首启写 `windows`。
+2. 切换：`SwitchInputMode("windows"|"tv")` = 写文件 → `KillNodes()` → `WaitPortsFree(8s)` → 以 `/mode-switch` 参数起新实例 → 自己 `Environment.Exit`；新实例带 `restartedForMode`，等旧实例交出互斥体（最多 6s）。
+3. 注入：`AddScriptToExecuteOnDocumentCreated("window.__AM_MODE='<mode>'")`，页面首帧前生效（含 iframe）。
+4. 落点：`restartedForMode` 时 `NavigationCompleted` 里执行 `amOpenApp('Apple Music')` 直接进音乐；正常启动仍落桌面。
+5. 窗口：Windows 模式 `FormBorderStyle.Sizable` + `WindowState.Maximized` + `MinimumSize 960×600` + `CenterScreen`，标题 `Aerial TV Orange · Windows`/`· TV`；TV 模式维持无边框全屏。
+6. 光标：Windows 模式 `ShowSystemCursor()`，不启 `StartCursorGuard()`；`RaiseWindow` 不再把指针压角落。
+7. 钩子：Windows 模式**不安装**鼠标钩子；F11/Win 键只在 TV 模式吞。
+8. 快捷键：`Alt+1` 回 Windows、`Alt+2` 进 TV、**`Alt+3` 调试模式**（原 Alt+1 让位给模式切换）；`Ctrl+Alt+Tab` 仍全局吞。
+9. 单实例：`Global\AMTV-Orange-SingleInstance`；重复启动走控制口 `show` 唤起后退出。
+
+**未验证风险（必须在 Windows 机器上确认）**：C# 未编译过（云电脑无 csc）；重启链路（杀 node → 等端口 → 起新实例 → 互斥体交接）实际时序；系统标题栏下 WebView2 的 `--remote-debugging-port=9222` 窗口尺寸；`WM_MOUSEMOVE` 钩子在 TV 模式行为未变（本次只在 Windows 模式跳过安装）。
+
+### 8.3 与 shell 契约的关系
+
+`module_shell_contract.md` 里"无边框全屏 + `Alt+1` 调试"是 **main 分支（TV 版）的口径**，本分支按模式分叉：TV 模式原样，Windows 模式改用系统标题栏、调试键顺延到 `Alt+3`。**不改动 main 的 shell 行为**，故 shell 契约只追加一条版本记录指向本节，不修改既有条目。

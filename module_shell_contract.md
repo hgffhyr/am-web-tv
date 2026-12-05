@@ -227,3 +227,16 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 
 版本记录
 - 2026-12-05 13:20 进入/退出过渡重做：推入 0.46s（缩放 5.6、前 62% 不透明、亮度 1.1）、应用壳 0.44s 淡入并在 240ms 接上；退出 0.42s 收回 + WAAPI 0.26s 淡出壳（修掉动画 fill 抢 transition 导致的一跳）；退场锁 440ms。`test-script/stress.py` 等待同步 0.7s。
+
+## 分支说明（2026-12-05，`feature/aerial-for-windows-orange`）
+
+本文件描述的是 **main（TV 版）** 的宿主/PWA 外壳口径：无边框全屏窗体、`Alt+1` 调试模式、鼠标钩子全吞。orange 分支在其上新增「Windows 原生模式」，按模式分叉：
+
+- **TV 模式**：与本文档完全一致，一行不改。
+- **Windows 模式**（orange 分支默认）：
+  - 窗口 = 系统标题栏（`Sizable` + 默认最大化），标题 `Aerial TV Orange · Windows`；
+  - 光标常显、不装鼠标钩子、F11/Win 键不吞（键盘恢复原生）；
+  - `Alt+1` = 切回 Windows 模式、`Alt+2` = 切 TV 模式（切换=重启），调试模式顺延到 **`Alt+3`**；
+  - 模式持久化 `%LOCALAPPDATA%\AM-TV\input-mode.txt`，首帧前注入 `window.__AM_MODE`。
+
+口径与实现细节见 `module_input_contract.md` 第 3、8 节；本文件既有条目按"main 分支历史记录"保留，不回改。

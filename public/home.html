@@ -733,6 +733,7 @@
     font-size:calc(13 * var(--u)); color:rgba(255,255,255,.5);
   }
 </style>
+<link rel="stylesheet" href="/input-mode.css?v=2">
 <!-- 壁纸首帧：直接从上次的缓存同步上色，避免先画内置航拍图再换 -->
 <script>
 (function(){
@@ -945,6 +946,7 @@ addEventListener('keydown', function (e) {
 </div>
 
 <script src="/tvkey.js"></script>
+<script src="/input-mode.js?v=4"></script>
 <script src="/focusfsm.js"></script>
 <script src="/views/loader.js"></script>
 <script>
@@ -2827,6 +2829,8 @@ function anyAppOn(){
 }
 /* 供视图脚本调用：从视图回桌面 */
 window.amHome = function(){ backHome(); };
+/* 供宿主调用：切模式重启后直接进音乐（launcher 在 NavigationCompleted 里执行） */
+window.amOpenApp = function(name){ try { openApp(name || 'Apple Music'); } catch (e) {} };
 
 function backHome(){
   const host = document.getElementById('appHost');
@@ -2973,6 +2977,49 @@ if (openQ){
     openView(openQ, a ? a.name : openQ);
   }, 120);
 }
+</script>
+<!-- Windows 模式：桌面上的指针/右键/空格/长按钩子（TV 模式完全不走这里） -->
+<script>
+(function(){
+  if (!window.InputMode) return;
+  InputMode.register({
+    hit: '.tile',
+    /* 悬停即焦点：指针在哪个磁贴上，焦点就落在那儿 */
+    onHover: function(el){
+      var i = focusables.findIndex(function(f){ return f.el === el; });
+      if (i >= 0 && i !== focusIdx) setFocus(i, true);
+    },
+    /* 指针不在任何内容上：焦点视觉消失（焦点索引保留，键盘仍在原位） */
+    onLeave: function(){ },
+    /* 右键 = 返回：走和 Esc 完全相同的一条链（面板 → 应用 → 桌面） */
+    onBack: function(){
+      if (saverOpen){ closeSaver(); noteActivity(); saverDismissAt = performance.now(); return; }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    },
+    /* 空格 = 播放/暂停：桌面只转发给驻留的音乐页，没放歌时音乐页自己不动 */
+    onTogglePlay: function(){
+      var fr = document.getElementById('appFrame');
+      if (!fr || !fr.src || !/\/music/.test(fr.src)) return;
+      try { fr.contentWindow.postMessage({ type: 'am-toggle-play' }, '*'); } catch (e) {}
+    },
+    /* 长按左键 600ms = 磁贴菜单（与 TV 长按确定一致） */
+    onLongPress: function(el){
+      var i = focusables.findIndex(function(f){ return f.el === el; });
+      if (i >= 0) setFocus(i, true);
+      openMenu(el);
+    },
+    /* 鼠标任何动作都算活动：屏保/壁纸漂移的计时器要重新起算 */
+    onActivity: function(){
+      if (saverOpen){ closeSaver(); saverDismissAt = performance.now(); }
+      noteActivity();
+    }
+  });
+  /* 音乐页退无可退时（右键在音乐主页顶层）通知桌面收回应用 */
+  addEventListener('message', function(e){
+    var d = e.data || {};
+    if (d && d.type === 'am-back-home') backHome();
+  });
+})();
 </script>
 <!-- 心跳：每秒告诉后端页面还在；SSE 保证最小化不掉线，窗口被关掉两者都断，后端 3s 内自己退 -->
 <script>

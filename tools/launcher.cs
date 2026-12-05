@@ -65,6 +65,58 @@ class AMTV
     static string baseDir = "";
     static string logFile = "";
 
+    /* ================= 输入模式：Windows / TV =================
+       本分支（orange）默认 Windows：光标常显、鼠标可用、键盘恢复。
+       Alt+2 切 TV、Alt+1 切回 Windows。
+       切换 = 写模式文件 + 重启自己，不做热切换：鼠标钩子、光标计数、WebView2
+       注入的 __AM_MODE 都是"启动期一次性"的状态，热切必然互相污染。
+       契约见 module_input_contract.md。 */
+    static string inputMode = "windows";        /* 生效中的模式 */
+    static bool restartedForMode = false;       /* 本次启动是"切模式"带起来的：直接进音乐 */
+
+    static string ModeFilePath()
+    {
+        string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AM-TV");
+        try { Directory.CreateDirectory(d); } catch { }
+        return Path.Combine(d, "input-mode.txt");
+    }
+    static void SaveInputMode() { try { File.WriteAllText(ModeFilePath(), inputMode); } catch { } }
+    static void LoadInputMode()
+    {
+        try
+        {
+            string f = ModeFilePath();
+            string m = File.Exists(f) ? File.ReadAllText(f).Trim().ToLower() : "";
+            if (m == "tv" || m == "windows") inputMode = m;
+            else { inputMode = "windows"; SaveInputMode(); }   /* 首次运行：本分支默认 Windows */
+        }
+        catch { inputMode = "windows"; }
+        Log("input mode = " + inputMode);
+    }
+    static bool IsWindowsMode() { return inputMode != "tv"; }
+
+    /* 自己起的 node 子进程：切模式重启前要先把它们停掉，否则新进程接到的
+       是旧实例的端口，旧实例一退 job 一关，新窗口立刻变白页 */
+    static readonly List<Process> nodeProcs = new List<Process>();
+
+    static void KillNodes()
+    {
+        foreach (var p in nodeProcs.ToArray())
+        {
+            try { if (p != null && !p.HasExited) p.Kill(); } catch { }
+        }
+        nodeProcs.Clear();
+    }
+    static void WaitPortsFree(int ms)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            if (!PortOpen(PortWeb) && !PortOpen(PortApi)) return;
+            Thread.Sleep(100);
+        }
+    }
+
     static void Log(string s)
     {
         try
@@ -110,6 +162,7 @@ class AMTV
         p.Start();
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
+        nodeProcs.Add(p);
 
         if (job != IntPtr.Zero)
         {
@@ -143,11 +196,23 @@ class AMTV
         public WebView2 web;
         public AerialForm()
         {
-            Text = "Aerial 桌面 · Web 复刻";
-            FormBorderStyle = FormBorderStyle.None;
-            StartPosition = FormStartPosition.Manual;
-            Bounds = Screen.PrimaryScreen.Bounds;
+            Text = "Aerial TV Orange · " + (IsWindowsMode() ? "Windows" : "TV");
             BackColor = Color.Black;
+            if (IsWindowsMode())
+            {
+                /* Windows 模式：给系统标题栏（可拖动 / 最小化 / 最大化 / 关闭），默认最大化。
+                   用户要的就是"一个正常的 Windows 窗口"，别再铺一张无边框假全屏。 */
+                FormBorderStyle = FormBorderStyle.Sizable;
+                StartPosition = FormStartPosition.CenterScreen;
+                MinimumSize = new Size(960, 600);
+                WindowState = FormWindowState.Maximized;
+            }
+            else
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                StartPosition = FormStartPosition.Manual;
+                Bounds = Screen.PrimaryScreen.Bounds;
+            }
             try { Icon = new Icon(Path.Combine(baseDir, "app.ico")); } catch { }
 
             web = new WebView2();
@@ -191,11 +256,28 @@ class AMTV
                 st.IsPinchZoomEnabled = false;
 
                 web.CoreWebView2.NewWindowRequested += delegate (object o, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
+
+                /* 模式必须在页面首帧之前就定好：否则先按默认渲染一帧再切，
+                   会看到光标闪一下、焦点环闪一下（宿主注入优先级高于 localStorage） */
+                try
+                {
+                    web.CoreWebView2.AddScriptToExecuteOnDocumentCreated(
+                        "(function(){try{window.__AM_MODE='" + inputMode + "';}catch(e){}})();");
+                }
+                catch (Exception ex) { Log("inject mode fail: " + ex.Message); }
+
                 web.CoreWebView2.NavigationCompleted += delegate (object o, CoreWebView2NavigationCompletedEventArgs e)
                 {
                     Log("page loaded ok=" + e.IsSuccess);
                     pageReady = true;
                     try { web.Focus(); } catch { }
+                    /* 切模式重启后不落桌面，直接进音乐（用户口径：切完就该在放歌的地方） */
+                    if (restartedForMode && e.IsSuccess)
+                    {
+                        restartedForMode = false;
+                        try { web.CoreWebView2.ExecuteScriptAsync("window.amOpenApp && amOpenApp('Apple Music')"); }
+                        catch (Exception ex2) { Log("auto open music fail: " + ex2.Message); }
+                    }
                 };
 
                 web.CoreWebView2.Navigate("http://127.0.0.1:8787/");
@@ -266,7 +348,7 @@ class AMTV
     {
         cursorGuard = new System.Threading.Timer(delegate
         {
-            try { if (!debugMode && CursorVisible()) ShowCursor(false); } catch { }
+            try { if (!IsWindowsMode() && !debugMode && CursorVisible()) ShowCursor(false); } catch { }
         }, null, 100, 400);
     }
 
@@ -370,8 +452,8 @@ class AMTV
                 Log("raise: fallback alt");
             }
             Log("raise window done, fg_ok=" + (GetForegroundWindow() == h));
-            // 非调试模式下把光标压到左上角，全屏里看不到
-            if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } }
+            // 非调试模式下把光标压到角落，全屏里看不到（Windows 模式不动指针）
+            if (!IsWindowsMode() && !debugMode) { try { SetCursorPos(homeX, homeY); } catch { } }
         }
         catch (Exception ex) { Log("raise fail: " + ex.Message); }
     }
@@ -499,12 +581,69 @@ class AMTV
         return GetForegroundWindow() == h;
     }
 
+    /* 切模式：写文件 -> 停 node -> 等端口空 -> 起新实例（带 /mode-switch）-> 自己退出。
+       不能"先起新实例再退出"：新实例会接住旧实例的 8787/3000，旧实例一退 job 一关，
+       新窗口就白页了。 */
+    static void SwitchInputMode(string m)
+    {
+        if (m == inputMode)
+        {
+            DebugToast(m == "tv" ? "已经是 TV 模式" : "已经是 Windows 模式");
+            return;
+        }
+        inputMode = m;
+        SaveInputMode();
+        Log("switch input mode -> " + m + " , restarting");
+        DebugToast(m == "tv" ? "切换到 TV 模式，正在重启…" : "切换到 Windows 模式，正在重启…");
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            try
+            {
+                Thread.Sleep(200);
+                KillNodes();
+                WaitPortsFree(8000);
+                var psi = new ProcessStartInfo(Application.ExecutablePath, "/mode-switch");
+                psi.WorkingDirectory = baseDir;
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+                Log("restarted for mode " + m);
+            }
+            catch (Exception ex) { Log("restart fail: " + ex.Message); }
+            Thread.Sleep(150);
+            try { Application.Exit(); } catch { }
+            Environment.Exit(0);
+        });
+    }
+
+    static Mutex singleInstance = null;
+
+    /* 给控制口发一条命令（单实例唤醒用），拿不到响应就当没有实例 */
+    static string SendControl(string cmd)
+    {
+        try
+        {
+            using (var c = new TcpClient())
+            {
+                c.Connect("127.0.0.1", 8788);
+                c.ReceiveTimeout = 1500;
+                var s = c.GetStream();
+                byte[] b = Encoding.UTF8.GetBytes(cmd);
+                s.Write(b, 0, b.Length);
+                s.Flush();
+                var buf = new byte[64];
+                int n = s.Read(buf, 0, buf.Length);
+                return Encoding.UTF8.GetString(buf, 0, n).Trim();
+            }
+        }
+        catch { return ""; }
+    }
+
     static void ToggleDebug()
     {
         debugMode = !debugMode;
         Log("debug mode " + (debugMode ? "ON" : "OFF"));
         // 回默认模式时把光标挪到角落再藏起来，Aerial 里看不见
-        if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } HideSystemCursor(); }
+        if (!debugMode && !IsWindowsMode()) { try { SetCursorPos(homeX, homeY); } catch { } HideSystemCursor(); }
         else ShowSystemCursor();
         DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标与 Win 键已锁定");
     }
@@ -528,11 +667,15 @@ class AMTV
                     // Ctrl+Alt+Tab：按下和抬起都吞掉，否则系统仍会弹任务视图
                     if (vk == 0x09 && ctrlHeld && altHeld) return (IntPtr)1;
 
-                    // Alt+1：切换调试模式（按下即触发）
-                    if (vk == 0x31 && altHeld && !isUp) { ToggleDebug(); return (IntPtr)1; }
+                    // Alt+1 = 切回 Windows 模式；Alt+2 = 切 TV 模式（都按"切换=重启"处理）
+                    if (altHeld && vk == 0x31 && !isUp) { SwitchInputMode("windows"); return (IntPtr)1; }
+                    if (altHeld && vk == 0x32 && !isUp) { SwitchInputMode("tv"); return (IntPtr)1; }
+                    // Alt+3：调试模式（原来挂在 Alt+1 上，Alt+1 现在归模式切换）
+                    if (altHeld && vk == 0x33 && !isUp) { ToggleDebug(); return (IntPtr)1; }
 
+                    // F11 / Win 键：只有 TV 模式才锁（Windows 模式键盘要"恢复原生"）
                     bool interesting = vk == 0x7A || vk == 0x5B || vk == 0x5C;
-                    if (interesting && !debugMode && AerialActive()) return (IntPtr)1;
+                    if (interesting && !IsWindowsMode() && !debugMode && AerialActive()) return (IntPtr)1;
                 }
                 catch { }
             }
@@ -552,6 +695,9 @@ class AMTV
             {
                 try
                 {
+                    /* Windows 模式：鼠标是主输入，钩子一律放行（不吞事件、也不把指针拽回角落）。
+                       正常情况下 Windows 模式根本不会装这个钩子，这里再兜一层。 */
+                    if (IsWindowsMode()) return CallNextHookEx(mouseHookId, code, w, l);
                     if (!debugMode && AerialActive())
                     {
                         if ((int)w == 0x0200)   // WM_MOUSEMOVE
@@ -817,6 +963,15 @@ class AMTV
         Log("launcher start, dir=" + baseDir);
         UpdateHome();
 
+        foreach (var a in argv)
+        {
+            string arg = (a ?? "").Trim().ToLower();
+            if (arg == "/mode-switch") restartedForMode = true;      /* 切模式重启：起来直接进音乐 */
+        }
+        LoadInputMode();
+
+        /* /quit、/show 是服务端（server.js 心跳看门狗）和外部叫窗口用的，必须排在
+           单实例判断之前：它们本来就是"第二个进程对第一个进程下手" */
         if (argv.Length > 0 && argv[0] == "/quit")
         {
             QuitAll();
@@ -826,6 +981,29 @@ class AMTV
         {
             // 进程已经退出就没有窗口可拉；让服务端的 ps1 兜底，或直接重新启动本程序
             Log("/show: no external window to raise (single-process app)");
+            return;
+        }
+
+        /* 单实例：8787/3000/8788 一套端口只能有一个实例在管。
+           已经有一个在跑，就把它叫到前台，自己安静退出（不弹错误框）。 */
+        bool createdNew = false;
+        singleInstance = new Mutex(true, "Global\\AMTV-Orange-SingleInstance", out createdNew);
+        /* 切模式重启时旧实例还在退出路上（它先杀 node，再起我们，最后自己退），
+           这里给最多 6 秒等它把互斥体交出来，别自己把自己判成"第二个实例" */
+        if (!createdNew && restartedForMode)
+        {
+            var swm = Stopwatch.StartNew();
+            while (!createdNew && swm.ElapsedMilliseconds < 6000)
+            {
+                Thread.Sleep(200);
+                try { singleInstance.Dispose(); } catch { }
+                singleInstance = new Mutex(true, "Global\\AMTV-Orange-SingleInstance", out createdNew);
+            }
+        }
+        if (!createdNew)
+        {
+            Log("another instance already running -> raise it and exit");
+            try { SendControl("show"); } catch { }
             return;
         }
 
@@ -844,8 +1022,16 @@ class AMTV
 
         // 整个进程树绑进 job：关掉窗口，node 子进程一起结束
         // 光标在过渡层出现之前就藏掉，不然会看到指针在 Aerial 上停一秒才没
-        HideSystemCursor();
-        StartCursorGuard();
+        // （Windows 模式反过来：光标必须是常显的正常指针）
+        if (!IsWindowsMode())
+        {
+            HideSystemCursor();
+            StartCursorGuard();
+        }
+        else
+        {
+            ShowSystemCursor();
+        }
         ShowSplash();
 
         job = CreateJobObject(IntPtr.Zero, null);
@@ -879,7 +1065,7 @@ class AMTV
         // Win 键 / Ctrl+Alt+Tab 锁死（F11 等浏览器快捷键已由 WebView2 设置关掉）
         StartControlServer();
         InstallKeyHook();
-        InstallMouseHook();
+        if (!IsWindowsMode()) InstallMouseHook();   /* Windows 模式不装鼠标钩子：鼠标就是普通鼠标 */
 
         Application.Run(aerialForm);
         Log("launcher exit");

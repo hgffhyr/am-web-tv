@@ -1,0 +1,58 @@
+/* Windows 模式（桌面浏览器交互）的样式补充。
+   只在 html.input-windows 下生效，TV 模式的视觉一行不动。
+   契约：module_input_contract.md */
+
+/* 可点元素给手型光标 */
+html.input-windows .tile,
+html.input-windows .card,
+html.input-windows .trow,
+html.input-windows .pill,
+html.input-windows .tab,
+html.input-windows .lcat,
+html.input-windows .lcard,
+html.input-windows .lrow,
+html.input-windows #detail .tr,
+html.input-windows #detail .btn,
+html.input-windows .qcard,
+html.input-windows .pl-card,
+html.input-windows .btn,
+html.input-windows button,
+html.input-windows .mItem,
+html.input-windows #p-ctrl > div { cursor: pointer; }
+html.input-windows input,
+html.input-windows textarea { cursor: text; }
+
+/* 焦点只跟鼠标走：指针不在任何内容上时，不显示焦点环。
+   hover-away 由 input-mode.js 在指针离开所有可聚焦元素时挂上 */
+html.input-windows.hover-away .tile.focused,
+html.input-windows.hover-away .card.focus,
+html.input-windows.hover-away .trow.focus,
+html.input-windows.hover-away .pill.focus,
+html.input-windows.hover-away .tab.focus,
+html.input-windows.hover-away .lcat.focus,
+html.input-windows.hover-away .lcard.focus,
+html.input-windows.hover-away .lrow.focus,
+html.input-windows.hover-away #detail .tr.focus,
+html.input-windows.hover-away #detail .btn.focus,
+html.input-windows.hover-away .qcard.focus,
+html.input-windows.hover-away .pl-card.focus,
+html.input-windows.hover-away #p-ctrl > div.focus {
+  box-shadow: none !important;
+  transform: none !important;
+  background: initial;
+  filter: none !important;
+}
+html.input-windows.hover-away .lcard.focus .a,
+html.input-windows.hover-away .qcard.focus .a { box-shadow: none !important; }
+html.input-windows.hover-away .trow.focus .meta .t,
+html.input-windows.hover-away .trow.focus .meta .s,
+html.input-windows.hover-away .trow.focus .no { color: inherit; }
+
+/* 文本可选择范围：只放开真正的输入与阅读位置（其余保持不可选，避免拖选一片蓝） */
+html.input-windows #s-page .sp-bar input,
+html.input-windows #lyrics,
+html.input-windows #p-lyrics,
+html.input-windows #d-desc {
+  user-select: text;
+  -webkit-user-select: text;
+}
