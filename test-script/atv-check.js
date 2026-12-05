@@ -104,6 +104,8 @@ async function waitFor(fn, timeout = 15000, step = 300) {
 
   const nav = await evalJS(`({f:document.querySelectorAll('.f').length, t:(document.querySelector('.f')||{}).textContent})`);
   ok("首屏焦点在「立即观看」", nav.f === 1 && /立即观看/.test(nav.t || ""), nav);
+  const chrome = await evalJS(`({avatar:document.querySelectorAll('.avatar').length, navRight:document.getElementById('nav').getBoundingClientRect().right})`);
+  ok("右上角紫色头像已移除", chrome.avatar === 0, chrome);
   await waitFor(async () => evalJS(`!document.getElementById('splash')`), 5000);
   await sleep(300);
   await shot("atv-real-1-home");

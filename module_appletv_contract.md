@@ -14,7 +14,7 @@
 - `public/appletv.js`（真实目录、详情、hls 播放、焦点、播放器、音效）
 - `public/vendor/xsound.min.js`（**新增**：XSound 4.3.35，MIT，Web Audio 音效库；`xsound.LICENSE.txt` 同目录）
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
-- `test-script/atv-check.js`（CDP 自测，21 项）
+- `test-script/atv-check.js`（CDP 自测，22 项）
 - `test-script/atv-edge-check.js`（边界按键动画专项，7 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - 本文档
@@ -142,6 +142,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第二十一版：移除右上角紫色头像）
+  - `public/appletv.html` 删除顶栏末尾 `<div class="avatar"></div>`；`public/appletv.css` 删除 `.avatar` 紫色渐变样式
+  - `atv-check` 新增「右上角紫色头像已移除」断言，全量 22/22；WebView2 首屏顶栏右侧干净，无残留占位
 - 2026-12-05（第二十版：首页改接站内主题，移除豆瓣依赖）
   - `appletv-source.js` 删除 `m.douban.com` 发现/匹配/详情逻辑与 `douban-detail` 路由；新增 `TOPICS`，抓 `topic/douban-top.html` 4 页电影（98 部）与 `topic/toplxj.html` 3 页剧集（65 部）
   - 主题卡片直接带 `data-vid`，`provider:"topic"`；详情/预热统一走 `action=detail&id=<vid>`，不再按片名搜索

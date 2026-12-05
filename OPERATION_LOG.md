@@ -76,6 +76,7 @@
 | 18:58 | 搜索页去掉全部片目 | `searchDraft()` 空查询只渲染「搜索电影和剧集」空态，不再铺 `CATALOG.items`；`.sgrid .nores` 跨满六列 | WebView2 搜索页 0 卡片、无「全部片目」；专项 5/5、全量 20/20、边界 7/7 |
 | 19:05 | 修复 Apple TV 主页返回不回桌面 | `pressBack()` 在顶栏调用 `parent.amHome()`；跨域回落 `postMessage('am-home')`；独立打开才 `history.back()` | WebView2 实测 `appHost on` → Esc → `off`，回 Aerial 桌面；全量 20/20、边界 7/7、搜索 5/5 |
 | 20:20 | 首页改接站内主题、移除豆瓣 | `appletv-source.js` 删除豆瓣发现/按片名匹配/douban-detail，新增 `TOPICS` 抓 `douban-top` 4 页电影与 `toplxj` 3 页剧集；卡片 vid 直连详情；电影错误集数标记收敛 | `/json/appletv/home` source=topic、98 电影 + 65 剧集、items=163、Hero 肖申克；WebView2 首屏 48 卡无豆瓣；全量 21/21、边界 7/7、搜索 5/5 |
+| 20:40 | 删除右上角紫色头像 | `appletv.html` 移除 `.avatar` 节点，`appletv.css` 移除紫色渐变样式；`atv-check` 增加不存在断言 | WebView2 顶栏右侧无紫点；全量 22/22 |
 
 ## 失败记录
 
