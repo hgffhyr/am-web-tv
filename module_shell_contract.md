@@ -209,6 +209,8 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - **退场锁**：`closingApp` 在退场 **440ms** 内为 true（与 0.42s 收回对齐）。锁内到来的打开请求不丢弃，记进 `pendingApp`，300ms 解锁后自动打开（产品决定：排队重进）。没有这把锁时，退场期间任何一次重入（连发按键、iframe focus 回调）都会把应用重新盖上，表现成“按返回退不出去”。
 - **编辑态换位补间**：`moveSwap()` 用 FLIP——重建前记录各磁贴 `getBoundingClientRect()`，重建后用 Web Animations 从旧位置滑到新位置（340ms / `cubic-bezier(.32,.72,0,1)`），不发生位移的不动。`prefers-reduced-motion` 下跳过。
 - **移动模式返回＝保存并退出**（tvOS 行为，产品确认）：保留新顺序、退出编辑态，提示改「已保存」。
+- **顺序持久化**：`moveSwap()` 每次交换后 180ms 防抖 `POST /json/layout`，Enter 放下 / 返回保存时立即再发一次；响应里的 `v` 回写 `layoutV`，避免下一轮 `pollLayout` 把刚换好的顺序当成远端变更再重排。刷新/重启后按新顺序恢复。
+- **菜单选「移动」不退出编辑态**：`menuAct()` 先把 `moveMode` 置 true 再 `closeMenu()`，`closeMenu()` 因而不会执行 `setEditing(false)`；否则磁贴抖动会先停，用户会误以为没进移动模式。Enter 放下时把 `holdFired` 置 true，吞掉 keyup，避免顺手打开磁贴。
 - **编辑态不弹提示条**：会压在磁贴名字上，tvOS 也没有；菜单本身即说明。
 
 版本记录
@@ -227,3 +229,4 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 
 版本记录
 - 2026-12-05 13:20 进入/退出过渡重做：推入 0.46s（缩放 5.6、前 62% 不透明、亮度 1.1）、应用壳 0.44s 淡入并在 240ms 接上；退出 0.42s 收回 + WAAPI 0.26s 淡出壳（修掉动画 fill 抢 transition 导致的一跳）；退场锁 440ms。`test-script/stress.py` 等待同步 0.7s。
+- 2026-12-05 18:07 修复长按「移动」不生效/不落盘：`menuAct()` 先置 `moveMode` 再关菜单，保持编辑抖动；`moveSwap()`、Enter 放下、返回保存统一 `POST /json/layout`，响应 `v` 回写 `layoutV`；刷新后顺序保持。主页 6 磁贴实机/无头验证换位、保存、重载恢复；控件中心、个性化、菜单、图标库、二维码、网络/遥控器视图、音乐、Apple TV、影视、手机控制台逐页 smoke，0 未捕获异常；Apple TV 自测 17/20（3 项为既有真实片源播放环境问题）。

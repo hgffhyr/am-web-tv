@@ -1742,14 +1742,16 @@ function closeMenu(){ menuOpen = false; menu.classList.remove('open'); fsmLeave(
 function menuAct(){
   const act = menu.querySelectorAll('.mItem')[menuIdx].dataset.act;
   const name = menuTarget ? menuTarget.dataset.name : '';
+  /* 先立 moveMode 再关菜单：closeMenu() 看到 moveMode 就不会收掉编辑抖动，
+     否则用户刚选「移动」就退出编辑态，看着像没进移动模式。 */
+  if (act === 'move'){ movePick = name; moveMode = true; }
   closeMenu();
   if (act === 'hide'){
     appsHidden.push(name);
     build(); setFocus(0, true); layout();
     showHint('已从主屏幕隐藏「' + name + '」');
   } else if (act === 'move'){
-    movePick = name; moveMode = true;
-    // 编辑态里不再弹提示条：会压在磁贴名字上，tvOS 也没有这条
+    // 移动模式保持整屏抖动，Enter 放下 / 返回保存，tvOS 没有额外提示条
   } else if (act === 'boot'){
     showHint('已设为开机时打开「' + name + '」');
   } else if (act === 'icons'){
@@ -1894,6 +1896,28 @@ setTimeout(pollLayout, 1200);
 
 /* 移动模式：与相邻磁贴交换位置 */
 let moveMode = false, movePick = '';
+let orderSaveTimer = 0, orderSaveChain = Promise.resolve();
+
+/* 移动后的顺序必须回写 /json/layout，否则刷新/重启就回到旧顺序，
+   用户看到的就是「长按移动了，但过一会又弹回去」。 */
+function persistOrder(immediate){
+  clearTimeout(orderSaveTimer);
+  const send = () => {
+    const order = apps.map(a => a.name);
+    orderSaveChain = orderSaveChain.then(async () => {
+      const r = await fetch('/json/layout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ order })
+      });
+      const j = await r.json();
+      if (j && j.v) layoutV = j.v;   // 防止自身 POST 触发下一轮 pollLayout 又重排
+    }).catch(() => {});
+  };
+  if (immediate) send();
+  else orderSaveTimer = setTimeout(send, 180);
+}
+
 function moveSwap(dir){
   const f = focusables[focusIdx];
   if (!f) return;
@@ -1915,6 +1939,7 @@ function moveSwap(dir){
   focusables.forEach(f => { oldRects[f.el.dataset.name] = f.el.getBoundingClientRect(); });
   const tmp = apps[from]; apps[from] = apps[to]; apps[to] = tmp;
   build(); focusByName(movePick); layout();
+  persistOrder();
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduce){
     focusables.forEach(f => {
@@ -2368,8 +2393,16 @@ addEventListener('keydown', e => {
   if (FSM.depth > 1 && ACT && FSM.key(ACT, e)){ e.preventDefault(); return; }
 
   if (moveMode){
-    if (k === 'Enter' || k === ' '){ moveMode = false; setEditing(false); showHint('已放下「' + movePick + '」'); sndSelect(); return; }
-    if (k === 'Escape' || k === 'Backspace'){ moveMode = false; setEditing(false); build(); focusByName(movePick); layout(); showHint('已保存'); sndBack(); return; }
+    if (k === 'Enter' || k === ' '){
+      moveMode = false; setEditing(false); holdFired = true;   // 吞掉这次 Enter 的 keyup，别顺手打开磁贴
+      persistOrder(true);
+      showHint('已放下「' + movePick + '」'); sndSelect(); return;
+    }
+    if (k === 'Escape' || k === 'Backspace'){
+      moveMode = false; setEditing(false); build(); focusByName(movePick); layout();
+      persistOrder(true);
+      showHint('已保存'); sndBack(); return;
+    }
     if (k === 'ArrowUp') moveSwap('up');
     else if (k === 'ArrowDown') moveSwap('down');
     else if (k === 'ArrowLeft') moveSwap('left');
