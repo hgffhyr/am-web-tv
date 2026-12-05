@@ -84,9 +84,19 @@ async function snapshot() {
 
   await load("rail:" + lastRail + ":0");
   await key("ArrowUp");
-  await sleep(80);
+  await sleep(800);
+  const upGeo = await evalJS(`(()=>{const el=document.querySelector('.card.f');const r=el.getBoundingClientRect();return {top:Math.round(r.top),topGap:Math.round(r.top),scroll:Math.round(document.getElementById('scroll').scrollTop)}})()`);
+  ok("上移后焦点居中避开顶栏", upGeo && upGeo.topGap >= 160, upGeo);
   s = await snapshot();
   ok("货架中间上移不触发边界动画", s && !/bump-/.test(s.cls), s && { cls: s.cls });
+
+  await load("rail:1:0");
+  await key("ArrowUp");
+  await sleep(500);
+  await key("ArrowUp");
+  await sleep(800);
+  const heroGeo = await evalJS(`(()=>{const sc=document.getElementById('scroll');return {scroll:Math.round(sc.scrollTop),focus:document.querySelector('.f')&&document.querySelector('.f').textContent.trim().slice(0,10)}})()`);
+  ok("连续上移回主视觉自动回顶", heroGeo && heroGeo.scroll <= 1, heroGeo);
 
   await load("rail:0:11");
   await key("ArrowRight");

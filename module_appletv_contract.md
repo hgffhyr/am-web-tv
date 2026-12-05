@@ -15,7 +15,7 @@
 - `public/vendor/xsound.min.js`（**新增**：XSound 4.3.35，MIT，Web Audio 音效库；`xsound.LICENSE.txt` 同目录）
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
 - `test-script/atv-check.js`（CDP 自测，24 项）
-- `test-script/atv-edge-check.js`（边界按键动画专项，8 项）
+- `test-script/atv-edge-check.js`（边界按键动画专项，10 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - 本文档
 
@@ -143,8 +143,13 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 4. 首页「电影」「剧集」各拆成上下两排，每排 12 部，横向仍可滚动查看本排剩余片目；只有第一排显示分类标题，第二排紧接其下，不再重复「电影」「剧集」。
 5. 主视觉排除《霸王别姬》：服务端组 Hero 时过滤该片，前端 `loadHome()` 再做一次兜底过滤；影片仍保留在电影货架中，只是不参与顶部轮播。
 6. 货架底部安全区：`#scroll` 设 `scroll-padding-bottom:9vh`，`#rails` 留 `padding-bottom:9vh`；最后一行焦点滚入时卡片底部距视口约 85px，白环和 1.08 缩放不会被屏幕下沿裁掉。
+7. 纵向焦点居中：货架焦点调用 `scrollIntoView({block:"center",inline:"center"})`，上/下换排时焦点卡片落在视口中部，不再贴在顶栏下面；从第一排继续按 ↑ 回到主视觉时，`#scroll` 自动回到顶部，焦点不会落在屏幕外。
 
 ## 7. 版本记录
+- 2026-12-05（第二十五版：纵向焦点居中）
+  - 货架焦点由 `block:"nearest"` 改为 `block:"center"`，上下换排时焦点不再压在顶栏下面
+  - 从第一排按 ↑ 回主视觉时 `#scroll` 平滑回顶，避免焦点落在视口外
+  - `atv-edge-check` 增加「上移后焦点居中避开顶栏」「连续上移回主视觉自动回顶」，10/10；全量 24/24
 - 2026-12-05（第二十四版：末行焦点与底部留白）
   - `#scroll` 增加 `scroll-padding-bottom:9vh`，焦点滚入时预留底部安全区
   - `#rails` 增加 `padding-bottom:9vh`，最后一排磁贴不再贴底

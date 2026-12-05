@@ -397,13 +397,16 @@
       navEls[F.nav].classList.add("f");
     } else if (F.zone === "hero") {
       heroBtns[F.hero].classList.add("f");
+      /* 从货架一路往上回到主视觉时，页面必须跟着回到顶部，否则焦点落在屏幕外 */
+      const sc = $("#scroll");
+      if (sc && sc.scrollTop > 1) sc.scrollTo({ top: 0, behavior: "smooth" });
     } else if (F.zone === "rail") {
       const row = railRows[F.row];
       if (!row || !row.nodes.length) return;
       F.col = Math.min(F.col, row.nodes.length - 1);
       const el = row.nodes[F.col];
       el.classList.add("f");
-      el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
     } else if (F.zone === "detail") {
       dbtns[F.det].classList.add("f");
     } else if (F.zone === "deps") {
