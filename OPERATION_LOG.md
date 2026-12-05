@@ -140,3 +140,10 @@
   - live WebView2 打开《今天是太阳雨》详情，`ATV.detail('456623')`；首次 ↓ 焦点到第 1 集，再按 ↓ 焦点到第 2 集（`.ep.f[data-ep="2"]`）。
   - `atv-check` 新增「剧集列表下键从第 1 集移到第 2 集」，25/25 通过。
   - 截图：`test-script/shots/atv-ep-down-fixed.png`。
+## 2026-12-05 21:03 进入 Apple TV 自动暂停音乐
+
+- 需求：从 Aerial 桌面进入 Apple TV 时，驻留的 Apple Music 如果正在播放，要自动暂停，避免两路声音叠加。
+- 实现：`public/home.html` 新增 `pauseResidentMusic()`；`openTool()` 命中 `name === 'Apple TV'` 或 URL 为 `/appletv.html` 时，对同源 `#appFrame` 的 `<audio id="au">` 直接 `pause()`。音乐 iframe 不销毁，回桌面后可继续手动播放。
+- 边界：不改音乐模块 `app.js`；跨域/iframe 未加载时静默跳过，不影响 Apple TV 打开。
+- 自测：live WebView2 加载音乐 iframe，注入 3 秒静音 WAV 并 `play()`，`paused=false`；调用 `openApp('Apple TV')` 后 `paused=true`，`toolFrame` 为 `/appletv.html`。
+- 提交：本轮随后提交（`feat(shell): 进入 Apple TV 自动暂停音乐`）。

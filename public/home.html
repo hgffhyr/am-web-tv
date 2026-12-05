@@ -2833,8 +2833,21 @@ function closeView(){
   viewName = '';
 }
 
+/* 进入 Apple TV 前先停掉驻留音乐：音乐 iframe 不销毁，声源还活着 */
+function pauseResidentMusic(){
+  const fr = document.getElementById('appFrame');
+  if (!fr) return;
+  /* 音乐 iframe 与主页同源，直接暂停它的 <audio id="au">；不销毁实例，
+     回桌面后用户仍可继续播放。 */
+  try {
+    const a = fr.contentWindow && fr.contentWindow.document.getElementById('au');
+    if (a && !a.paused) a.pause();
+  } catch (e) {}
+}
+
 /* 设置类页面用第二个 iframe，关掉即销毁——不占音乐那份驻留实例 */
 function openTool(url, name){
+  if (name === 'Apple TV' || /\/appletv\.html(?:[?#]|$)/.test(url || '')) pauseResidentMusic();
   if (name && RUNNING.indexOf(name) < 0) RUNNING.push(name);
   const host = document.getElementById('appHost');
   let f = document.getElementById('toolFrame');

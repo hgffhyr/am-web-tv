@@ -83,8 +83,13 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 6. 全屏窗口不提供 Esc/F11 退出。默认模式下鼠标与 Win 键都被锁死，退出入口为 **Alt+F4**（关窗后由心跳/窗口监听收尾）、`/quit`，或先按 **Alt+1** 进调试模式再用开始菜单「退出 Aerial TV」
 7. 锁定判定为 `AerialActive()`：Aerial 窗口存在 **且 `IsWindowVisible` 为真 且 非 `IsIconic` 且 就是前台窗口**；三个条件任一不满足（回 Windows 桌面、最小化、被别的窗口盖住）立即放行鼠标与 Win 键 吞事件 + 把光标拽回 `(0,0)`；LL 钩子无法阻止光标本身移动，所以必须在钩子里调 `SetCursorPos` 回位（递归由「pt 已是 0,0 就只吞不回拉」自然终止）
 8. 全局鼠标钩子在系统里驻留，若启动器异常崩溃且未释放钩子，需要重启 AM-TV（钩子随进程退出自动解除）
+9. 跨应用音频：`openTool()` 识别 `Apple TV` / `/appletv.html` 时对驻留音乐 `#appFrame` 的同源 `<audio id="au">` 调用 `pause()`；不销毁音乐实例，回桌面后可手动继续播放。若 iframe 未加载或跨域访问失败则静默跳过，不影响 Apple TV 打开。
 
 ## 7. 版本记录
+- 2026-12-05 21:03
+  - 进入 Apple TV 自动暂停驻留音乐：`openTool()` 命中 `Apple TV` / `/appletv.html` 时，直接暂停 `#appFrame` 内同源 `<audio id="au">`；不销毁音乐 iframe，回桌面后可继续手动播放
+  - 与音乐模块的边界：不改 `public/app.js`，只由外壳读取同源音频元素；跨域/未加载时静默跳过
+  - 实测：直播 WebView2 中音乐 `paused=false` → `openApp('Apple TV')` 后 `paused=true`，`toolFrame=/appletv.html`
 - 2026-12-04 00:56
   - 系统光标从启动第一帧起就隐藏：`ShowCursor(false)` + `GetCursorInfo` 判断（只在真的可见时递减计数，避免计数越拉越深），`Main()` 在 `ShowSplash()` **之前**调用，过渡层出现时指针已经没了
   - 400ms 兜底线程 `StartCursorGuard()`：窗口显示 / WebView2 初始化偶尔会把光标重新画出来，探到就按回去（只读 `GetCursorInfo`，开销可忽略）
