@@ -72,6 +72,13 @@ async function snapshot() {
   await load("rail:0:0");
   const railCount = await evalJS(`document.querySelectorAll('.rail').length`);
   const lastRail = Math.max(0, railCount - 1);
+
+  const contRows = await evalJS(`[...document.querySelectorAll('.rail')].map((r,i)=>r.classList.contains('cont')?i:-1).filter(i=>i>=0)`);
+  for (const ci of contRows || []) {
+    await load("rail:" + ci + ":0");
+    const clip = await evalJS(`(()=>{const el=document.querySelector('.card.f');const row=el.closest('.row');const er=el.getBoundingClientRect(),rr=row.getBoundingClientRect();return {topGap:Math.round(er.top-rr.top),bottomGap:Math.round(rr.bottom-er.bottom),rowTop:Math.round(rr.top),rowBottom:Math.round(rr.bottom)}})()`);
+    ok("第二排焦点环完整（第" + (ci + 1) + "排）", clip && clip.topGap >= 4 && clip.bottomGap >= 4, clip);
+  }
   await load("rail:" + lastRail + ":0");
   await key("ArrowDown");
   await sleep(80);
