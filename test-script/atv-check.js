@@ -168,6 +168,13 @@ async function waitFor(fn, timeout = 15000, step = 300) {
 
   // 7) 剧集播放 + 信息层「下一集」
   await key("ArrowDown");
+  const ep1 = await evalJS(`(document.querySelector('#dEps .ep.f')||{}).dataset?.ep`);
+  await key("ArrowDown");
+  const ep2 = await evalJS(`(document.querySelector('#dEps .ep.f')||{}).dataset?.ep`);
+  ok("剧集列表下键从第 1 集移到第 2 集", ep1 === "1" && ep2 === "2", { ep1, ep2 });
+  await evalJS(`ATV.detail('3761')`);
+  await sleep(500);
+  await key("ArrowDown");
   await key("Enter");
   const sp = await waitFor(async () => {
     const v = await evalJS(`ATV.state()`);

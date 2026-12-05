@@ -1346,6 +1346,12 @@
         else bumpEdge("down");
         return;
       }
+      if (F.zone === "deps") {
+        const eps = $$("#dEps .ep");
+        if (F.dep < eps.length - 1) { F.dep++; paint(); }
+        else bumpEdge("down");
+        return;
+      }
       if (F.zone === "search") {
         if (!searchRows.length) { bumpEdge("down"); return; }
         blurSearchInput();

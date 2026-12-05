@@ -132,3 +132,11 @@
   - 再次刷新只走 `m` 快照，6 条仍然保留，不再发 detail 请求。
   - 截图：`test-script/shots/atv-continue-hydrated2.png`。
 - 遗留：`atv.resume` 旧条目超过 12 个时只补最近 12 个；如需全量，可后续做分批后台补全。
+## 2026-12-05 修复剧集列表第 1 集按 ↓ 无效
+
+- 根因：`pressDown()` 只有 `detail → deps` 的进入分支，`deps` 分区内没有 Down 分支；焦点落在第 1 集后再按 ↓ 直接落到函数末尾 `return`，什么也不做。
+- 修复：`deps` 内 `F.dep < eps.length - 1` 时 `F.dep++` 并 `paint()`；最后一集按 ↓ 才 `bumpEdge("down")`。
+- 自测：
+  - live WebView2 打开《今天是太阳雨》详情，`ATV.detail('456623')`；首次 ↓ 焦点到第 1 集，再按 ↓ 焦点到第 2 集（`.ep.f[data-ep="2"]`）。
+  - `atv-check` 新增「剧集列表下键从第 1 集移到第 2 集」，25/25 通过。
+  - 截图：`test-script/shots/atv-ep-down-fixed.png`。

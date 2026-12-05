@@ -135,6 +135,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
 8. 「继续观看」排序：`buildRails()` 按 `atv.resume[id].u` 倒序，最近退出播放器的一部排最左；旧数据没有 `u` 的排在后面并保持目录顺序。
 14. 搜索观看历史：`atv.resume` 写入磁贴快照 `m`；冷启动 `hydrateResume()` 先用快照补 `CATALOG`，旧数据没有 `m` 的按最近 `u` 取前 12 个请求 `/json/appletv/detail` 补标题/封面/集数，再 `applyProgress()` 重画首页「继续观看」。不再只遍历首页目录，解决「搜索看的片刷新后消失」。
+15. 剧集列表纵向导航：焦点在 `#dEps .ep` 时，`↓` 切到下一集（`F.dep++`），最后一集按 `↓` 只做边界回弹；从详情按钮首次按 `↓` 进入第 1 集。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -161,6 +162,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-05（第三十版：修复剧集列表第 1 集按 ↓ 无效）
+  - `pressDown()` 补 `deps` 分支：`F.dep < eps.length - 1` 时 `F.dep++` 并 `paint()`，末集才 `bumpEdge("down")`
+  - 实测：剧集《你却爱着一个他》第 1 集按 ↓ 焦点到第 2 集；`atv-check` 新增用例通过，25/25
+  - 证据：`test-script/shots/atv-ep-down-fixed.png`
 - 2026-12-05（第二十九版：搜索观看记录补进「继续观看」）
   - `atv.resume[id]` 新增 `m` 磁贴快照（标题/类型/年份/封面/集数/时长等），退出播放器时一起落盘
   - 冷启动新增 `hydrateResume()`：先用 `m` 补 `CATALOG`；旧数据无 `m` 的按最近 `u` 取前 12 个查 `/json/appletv/detail` 补元数据，再 `applyProgress()` 重画首页
