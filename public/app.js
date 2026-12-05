@@ -3107,6 +3107,16 @@
      一移动，指到哪个键就亮哪个键，离开控制区就熄灭。 */
   function playerHover(e) {
     if (state.mode !== "player" || state.zone === "lyrics") return;
+    /* 3 秒空闲后控制区整体上了 pointer-events:none，elementFromPoint 指不到按钮；
+       先在任何真实鼠标位移时把播放页控制区唤回来，再做按钮命中。 */
+    if (state.collapsed) {
+      state.collapsed = false;
+      state.ctrlVisible = true;
+      state.zone = "ctrl";
+      clearTimeout(idleTimer);
+      paint();
+      armIdle();
+    }
     var t = document.elementFromPoint(e.clientX, e.clientY);
     var qb = t && t.closest ? t.closest("#p-queue") : null;
     var pd = t && t.closest ? t.closest("#p-ctrl div") : null;

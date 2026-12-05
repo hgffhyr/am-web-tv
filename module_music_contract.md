@@ -220,7 +220,16 @@
 - 实测 1920×1080：全屏歌词鼠标移到屏幕中央停 3s，`#backBtn` class `on`、opacity `1`、visibility `visible`；强制摘掉 `.on` 后仍可见；点它可退回普通播放页。
 - 版本：`app.js?v=90`、`style.css?v=69`；证据：`test-script/shots/lyrics-back-persistent.png`、`lyrics-back-persistent-classless.png`；脚本 `test-script/lyrics-back-check.py`。
 
+## 6.24 播放页控制区鼠标移动唤回（2026-12-06 补）
+- 问题：播放页 3s 空闲后 `#player.collapsed` 把 `.bar/.ctrl/.ico` 设为 `opacity:0` + `pointer-events:none`；`playerHover()` 只用 `elementFromPoint` 命中 `#p-ctrl div` / `#p-queue`，控制区已经不可命中，鼠标移进原控制区也不会唤回，形成“框内是空的”。
+- `playerHover()` 在命中检测前先判断 `state.collapsed`：清掉 collapsed、`ctrlVisible=true`、`zone=ctrl`、重排 `idleTimer`，`paint()` 后再按指针位置做按钮焦点；全屏歌词 `state.zone === "lyrics"` 仍早退，不受影响。
+- 实测 1920×1080：进播放页等 4.5s，`#player` 为 `on settled collapsed`、`#p-ctrl` 为 `opacity 0 / pointer-events none`；鼠标移到 `(520,810)` 空白区，`#player` 去掉 collapsed，`#p-ctrl` 为 `opacity 1 / pointer-events auto`，进度条和五键重新出现。
+- 版本：`app.js?v=91`；证据：`test-script/shots/player-controls-after-mouse.png`；脚本 `test-script/player-controls-mouse-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（播放页控制区鼠标唤回）
+  - 3s 空闲收起后，任意真实鼠标移动先唤回控制区，再按指针位置给按钮焦点；全屏歌词不受影响
+  - 版本 `app.js?v=91`；证据：`player-controls-after-mouse.png`
 - 2026-12-06 当前（全屏歌词返回键常驻）
   - 全屏歌词态 `#backBtn` 强制显示并加稳定深色玻璃底，鼠标空闲不再消失；点击仍退回普通播放页
   - 版本 `app.js?v=90`、`style.css?v=69`；证据：`lyrics-back-persistent.png`、`lyrics-back-persistent-classless.png`

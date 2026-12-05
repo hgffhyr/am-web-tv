@@ -505,3 +505,11 @@
 - `public/index.html`：`app.js?v=89 → 90`、`style.css?v=67 → 69`。
 - 实测 1920×1080：全屏歌词鼠标停在屏幕中央 3s，`#backBtn` 为 `on/opacity 1/visible`；强制摘 `.on` 后仍可见；点击可退回普通播放页。
 - 证据：`test-script/shots/lyrics-back-persistent.png`、`lyrics-back-persistent-classless.png`；脚本 `test-script/lyrics-back-check.py`。
+
+## 2026-12-06 当前 播放页控制区鼠标移动唤回
+- 用户截图圈出播放页歌名下方控制区，反馈鼠标移动时框内不出现。
+- 原因：3s 空闲后 `#player.collapsed` 把 `.bar/.ctrl/.ico` 设为 `opacity:0` + `pointer-events:none`；`playerHover()` 只用 `elementFromPoint` 命中按钮，控制区已无法命中，鼠标移进原区域也不会唤回。
+- `public/app.js`：`playerHover()` 在按钮命中前先判断 `state.collapsed`，清 collapsed、`ctrlVisible=true`、`zone=ctrl`，重排 `idleTimer` 并 `paint()`，随后再按指针位置做焦点；全屏歌词 `state.zone === "lyrics"` 仍早退。
+- `public/index.html`：`app.js?v=90 → 91`。
+- 实测 1920×1080：进播放页等 4.5s，`#player` 为 `on settled collapsed`、`#p-ctrl opacity 0/pointer-events none`；鼠标移到 `(520,810)` 空白区，`#player` 去 collapsed，`#p-ctrl opacity 1/pointer-events auto`，进度条和五键出现。
+- 证据：`test-script/shots/player-controls-after-mouse.png`；脚本 `test-script/player-controls-mouse-check.py`。
