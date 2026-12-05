@@ -447,5 +447,5 @@
 - 用户截图圈出网络列表第一张，要求「顶部显示当前连接的设备，下面才是其他设备，刚进去就显示，这是进 aerial 初始化就做的」。
 - `public/home.html`：Aerial 启动时预取 `/json/net/status`、`/json/net/scan?cached=1`、`/json/bt/devices`，写入 `sessionStorage['amNetStatus'/'amNetNets'/'amBtDevices']`，120s 有效；`cached=1` 不走强制扫描。
 - `public/views/network.js`：`readList` / `writeList` 读写网络与蓝牙缓存；`V.mount` 首帧用缓存填 `WIFI.status`、`WIFI.nets`、`BT.devices`，再异步 `loadStatus/loadScan/loadBt` 刷新；`items()` 仍把已连接 Wi-Fi / 蓝牙设备 `.card.pin` 置顶。
-- 自测（WebView2 实机）：启动 2s 后三份缓存已写入；打开网络面板首帧 20 张网络卡；屏蔽 `/json/net/status` 并注入已连接 `1010` 缓存后，首帧标题「已连接到 1010」，第一张 `.card.pin` 绿色「已连接」、`position:sticky`，HUAWEI/1012-2 依次在下。
+- 自测（WebView2 实机）：启动 2s 后三份缓存已写入；打开网络面板首帧 20+ 张网络卡；屏蔽 `/json/net/status` 并注入已连接 `1010` 缓存后，首帧标题「已连接到 1010」，第一张 `.card.pin` 绿色「已连接」、`position:sticky`，HUAWEI/1012-2 依次在下。
 - 证据：`test-script/shots/net-boot-early.png`、`net-pin-connected.png`
