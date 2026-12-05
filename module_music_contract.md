@@ -240,7 +240,15 @@
 - 实测 1920×1080：所有货架胶囊右边缘 `1824`；`#hint` 盒 `[1529,1032,151,22]`，和胶囊左边缘 `1722` 间隔 42px，无重叠。
 - 版本：`style.css?v=72`；证据：`test-script/shots/shelf-nav-final.png`；脚本 `test-script/shelf-nav-check.py`。
 
+## 6.27 每次进音乐启动动画（2026-12-06 补）
+- 启动遮罩由外壳主页 `public/home.html#musicBoot` 提供（不是音乐页自己的 `#splash`）：深色底 + Apple Music 图标/字标 + 2s 进度条，2.2s 开始淡出，约 2.68s 移除。
+- `openMusic()` 每次进入都重播，包括回 Aerial 桌面后再进；`/music` 的 `am-ready` 只决定应用壳何时露出，不再缩短或取消启动动画；音乐 iframe 驻留、播放不中断。
+- 跨模块依赖：本行为归 `module_shell_contract.md` §3.5/§7（外壳负责启动遮罩）；音乐模块只发 `am-ready`，不得另做启动遮罩；证据 `test-script/shots/music-boot-progress.png`、`music-boot-reenter.png`，脚本 `test-script/boot-animation-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（每次进音乐启动动画）
+  - 启动遮罩改为外壳 `#musicBoot` 每次重播；2s 进度条、2.2s 淡出、约 2.68s 移除，与 Apple TV 启动屏实测同档；音乐页只发 `am-ready`
+  - 依赖 `module_shell_contract.md` §3.5；证据 `music-boot-progress.png`、`music-boot-reenter.png`
 - 2026-12-06 当前（货架胶囊左移）
   - `.shelf-nav` 右移 96px 内缩，和卡片右边线对齐；`#hint` 左移避让；所有货架生效
   - 版本 `style.css?v=72`；证据：`shelf-nav-final.png`

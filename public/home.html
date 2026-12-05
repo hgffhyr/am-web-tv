@@ -519,7 +519,7 @@
   html.nocursor, html.nocursor *, body.nocursor, body.nocursor *{ cursor: none !important; }
   #appHost iframe{ width:100%; height:100%; border:0; display:block; background:#000; }  /* 实拍壁纸偏亮，给左上角时钟和底部图标条压一点底 */
   #appHost #toolFrame{ position:absolute; inset:0; z-index:3; }   /* 设置类页面盖在音乐之上 */
-  /* 第一次进 Apple Music 的启动屏：先盖住加载，等首帧好了再淡出 */
+  /* 每次进 Apple Music 的启动屏：先盖住加载，进度条与 Apple TV 启动屏同节奏 */
   #musicBoot{ position:fixed; inset:0; z-index:65; display:grid; place-items:center;
     background:radial-gradient(calc(520 * var(--u)) calc(520 * var(--u)) at 50% 46%, rgba(250,45,72,.14), transparent 70%), #000;
     opacity:0; visibility:hidden; pointer-events:none;
@@ -539,16 +539,56 @@
   .mbMark svg{ width:calc(58 * var(--u)); height:calc(58 * var(--u)); fill:currentColor; position:relative; z-index:1; }
   .mbName{ font-size:calc(22 * var(--u)); font-weight:600; letter-spacing:-.02em; color:#fff;
     opacity:0; transform:translateY(calc(8 * var(--u))); }
+  .mbBar{ width:calc(140 * var(--u)); height:calc(2 * var(--u)); border-radius:999px; overflow:hidden;
+    background:rgba(255,255,255,.16); opacity:0; transform:translateY(calc(6 * var(--u))); }
+  .mbBar i{ display:block; width:0; height:100%; border-radius:inherit;
+    background:linear-gradient(90deg,rgba(255,255,255,.72),#fff); }
+  #musicBoot.on .mbBar i{ animation:mbFill 2s cubic-bezier(.3,.7,.2,1) .1s forwards; }
   #musicBoot.on .mbMark{ animation:mbMarkIn .72s cubic-bezier(.22,1,.36,1) forwards; }
   #musicBoot.on .mbName{ animation:mbNameIn .55s cubic-bezier(.22,1,.36,1) .16s forwards; }
+  #musicBoot.on .mbBar{ animation:mbBarIn .5s cubic-bezier(.22,1,.36,1) .22s forwards; }
   #musicBoot.out .mbInner{ animation:mbOut .42s cubic-bezier(.42,0,1,1) forwards; }
   @keyframes mbMarkIn{ from{opacity:0;transform:scale(.86) translateY(calc(10 * var(--u)))} to{opacity:1;transform:none} }
   @keyframes mbNameIn{ from{opacity:0;transform:translateY(calc(8 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes mbBarIn{ from{opacity:0;transform:translateY(calc(6 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes mbFill{ from{width:0} to{width:100%} }
   @keyframes mbOut{ to{opacity:0;transform:scale(1.04)} }
   @media (prefers-reduced-motion: reduce){
     #musicBoot, #musicBoot.on, #musicBoot.out{ transition-duration:.01ms; }
-    #musicBoot.on .mbMark, #musicBoot.on .mbName, #musicBoot.out .mbInner{ animation:none; }
-    #musicBoot.on .mbMark, #musicBoot.on .mbName{ opacity:1; transform:none; }
+    #musicBoot.on .mbMark, #musicBoot.on .mbName, #musicBoot.on .mbBar, #musicBoot.out .mbInner{ animation:none; }
+    #musicBoot.on .mbMark, #musicBoot.on .mbName, #musicBoot.on .mbBar{ opacity:1; transform:none; }
+    .mbBar i{ animation:none; width:100%; }
+  }
+  /* 回 Windows 桌面前：Windows 标志 + 进度条，窗口最小化前走完同一段启动节奏 */
+  #winBoot{ position:fixed; inset:0; z-index:80; display:grid; place-items:center;
+    background:radial-gradient(calc(560 * var(--u)) calc(560 * var(--u)) at 50% 44%, rgba(0,120,212,.15), transparent 70%), #03060a;
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .18s ease, visibility 0s linear .18s; }
+  #winBoot.on{ opacity:1; visibility:visible; pointer-events:auto;
+    transition:opacity .18s ease, visibility 0s linear 0s; }
+  .wbInner{ display:flex; flex-direction:column; align-items:center; gap:calc(24 * var(--u)); transform:translateY(calc(-6 * var(--u))); }
+  .wbLogo{ width:calc(104 * var(--u)); height:calc(104 * var(--u)); display:grid; grid-template-columns:1fr 1fr;
+    grid-template-rows:1fr 1fr; gap:calc(5 * var(--u)); opacity:0; transform:scale(.86) translateY(calc(10 * var(--u))); }
+  .wbLogo i{ display:block; background:linear-gradient(145deg,#63d2ff,#0078d4 62%,#005a9e); border-radius:calc(4 * var(--u));
+    box-shadow:inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.34), 0 calc(10 * var(--u)) calc(28 * var(--u)) rgba(0,120,212,.18); }
+  .wbName{ font-size:calc(22 * var(--u)); font-weight:600; letter-spacing:.01em; color:#fff;
+    opacity:0; transform:translateY(calc(8 * var(--u))); }
+  .wbBar{ width:calc(140 * var(--u)); height:calc(2 * var(--u)); border-radius:999px; overflow:hidden;
+    background:rgba(255,255,255,.16); opacity:0; transform:translateY(calc(6 * var(--u))); }
+  .wbBar i{ display:block; width:0; height:100%; border-radius:inherit;
+    background:linear-gradient(90deg,rgba(99,210,255,.72),#fff); }
+  #winBoot.on .wbBar i{ animation:wbFill 2s cubic-bezier(.3,.7,.2,1) .1s forwards; }
+  #winBoot.on .wbLogo{ animation:wbLogoIn .72s cubic-bezier(.22,1,.36,1) forwards; }
+  #winBoot.on .wbName{ animation:wbNameIn .55s cubic-bezier(.22,1,.36,1) .16s forwards; }
+  #winBoot.on .wbBar{ animation:wbBarIn .5s cubic-bezier(.22,1,.36,1) .22s forwards; }
+  @keyframes wbLogoIn{ from{opacity:0;transform:scale(.86) translateY(calc(10 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes wbNameIn{ from{opacity:0;transform:translateY(calc(8 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes wbBarIn{ from{opacity:0;transform:translateY(calc(6 * var(--u)))} to{opacity:1;transform:none} }
+  @keyframes wbFill{ from{width:0} to{width:100%} }
+  @media (prefers-reduced-motion: reduce){
+    #winBoot, #winBoot.on{ transition-duration:.01ms; }
+    #winBoot.on .wbLogo, #winBoot.on .wbName, #winBoot.on .wbBar{ animation:none; opacity:1; transform:none; }
+    .wbBar i{ animation:none; width:100%; }
   }
   .wall::after{ content:""; position:absolute; inset:0; pointer-events:none;
     background:
@@ -830,6 +870,15 @@ addEventListener('keydown', function (e) {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6l9-2v9.5a2.5 2.5 0 1 1-2.5-2.5c.4 0 .7 0 1 .2V6.4L10 7.8V18z"/></svg>
     </div>
     <div class="mbName">Apple Music</div>
+    <div class="mbBar" aria-hidden="true"><i></i></div>
+  </div>
+</div>
+<!-- 回 Windows 桌面前的启动动画：窗口收进任务栏前先走完，恢复时由 focus 事件摘掉 -->
+<div id="winBoot" aria-hidden="true">
+  <div class="wbInner">
+    <div class="wbLogo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="wbName">Windows</div>
+    <div class="wbBar"><i></i></div>
   </div>
 </div>
 <!-- 设置类页面挂在这里（同一个 document，共用下面那层壁纸） -->
@@ -2945,40 +2994,43 @@ function appHostShow(host, simple){
   host._inT = setTimeout(() => host.classList.remove('entering'), 460);
 }
 
-let musicBooted = false, musicBootTimer = 0, musicBootOutTimer = 0;
+let musicBootSeq = 0, musicBootTimer = 0, musicBootOutTimer = 0;
+const MUSIC_BOOT_HOLD = 2200, MUSIC_BOOT_OUT = 460;
 
-/* 首次进音乐：启动屏先盖住 iframe 的加载，首帧好了再整体淡出
-   只在本页生命周期第一次进音乐时播放；回桌面再进不重播 */
+/* 每次进音乐都重放：启动屏先盖住 iframe，进度条按 Apple TV 启动屏的总时长走完再淡出。
+   用递增 token 防止上一次的定时器把这一次的启动屏提前摘掉。 */
 function musicBootStart(){
-  if (musicBooted) return 0;
   const el = document.getElementById('musicBoot');
   if (!el) return 0;
+  const token = { seq: ++musicBootSeq, at: Date.now() };
   clearTimeout(musicBootTimer);
   clearTimeout(musicBootOutTimer);
   el.classList.remove('on', 'out');
   void el.offsetWidth;
   el.classList.add('on');
   el.setAttribute('aria-hidden', 'false');
-  return Date.now();
+  return token;
 }
-function musicBootFinish(startedAt){
-  if (musicBooted) return;
+function musicBootFinish(token){
+  if (!token || token.seq !== musicBootSeq) return;
   const el = document.getElementById('musicBoot');
-  if (!el){ musicBooted = true; return; }
-  /* 至少留 900ms 给启动动画，别首帧一好就闪走 */
-  const wait = Math.max(0, 900 - (Date.now() - startedAt));
+  if (!el) return;
+  /* 首次加载可能比动画慢；首帧好了也要等动画完整走完，不能一闪而过 */
+  const wait = Math.max(0, MUSIC_BOOT_HOLD - (Date.now() - token.at));
   clearTimeout(musicBootTimer);
   musicBootTimer = setTimeout(() => {
+    if (token.seq !== musicBootSeq) return;
     el.classList.add('out');
     clearTimeout(musicBootOutTimer);
     musicBootOutTimer = setTimeout(() => {
+      if (token.seq !== musicBootSeq) return;
       el.classList.remove('on', 'out');
       el.setAttribute('aria-hidden', 'true');
-      musicBooted = true;
-    }, 460);
+    }, MUSIC_BOOT_OUT);
   }, wait);
 }
 function musicBootCancel(){
+  musicBootSeq++;
   clearTimeout(musicBootTimer);
   clearTimeout(musicBootOutTimer);
   const el = document.getElementById('musicBoot');
@@ -2999,26 +3051,26 @@ function openMusic(){
   const curSrc = fr.getAttribute('src') || '';
   const onMusic = /\/music(?:[?#]|$)/.test(curSrc);
   const first = !curSrc || !onMusic;
-  const bootAt = musicBootStart();
+  const boot = musicBootStart();
   appHostPrepare(host);
   if (first){
     /* 第一次进：等音乐页自己报"首帧画完了"（/music 那边 postMessage('am-ready')），
-       报之前壳保持透明，启动屏盖在上面；报之后启动屏淡出，露出应用 */
+       报之前壳保持透明，启动屏盖在上面；报之后启动屏走完固定时长再淡出，露出应用 */
     let done = false;
     const go = () => {
       if (done) return;
       done = true;
       appReadyWait = null;
       if (!host.classList.contains('waiting')) return;   /* 等待期间已经回桌面：不要再把壳盖上来 */
-      appHostShow(host, !!bootAt);
-      if (bootAt) musicBootFinish(bootAt);
+      appHostShow(host, !!boot);
+      if (boot) musicBootFinish(boot);
     };
     appReadyWait = go;
     fr.src = '/music?embed=1';
     setTimeout(go, 900);           /* 万一消息丢了也别卡住 */
   } else {
-    appHostShow(host, !!bootAt);
-    if (bootAt) setTimeout(() => musicBootFinish(bootAt), 120);   /* 已加载过但首次启动屏被中断：补一次短启动 */
+    appHostShow(host, !!boot);
+    if (boot) musicBootFinish(boot);   /* 已加载过也要完整重播，不再只补 120ms */
   }
   syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
@@ -3026,13 +3078,57 @@ function openMusic(){
   setTimeout(() => fr.focus(), 80);
 }
 
-/* 回 Windows 桌面：浏览器没法最小化自己，交给本地服务调 Win32 把窗口收进任务栏 */
+/* 回 Windows 桌面：先播 Windows 启动动画，再交给本地服务调 Win32 收窗口。
+   窗口收进任务栏时页面可能被冻结，恢复焦点/可见时立即摘掉残留遮罩。 */
+let winBootSeq = 0, winBootActive = false, winBootTimer = 0;
+const WIN_BOOT_HOLD = 2200;
+function winBootStart(){
+  const el = document.getElementById('winBoot');
+  if (!el) return 0;
+  const seq = ++winBootSeq;
+  clearTimeout(winBootTimer);
+  el.classList.remove('on', 'out');
+  void el.offsetWidth;
+  el.classList.add('on');
+  el.setAttribute('aria-hidden', 'false');
+  winBootActive = true;
+  return seq;
+}
+function winBootCancel(){
+  if (!winBootActive && !winBootSeq) return;
+  winBootActive = false;
+  winBootSeq++;
+  clearTimeout(winBootTimer);
+  const el = document.getElementById('winBoot');
+  if (el){
+    el.classList.remove('on', 'out');
+    el.setAttribute('aria-hidden', 'true');
+  }
+}
+function winBootRestore(){
+  if (winBootActive) winBootCancel();
+}
+window.addEventListener('focus', winBootRestore);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) winBootRestore();
+});
+
 let minimizing = false;
 async function minimizeToDesktop(){
   if (minimizing) return;
   minimizing = true;
+  const seq = winBootStart();
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  await new Promise(r => setTimeout(r, reduce ? 500 : WIN_BOOT_HOLD));
+  if (seq && seq !== winBootSeq){ minimizing = false; return; }   /* 动画期间被恢复焦点打断 */
   // 不给 toast：整个动作就是一闪，弹提示反而拖慢观感
-  try { await fetch('/json/minimize', { method: 'POST' }); } catch (e) {}
+  try {
+    await Promise.race([
+      fetch('/json/minimize', { method: 'POST' }),
+      new Promise(r => setTimeout(r, 900))
+    ]);
+  } catch (e) {}
+  winBootCancel();
   setTimeout(() => { minimizing = false; }, 600);
 }
 

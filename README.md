@@ -50,7 +50,7 @@
 |---|---|
 | Apple Music | `/music?embed=1`（iframe 驻留，回桌面后音乐继续播） |
 | Apple TV | `/appletv.html` |
-| Windows 桌面 | 最小化 Aerial，回桌面 |
+| Windows 桌面 | 先播 Windows 启动动画，再把 Aerial 收进任务栏 |
 
 **加一个新应用**（等真的做出来了再接）：
 
@@ -256,8 +256,9 @@ start.bat / stop.bat      一键启停
 - 桌面上的 **Apple Music** 磁贴（以及「音乐」磁贴）按 Enter 或点击 → 进入 `/music`
 - 音乐应用里在应用首页按 Esc / 退格 → 回到桌面，焦点自动落在 Apple Music 磁贴上
 - 播放页 → 退格回应用首页 → Esc 回桌面，两级返回
-- 音乐应用用 iframe 驻留在桌面里（`#appHost`），回桌面只是隐藏、不卸载，**音乐继续播放**；再点磁贴秒回，不重看启动屏
-- 本页第一次点 Apple Music 会先播启动屏（深色底 + Apple Music 图标/字标，至少 900ms），`/music` 首帧 `am-ready` 后 420ms 淡出，不会闪黑；回桌面再进不重播
+- 音乐应用用 iframe 驻留在桌面里（`#appHost`），回桌面只是隐藏、不卸载，**音乐继续播放**；再点磁贴秒回，但每次都会重新播启动动画
+- 每次进 Apple Music 都会播启动屏（深色底 + Apple Music 图标/字标 + 2s 进度条，2.2s 开始淡出，总约 2.68s，与 Apple TV 启动屏实测时长一致）；`/music` 首帧 `am-ready` 只决定应用壳何时露出，不再缩短动画
+- 点「Windows 桌面」磁贴会先播 Windows 启动屏（四格标志 + 2s 进度条），动画走完才把窗口收进任务栏；恢复时自动清掉遮罩
 - 应用内按返回键 → `postMessage('am-home')` → 桌面接管焦点并落回 Apple Music 磁贴
 
 ## 性能

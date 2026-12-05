@@ -60,7 +60,8 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - 编译：`csc /target:winexe /out:build\AM-TV.exe /win32icon:app.ico /resource:build\splash.png,splash.png …`，`splash.png` 以 `splash.png` 为资源名嵌入，运行时用 `Assembly.GetManifestResourceStream("splash.png")` 取
 - 图标唯一来源是 `tools/make-icon.ps1`（配色常量 + 拱形贝塞尔），产物 `app.ico` 与 `build/splash.png`；换图标请改脚本重跑，再重编译两个 exe
 - 过渡层不抢焦点（`WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST`），不进任务栏；页面/音乐模块不要自己做启动遮罩
-- 例外：应用内首次进 Apple Music 的启动屏由主页 `#musicBoot` 负责，不是启动器 `SplashForm`；只在本页生命周期第一次进音乐时播放，回桌面再进不重播
+- 例外：应用内进 Apple Music 的启动屏由主页 `#musicBoot` 负责，不是启动器 `SplashForm`；每次进入（首次及回桌面再进）都完整播放，2s 进度条、2.2s 开始淡出（约 460ms 后移除，总约 2.68s），对齐 Apple TV `#splash` 实测 2.68s；返回中断由 `musicBootCancel()` 立即摘除
+- 回 Windows 桌面：点击「Windows 桌面」磁贴先播 `#winBoot`（Windows 标志 + 2s 进度条，2.2s 后调 `/json/minimize`），窗口恢复时由 `focus`/`visibilitychange` 清残留遮罩
 
 ## 4. 全局变量
 - 端口：`PortApi=3000`、`PortWeb=8787`、控制口 `8788`（均只读约定，改动需同步本文档）
@@ -88,6 +89,13 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 当前（每次进 Apple Music 启动动画 + 回 Windows 启动动画）
+  - `#musicBoot` 新增 `.mbBar` 进度条（140u × 2u，白色渐变），`.mbBar i` 只在 `#musicBoot.on` 下启动 `mbFill 2s`；图标/字标/进度条依次入场。
+  - 删除 `musicBooted` 一次性闸门，改用 `musicBootSeq` token；`musicBootStart()` 每次重置并重播，`musicBootFinish(token)` 只在 token 匹配时计时，旧定时器不会误摘新启动屏。
+  - `openMusic()` 首次进入仍等 `/music` 的 `am-ready`（失败兜底 900ms），但启动屏至少完整走 2200ms 再淡出；iframe 已驻留时也走完整 2200ms，不再只补 120ms。
+  - 新增 `#winBoot` 回 Windows 启动屏：四格 Windows 标志 + "Windows" 字标 + 2s 进度条；`minimizeToDesktop()` 先播 2200ms 再 `POST /json/minimize`，恢复焦点/可见时清掉残留遮罩；`prefers-reduced-motion` 下缩短为 500ms。
+  - 实测（WebView2 实机，1920×1080）：音乐启动屏 0.1s `on`、进度 2→38→...→280px（2.0s 满），2.2s 加 `out`，约 2.68s 移除；`backHome()` 后再进 0.15s 重新 `on`、进度 15px，确认每次重播。Windows 遮罩在 mock `/json/minimize` 下 0.2s `on`、2.75s 隐藏且只调用一次，未实际收窗。
+  - 证据：`test-script/shots/music-boot-reenter.png`、`win-boot-progress.png`；回归脚本 `test-script/boot-animation-check.py`。
 - 2026-12-06 当前（手机设置外观面板加返回键）
   - `public/home.html` 的 `#phone .qpanel` 右上角新增 `.qBack`：30u 半透明圆形按钮 + 左 chevron，`right/top:16u`；hover 提亮并 `scale(1.06)`，active `.94`，键盘 focus 保留青色环。
   - 点击 `.qBack` 走 `closePhone()`，与返回键效果一致；底部提示改为「点右上角返回 · 返回键关闭」。

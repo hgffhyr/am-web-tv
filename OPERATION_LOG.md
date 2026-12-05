@@ -529,3 +529,11 @@
 - `public/index.html`：`style.css?v=69 → 72`。
 - 实测：所有货架胶囊盒 `[1722,y,102,30]`、右边缘 `1824`；`#hint` 盒 `[1529,1032,151,22]`，和胶囊间隔 42px。
 - 证据：`test-script/shots/shelf-nav-final.png`；脚本 `test-script/shelf-nav-check.py`。
+
+## 2026-12-06 当前 每次进音乐启动动画 + 回 Windows 启动动画
+- 用户要求：进 Apple Music 像 Apple TV 一样每次都有启动动画和进度条，时长与 TV 一致；点「Windows 桌面」也要先播启动动画。
+- `public/home.html`：`#musicBoot` 增加 `.mbBar` 进度条；`mbFill` 只在 `.on` 下启动 2s，移除 `musicBooted` 一次性闸门，改用 `musicBootSeq` token；`openMusic()` 首次和 iframe 驻留重进都完整重播，2.2s 后淡出，约 2.68s 移除。
+- `public/home.html`：新增 `#winBoot`（四格 Windows 标志 + 字标 + 2s 进度条）；`minimizeToDesktop()` 先播 2.2s，再 `POST /json/minimize`；`focus`/`visibilitychange` 恢复时清残留遮罩。
+- 契约/说明同步：`module_shell_contract.md` §3.5 与版本记录改为“每次进入都播放”，补 `#winBoot`；`module_music_contract.md` 新增 §6.27 记录跨模块依赖；`README.md` 更新音乐启动与 Windows 桌面返回说明。
+- 实测（WebView2 1920×1080）：音乐启动屏 0.1s `on`、进度 2→280px（2.0s 满）、2.2s 加 `out`、约 2.68s 移除；`backHome()` 后再进 0.15s 重新 `on`、进度 15px；Windows 遮罩在 mock `/json/minimize` 下 0.2s `on`、2.75s 隐藏且仅调用一次。
+- 证据：`test-script/shots/music-boot-reenter.png`、`win-boot-progress.png`；脚本 `test-script/boot-animation-check.py`。
