@@ -53,9 +53,15 @@
   const LS_PROG = "atv.progress";
   const LS_LIST = "atv.watchlist";
   const LS_EP = "atv.episode";
+  const LS_RESUME = "atv.resume";
   const loadProg = () => { try { return JSON.parse(localStorage.getItem(LS_PROG)) || {}; } catch (e) { return {}; } };
   const saveProg = (o) => { try { localStorage.setItem(LS_PROG, JSON.stringify(o)); } catch (e) {} };
   const PROG = loadProg();
+  const loadResume = () => {
+    try { const o = JSON.parse(localStorage.getItem(LS_RESUME)) || {}; return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+  };
+  const saveResume = (o) => { try { localStorage.setItem(LS_RESUME, JSON.stringify(o)); } catch (e) {} };
+  const RESUME = loadResume();      // { id: { p, dur, eps, no, t } }，首页「继续观看」不再依赖详情里的时长
 
   /* 剧集按「集」记：{ [itemId]: { no, t } }；电影仍只用 atv.progress */
   const loadEp = () => {
@@ -91,6 +97,13 @@
   /* 用 localStorage 覆盖一次进度，让「继续观看」是真的接着上次 */
   function applyProgress() {
     CATALOG.items.forEach((it) => {
+      const r = RESUME[it.id];
+      if (r) {
+        if (!it.dur && r.dur) it.dur = r.dur;
+        if (!it.eps && r.eps) it.eps = r.eps;
+        it.progress = Math.max(0, Math.min(1, Number(r.p) || 0));
+        return;
+      }
       if (it.kind === "series" && EP[it.id]) it.progress = overall(it);
       else if (PROG[it.id] != null && it.dur) it.progress = Math.max(0, Math.min(1, PROG[it.id] / it.dur));
     });
@@ -412,6 +425,7 @@
   const detail = $("#detail");
   let detailItem = null;
   let detailFrom = "rail";
+  let detailFromId = "";
 
   async function loadDetailFor(it) {
     if (!it) return null;
@@ -484,6 +498,7 @@
     if (!it) return;
     detailFrom = F.zone === "detail" || F.zone === "deps" ? detailFrom : F.zone;
     detailItem = it;
+    detailFromId = String(it.id);
     paintDetail(it);
     detail.classList.add("on");
     F.zone = "detail"; F.det = 0;
@@ -497,8 +512,22 @@
   }
 
   function closeDetail() {
+    const keepId = detailFromId;
     detail.classList.remove("on");
     F.zone = (detailFrom === "rail" && !railRows.length) ? "nav" : detailFrom;
+
+    /* 看完回来：进度变了，首页/资料库的「继续观看」要立即重排，不能等下次刷新 */
+    if (currentTab === "watch" || currentTab === "library") {
+      buildRails(currentTab);
+      const ri = railRows.findIndex((row) => row.items.some((x) => x.id === keepId));
+      if (ri >= 0) {
+        F.zone = "rail";
+        F.row = ri;
+        F.col = Math.max(0, railRows[ri].items.findIndex((x) => x.id === keepId));
+      } else {
+        F.zone = "nav"; F.nav = 0;
+      }
+    }
     paint();
   }
 
@@ -705,6 +734,21 @@
         saveProg(PROG);
         if (P.dur) it.progress = Math.min(1, P.t / P.dur);
         if (P.dur && !it.dur) it.dur = Math.round(P.dur);
+      }
+      /* 首页「继续观看」要用：把比例和时长一起落盘，冷启动不再依赖详情接口 */
+      const rp = Math.max(0, Math.min(1, it.progress || 0));
+      if (rp > 0) {
+        RESUME[it.id] = {
+          p: rp,
+          dur: Math.round(it.dur || P.dur || 0),
+          eps: it.eps || 0,
+          no: P.ep ? P.ep.no : 0,
+          t: Math.round(P.t)
+        };
+        saveResume(RESUME);
+      } else {
+        delete RESUME[it.id];
+        saveResume(RESUME);
       }
     }
     stopVideo();

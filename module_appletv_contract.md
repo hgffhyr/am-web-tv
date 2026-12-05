@@ -77,7 +77,8 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 - 持久化 1：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于电影进度与「继续观看」的整片百分比。
 - 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
 - 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
-- 以上三个 key 只归本模块，其他模块不要读写。
+- 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t} }`，用于首页「继续观看」冷启动；`p` 是整片比例，不依赖详情接口的时长。
+- 以上四个 key 只归本模块，其他模块不要读写。
 - 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（真实 m3u8 播放）。
 
 ## 5. 依赖清单
@@ -118,6 +119,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第八版：修「继续观看」首页不显示）
+  - 新增 `atv.resume`：退出播放器时把整片比例、时长、集数一起落盘；冷启动 `applyProgress()` 直接读比例，不再因为首页条目 `dur=0` 被跳过
+  - 退出详情返回首页/资料库时立即 `buildRails()` 重排「继续观看」，并按原片 id 恢复焦点；不用等下次刷新
+  - 实测：注入 40% 进度冷启动，首页出现「继续观看」并显示 40% 进度条；从详情返回后立即出现，卡片显示「还剩 50 分钟」
 - 2026-12-05（第七版：修 Apple logo 左侧裁剪）
   - `public/appletv.html` 顶栏与主视觉两处 Apple logo 的 `viewBox` 从 `0 0 24 24` 改为 `-3 0 24 24`
   - 原因：SVG 路径实测 `getBBox().x=-1.855`，原视框把左侧 1.855 单位裁掉，表现为苹果图标左半边缺失；左扩 3 单位后留 1.14 单位余量
