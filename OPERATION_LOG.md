@@ -116,3 +116,5 @@
 - 从 `feature/music-card-remove` 取最终 `public/app.js`、`index.html`、`style.css`、`module_music_contract.md` 到当前 `feature/apple-tv`。
 - `app.js?v=72`：右键长按 600ms 弹确认框；确认后写 `amHiddenCards`，刷新仍隐藏。
 - 自测：右键弹窗、松手保持、左键进详情、卡片 10→9 且持久化。
+
+- 实机验证：WebView2 内右键《烂片神曲 | 自古烂片，多出神曲》600ms，确认框正常弹出；提交 `eb65e2d`。
