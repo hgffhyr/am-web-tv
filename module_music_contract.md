@@ -182,7 +182,20 @@
 - 初始 `推荐歌单/新歌速递/官方榜单/我的歌单/每日推荐` 都显示胶囊；左键初始禁用，点右键后左键启用。实测首行右移 `-1459px`，焦点仍是原卡片。
 - 版本：`app.js?v=86`、`style.css?v=65`；证据：`test-script/shots/shelf-capsules.png`、`test-script/shots/shelf-capsules-scrolled.png`。
 
+## 6.19 全屏歌词滚轮上下浏览（2026-12-06 补）
+- 全屏歌词（`state.zone === "lyrics"` 且 `#p-lyrics.fullscreen`）接管鼠标滚轮：`e.preventDefault()`，把 `delta` 交给 `lyricScroller()`，只平移 `#p-lyrics-inner`，不切歌、不改 `audio.currentTime`。
+- 歌词滚动器改为和主页/详情同一套 `ScrollEngine`（`axis:"y"`、`response:0.42`、`damping:1`）；创建时把 `.inner` 的 CSS `transition` 置空，避免引擎每帧写 transform 与 0.5s transition 叠加产生拖尾。没有 `ScrollEngine` 时仍退回原来的 transform + CSS transition。
+- 范围 `-lyricMaxScroll()..0`，`lyricMaxScroll = max(0, inner.scrollHeight - p-lyrics.clientHeight)`；滚轮向下内容上移、向上内容下移，到顶/到底夹住，不露出空白。
+- 手动浏览后 `lyricManualUntil = Date.now() + 4000`；`timeupdate` 仍更新 `.cur`，但 4 秒内不执行自动跟唱滚动；停手 4 秒后下一帧 `timeupdate` 回到当前句。`jumpLyric()`、`openLyricsFull()`、`closeLyricsFull()`、`renderLyrics()` 都会清零手动状态。
+- 打开全屏歌词的提示改为「↑↓ 上一句/下一句 · 滚轮 浏览 · Enter 播放 · ← 返回」。
+- 实测（WebView2 1920×1080，`/music?embed=1`，歌单详情 → 播放 → 全屏歌词）：`#p-lyrics` 盒 `1920×1080`、`.left opacity=0`；滚轮 `deltaY=260` 后 `transform` 从 `0` 到 `-259.874px`，反向 `deltaY=-520` 回到 `-0.126px`；同一过程 `#p-t0` 不变，说明没有改播放进度。CDP 真实 `Input.dispatchMouseEvent` 滚轮同样 `0 → -260px → 0`。
+- 证据：`test-script/shots/lyric-fullscreen-clean.png`、`lyric-fullscreen-wheel-down.png`、`lyric-fullscreen-wheel-up.png`；脚本 `test-script/lyric-fullscreen-shot.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（全屏歌词滚轮）
+  - 全屏歌词接管鼠标滚轮，只上下浏览歌词，不改播放进度；使用 `ScrollEngine` 连续阻尼，范围夹在歌词内容内
+  - 手动滚动后 4 秒暂停自动跟唱，随后回到当前句；进入/退出歌词、跳句、重新渲染都会重置手动状态
+  - 版本 `app.js?v=87`；证据：`lyric-fullscreen-clean.png`、`lyric-fullscreen-wheel-down.png`、`lyric-fullscreen-wheel-up.png`
 - 2026-12-06 当前（横向货架胶囊）
   - 每个横向货架标题右侧新增左右两颗 44×30 胶囊，用左/右 chevron 图标；点击按 80% 视口平滑滚动当前行，边界禁用，不移动焦点
   - `app.js?v=86`、`style.css?v=65`；证据：`shelf-capsules.png`、`shelf-capsules-scrolled.png`

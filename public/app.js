@@ -854,6 +854,9 @@
     $("#p-lyrics-inner").innerHTML = '<div class="cur">正在获取歌词…</div>';
     lyricLines = $$("#p-lyrics-inner div");
     LYR = [];
+    lyricManualUntil = 0;
+    var ls = lyricScroller();
+    if (ls) ls.jumpTo(0);
     $("#p-src").textContent = "";   /* 这个是歌词来源标签，别占用来显示队列 */
     syncLike();
     syncLikesOnce();
@@ -863,6 +866,8 @@
   /* 歌词：官方 token 优先，未配置时走 LRCLIB（带 LRC 时间轴） */
   var LYR = [];
   var lyricReq = 0;
+  var lyricScroll = null;          // 全屏歌词的纵向弹簧滚动器
+  var lyricManualUntil = 0;        // 手动滚轮浏览后，暂停自动跟唱到什么时候
 
   function renderLyrics(lines) {
     LYR = lines || [];
@@ -875,8 +880,11 @@
       }).join("");
     }
     lyricLines = $$("div", box);
+    lyricManualUntil = 0;
+    var ls = lyricScroller();
+    if (ls) ls.jumpTo(0);
+    else box.style.transform = "translateY(0)";
     markDisabled();   /* 歌词到货/确认没有：歌词键的置灰状态跟着刷一次 */
-    box.style.transform = "translateY(0)";
   }
 
   async function loadLyrics(a, songId) {
@@ -1107,16 +1115,47 @@
     }
     return idx;
   }
-  /* 歌词滚动：让当前句落在可视区正中 */
+  /* 歌词滚动：让当前句落在可视区正中。
+     全屏歌词改成和主页/详情同一套 ScrollEngine，滚轮才能连续调；
+     没有引擎时退回原来的 transform + CSS transition。 */
+  function lyricScroller() {
+    var inner = $("#p-lyrics-inner");
+    if (!inner || !window.ScrollEngine) return null;
+    if (!lyricScroll) {
+      lyricScroll = ScrollEngine.forEl(inner, { axis: "y", response: 0.42, damping: 1 });
+      inner.style.transition = "none";   // 位置交给弹簧引擎，CSS transition 会让滚轮产生拖尾
+      lyricScroll.sync();
+    }
+    return lyricScroll;
+  }
+  function lyricMaxScroll() {
+    var box = $("#p-lyrics"), inner = $("#p-lyrics-inner");
+    if (!box || !inner) return 0;
+    return Math.max(0, inner.scrollHeight - box.clientHeight);
+  }
   function scrollLyricTo(el) {
     var box = $("#p-lyrics");
     var h = box.clientHeight || 660;
     var target = el.offsetTop - (h / 2 - el.offsetHeight / 2);
-    $("#p-lyrics-inner").style.transform = "translateY(" + (-Math.max(0, target)) + "px)";
+    target = Math.min(Math.max(0, target), lyricMaxScroll());
+    var s = lyricScroller();
+    if (s) s.setTarget(-target);
+    else $("#p-lyrics-inner").style.transform = "translateY(" + (-target) + "px)";
+  }
+  /* 滚轮只调歌词视口，不改播放进度；手动浏览后 4 秒内不自动跟唱，
+     给用户时间看前后的词，停手后再回到当前句。 */
+  function lyricWheel(delta) {
+    if (!LYR.length || lyricsClosing) return;
+    var s = lyricScroller();
+    if (!s) return;
+    var next = Math.max(-lyricMaxScroll(), Math.min(0, s.target() - delta));
+    s.setTarget(next);
+    lyricManualUntil = Date.now() + 4000;
   }
   function jumpLyric(i) {
     if (!LYR.length) { toast("这首歌没有歌词"); return; }
     i = Math.max(0, Math.min(LYR.length - 1, i));
+    lyricManualUntil = 0;
     var t = LYR[i].t;
     audio.currentTime = t;
     var d = audio.duration || 0;
@@ -1166,15 +1205,17 @@
     $("#p-lyrics").classList.remove("out");
     state.zone = "lyrics"; state.collapsed = false; state.qFocus = false;
     clearTimeout(idleTimer);
+    lyricManualUntil = 0;
     paint();
     fsmAlign();     /* 歌词是独立一层，进栈当场切 */
     var i = curLyricIndex(); if (lyricLines[i]) scrollLyricTo(lyricLines[i]);
-    toast("↑ 上一句 · ↓ 下一句 · Enter 播放 · ← 返回");
+    toast("↑↓ 上一句/下一句 · 滚轮 浏览 · Enter 播放 · ← 返回");
   }
   var lyricsTimer = null;
   function closeLyricsFull() {
     if (lyricsClosing) return;
     lyricsClosing = true;
+    lyricManualUntil = 0;
     $("#p-lyrics").classList.add("out");        // 先播退场动画，再切回控制栏
     clearTimeout(lyricsTimer);
     lyricsTimer = setTimeout(function () {
@@ -1409,7 +1450,7 @@
     for (var i = 0; i < LYR.length; i++) { if (LYR[i].t <= audio.currentTime + 0.15) idx = i; else break; }
     lyricLines.forEach(function (l, k) { l.classList.toggle("cur", k === idx); });
     var cur = lyricLines[idx];
-    if (cur) scrollLyricTo(cur);
+    if (cur && Date.now() >= lyricManualUntil) scrollLyricTo(cur);
   });
   audio.addEventListener("ended", function () {
     var m = MODES[modeIdx].k;
@@ -3180,6 +3221,15 @@
     var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (scroller.clientHeight || 1080) : 1);
     var delta = (e.deltaY || 0) * unit;
     if (!delta) return;
+
+    /* 全屏歌词：滚轮只上下浏览歌词，不切歌、不改播放进度。
+       必须是歌词层，避免播放页控制栏或待播清单误接管。 */
+    var lyrEl = $("#p-lyrics");
+    if (state.zone === "lyrics" && lyrEl && lyrEl.classList.contains("fullscreen")) {
+      e.preventDefault();
+      lyricWheel(delta);
+      return;
+    }
 
     if (state.mode === "library") {
       var content = e.target.closest && e.target.closest("#l-content");

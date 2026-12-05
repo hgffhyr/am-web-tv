@@ -463,3 +463,13 @@
 - `public/home.html`：`#hSub` 最终文案定为「点击打开」；悬停发声按磁贴名去重，进入新磁贴响一次，同块内移动不重复，离开再进入重新响；`warmAudio()` 不再主动 `suspend()`，避免页面刚加载时 mousemove 无法恢复音频上下文导致第一次悬停没声。
 - 实测（WebView2 实机 1920×1080）：`#hSub=点击打开`，`actx=running`；移入 Apple Music 振荡器 0→1，同块内移动仍 1；移到 Apple TV 增至 2 且焦点切换；离开后重进 Apple Music 增至 3；点击 Apple Music 后 `#appHost.on`、`iframe=/music?embed=1`。
 - 证据：`test-script/shots/tile-hover-final.png`、`tile-click-open-final.png`；脚本 `test-script/tile-hover-final.py`。
+
+## 2026-12-06 当前 全屏歌词滚轮上下浏览
+- 用户要求：歌词界面按滚轮进行歌词上下调节。
+- `public/app.js`：新增 `lyricScroller()`、`lyricMaxScroll()`、`lyricWheel()`；全屏歌词 `#p-lyrics.fullscreen` 接管 wheel，`preventDefault()` 后只平移 `#p-lyrics-inner`，不改 `audio.currentTime`。
+- 歌词滚动改走 `ScrollEngine`（y 轴，response 0.42，damping 1）；创建时清掉 `.inner` 的 CSS transition，避免和引擎逐帧写 transform 叠加拖尾；没有引擎时回退原来的 transform + transition。
+- 滚轮范围 `-lyricMaxScroll()..0`，到顶/到底夹住；手动浏览后 4 秒内暂停自动跟唱，`timeupdate` 仍更新 `.cur`，停手后回到当前句。`jumpLyric/openLyricsFull/closeLyricsFull/renderLyrics` 都会清除手动状态。
+- 打开歌词提示改为「↑↓ 上一句/下一句 · 滚轮 浏览 · Enter 播放 · ← 返回」。
+- 自测（WebView2 1920×1080）：全屏歌词盒 `1920×1080`、`.left opacity=0`；`deltaY=260` 后 `transform` 从 `0` 到 `-259.874px`，反向 `-520` 回到 `-0.126px`；`#p-t0` 不变，未改播放进度。
+- 证据：`test-script/shots/lyric-fullscreen-clean.png`、`lyric-fullscreen-wheel-down.png`、`lyric-fullscreen-wheel-up.png`；脚本 `test-script/lyric-fullscreen-shot.py`。
+- 补充：CDP 真实 `Input.dispatchMouseEvent` 滚轮 0 → -260px → 0，证明不是只有合成事件生效。
