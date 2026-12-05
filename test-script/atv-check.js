@@ -194,9 +194,10 @@ async function waitFor(fn, timeout = 15000, step = 300) {
   await evalJS(`ATV.tab('watch')`);
   await sleep(600);
   const tabs = await evalJS(`({tabs:[...document.querySelectorAll('#tabs .tab')].map(t=>t.dataset.tab),
-    rails:[...document.querySelectorAll('.rail h2')].map(h=>h.textContent), cards:document.querySelectorAll('.rail .card').length})`);
-  ok("顶栏 3 分区且货架为豆瓣电影/剧集", tabs.tabs.length === 3 && !tabs.tabs.includes("store") &&
-    tabs.rails.includes("豆瓣高分电影") && tabs.rails.includes("豆瓣热门剧集") && tabs.cards >= 48, tabs);
+    rails:[...document.querySelectorAll('.rail h2')].map(h=>h.textContent), cards:document.querySelectorAll('.rail .card').length,
+    hero:(document.getElementById('heroKind')||{}).textContent+' '+(document.getElementById('heroMeta')||{}).textContent})`);
+  ok("顶栏 3 分区且货架为电影/剧集", tabs.tabs.length === 3 && !tabs.tabs.includes("store") &&
+    tabs.rails.includes("电影") && tabs.rails.includes("剧集") && tabs.cards >= 48 && !/豆瓣/.test(tabs.hero + tabs.rails.join("")), tabs);
   await shot("atv-real-6-watch");
 
   // 10) 待播

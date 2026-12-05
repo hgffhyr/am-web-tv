@@ -155,6 +155,14 @@
   const searchState = { q: "", items: [], timer: 0, seq: 0, loading: false, submitted: "" };
   let searchRows = [];   // 搜索结果按视觉行分组，供方向键走位
 
+  /* 首页货架只显示内容类型；旧缓存里的「豆瓣高分电影 / 豆瓣热门剧集」也收敛成两个字 */
+  function railTitle(t) {
+    const s = String(t || "");
+    if (/^豆瓣.*电影$/.test(s)) return "电影";
+    if (/^豆瓣.*剧集$/.test(s)) return "剧集";
+    return s;
+  }
+
   function buildRails(tab) {
     const all = CATALOG.items;
     /* 继续观看按最近一次退出播放器的时间倒序；旧数据没有 u 时保持目录顺序 */
@@ -182,7 +190,7 @@
         { title: "我的待播", items: listItems, wide: true, plain: true }
       ];
     } else {
-      rows = homeRows.map((r) => ({ title: r.title, items: r.items, wide: false }));
+      rows = homeRows.map((r) => ({ title: railTitle(r.title), items: r.items, wide: false }));
       if (tab === "watch" && watching.length) rows.unshift({ title: "继续观看", items: watching.slice(0, 8), wide: true });
       if (!rows.length) rows = [{ title: "片源加载失败", items: [] }];
     }
@@ -434,9 +442,9 @@
     $("#heroKey").textContent = it.title;
     $("#heroDesc").textContent = it.desc || it.sub || "";
     $("#heroKind").textContent = it.provider === "douban"
-      ? (it.kind === "series" ? "豆瓣 剧集" : "豆瓣 电影")
+      ? (it.kind === "series" ? "剧集" : "电影")
       : (it.kind === "series" ? "NETFLIX 自制剧" : "NETFLIX 电影");
-    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span><span>${it.provider === "douban" ? (it.kind === "series" ? "豆瓣推荐 · " + (it.eps || "多") + " 集" : "豆瓣推荐") : (it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影")}</span>`;
+    $("#heroMeta").innerHTML = `<span class="badge">${it.tag || (it.kind === "series" ? "剧集" : "电影")}</span>${it.score ? `<span class="score">★ ${it.score}</span>` : ""}<span>${it.year || ""}</span><span>·</span><span>${it.provider === "douban" ? (it.kind === "series" ? "推荐 · " + (it.eps || "多") + " 集" : "推荐") : (it.kind === "series" ? "Netflix 原创 · " + (it.eps || "多") + " 集" : "Netflix 电影")}</span>`;
     const art = $("#heroArt");
     art.style.setProperty("--a1", it.colors[0]);
     art.style.setProperty("--a2", it.colors[1]);

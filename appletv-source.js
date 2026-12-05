@@ -240,8 +240,8 @@ async function buildHome() {
       total: { series: dbTvs.length, movies: dbMovies.length, keke: series.length + movies.length },
       hero: heroPool.map((it) => Object.assign({}, it, { desc: it.desc || it.sub })),
       watch: [
-        { title: "豆瓣高分电影", kind: "movie", items: dbMovies.slice(0, 24) },
-        { title: "豆瓣热门剧集", kind: "series", items: dbTvs.slice(0, 24) }
+        { title: "电影", kind: "movie", items: dbMovies.slice(0, 24) },
+        { title: "剧集", kind: "series", items: dbTvs.slice(0, 24) }
       ].filter((r) => r.items.length),
       // 旧片源目录继续供本地搜索、待播和继续观看使用
       items: series.concat(movies)

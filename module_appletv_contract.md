@@ -28,7 +28,7 @@
 ### 3.1 后端路由（`appletv-source.js`，全部同源、返回 `Access-Control-Allow-Origin: *`）
 | 路由 | 入参 | 返回 |
 | --- | --- | --- |
-| `GET /json/appletv/home` | 无 | `{ok, updated, source:"douban|keke1", total, hero:[5], watch:[{title,items}], items:[...]}`；豆瓣正常时 `watch` 为「豆瓣高分电影 / 豆瓣热门剧集」，`items` 仍保留 keke1 目录供搜索与继续观看 |
+| `GET /json/appletv/home` | 无 | `{ok, updated, source:"douban|keke1", total, hero:[5], watch:[{title,items}], items:[...]}`；豆瓣正常时 `watch` 为「电影 / 剧集」，`items` 仍保留 keke1 目录供搜索与继续观看 |
 | `GET /json/appletv/search?q=<关键词>` | 关键词（≤40 字） | `{ok, data:{q, items:[{id,title,year,kind,sub,tag,score,poster}]}}`，最多 30 条 |
 | `GET /json/appletv/detail?id=<vid>` | 影片 id | `{ok, data:{id,title,year,area,lang,remark,score,desc,actors,director,total,duration,poster,source,eps:[{no,name,url}]}}` |
 | `GET /json/appletv/douban-detail?id=<doubanId>&kind=movie|series&title=&year=` | 豆瓣 id、类型、片名、年份 | 豆瓣详情 + keke1 同名片源；无片源时 `playable:false`、`eps:[]`、`source:"豆瓣推荐 · 旧片源未找到同名同年代条目"` |
@@ -138,10 +138,14 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 
 ### 6.3 主视觉轮播
 1. `HEROES` 取豆瓣推荐前 5 部（电影/剧集混排），服务端已补齐豆瓣简介/评分/海报；9s 自动换一次，播放器或详情打开时暂停轮换。
-2. 豆瓣条目显示「豆瓣 电影/剧集」「豆瓣推荐」，keke1 兜底时仍显示「NETFLIX」；换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
+2. 豆瓣条目不再在主页显示「豆瓣」来源前缀：Hero 类型只显示「电影/剧集」，来源文案为「推荐」；keke1 兜底时仍显示「NETFLIX」；换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十七版：主页去掉豆瓣前缀）
+  - `appletv-source.js` 首页货架标题改为「电影」「剧集」，不再返回「豆瓣高分电影 / 豆瓣热门剧集」
+  - `public/appletv.js` 新增 `railTitle()`，兼容旧缓存里的豆瓣货架标题；Hero 类型改为「电影/剧集」，来源文案改为「推荐」
+  - 实测：WebView2 主页货架 `["继续观看","电影","剧集"]`，Hero/货架均无「豆瓣」；全量 `atv-check` 20/20
 - 2026-12-05（第十六版：搜索改为确定提交）
   - `public/appletv.js` 输入阶段只执行 `searchDraft()`：清空旧结果、提示「输入完成后按确定搜索」，不请求接口
   - `submitSearch()` 由 `OK/Enter` 触发；先本地过滤，再请求 `/json/appletv/search`，最终本地+全站合并去重；请求序号失效旧响应
