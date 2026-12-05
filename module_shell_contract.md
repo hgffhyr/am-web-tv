@@ -80,13 +80,17 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 3. 窗口最小化后可能被 Chromium 置为不可见，`FindAerial()` 因此保留"不可见也算"的兜底，取不可见窗口时需 `RaiseWindow()` 恢复
 4. 后台进程 `SetForegroundWindow` 常被系统忽略，`RaiseWindow()` 采用「恢复 → 置顶再取消置顶 → 附加前台线程 → Alt 兜底」四步
 5. 内核随包分发：`WebView2Runtime\` 被删或损坏时自动回落系统 WebView2 Runtime；两者都没有才会初始化失败（日志 `webview2 init fail`）。升级内核 = 重跑 `tools/fetch-wv2.ps1`（改脚本里的 `$ver`/`$url`）再 `tools/pack-setup.ps1`
-6. 全屏窗口不提供 Esc/F11 退出。默认模式下 **鼠标完全放行**（移动/点击/滚轮/指针可见），仅 Win 键和 F11 仍锁死；退出入口为 **Alt+F4**（关窗后由心跳/窗口监听收尾）、`/quit`，或先按 **Alt+1** 进调试模式再用开始菜单「退出 Aerial TV」
-7. `AerialActive()` 仅用于 Win/F11 键拦截：Aerial 窗口存在 **且 `IsWindowVisible` 为真 且 非 `IsIconic` 且 就是前台窗口**；鼠标不再参与锁定，也不会被 `SetCursorPos` 拽回角落
+6. 全屏窗口不提供 Esc/F11 退出。默认模式下 **鼠标完全放行**（移动/点击/滚轮/指针可见），**Win 键完全交还系统**，仅 F11 仍锁死；退出入口为 **Alt+F4**（关窗后由心跳/窗口监听收尾）、`/quit`，或先按 **Alt+1** 进调试模式再用开始菜单「退出 Aerial TV」
+7. `AerialActive()` 仅用于 F11 键拦截：Aerial 窗口存在 **且 `IsWindowVisible` 为真 且 非 `IsIconic` 且 就是前台窗口**；鼠标和 Win 键不再参与锁定，也不会被 `SetCursorPos` 拽回角落
 8. 不安装全局鼠标钩子；`ShowSystemCursor()` 在启动时确保系统指针可见，`StartCursorGuard()`/`InstallMouseHook()` 仅保留历史实现，不再调用
 9. 跨应用音频：`openTool()` 识别 `Apple TV` / `/appletv.html` 时对驻留音乐 `#appFrame` 的同源 `<audio id="au">` 调用 `pause()`；不销毁音乐实例，回桌面后可手动继续播放。若 iframe 未加载或跨域访问失败则静默跳过，不影响 Apple TV 打开。
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-05 22:40
+  - 恢复 Win 键：`InstallKeyHook()` 只拦截 `F11（0x7A）`，移除 `0x5B/0x5C` 的 Win 键吞键；Win 键交还系统，开始菜单正常打开
+  - `AerialActive()` 继续用于 F11 前台判断；`Alt+1` 调试模式提示同步改为「鼠标与 F11 可用」
+  - `build\AM-TV.exe` 重新编译并覆盖根目录；安装包随包更新
 - 2026-12-05 21:50
   - 取消原生启动器鼠标锁定：移除 `InstallMouseHook()`、启动时 `HideSystemCursor()`/`StartCursorGuard()` 调用；`ShowSystemCursor()` 启动时确保指针可见，`RaiseWindow()` 不再把光标压回右下角
   - 仅保留 Win/F11 键拦截；`Alt+1` 调试模式仍可切换 Win 键放行，但不再改变鼠标可见性

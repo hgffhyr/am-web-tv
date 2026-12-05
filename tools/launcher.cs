@@ -207,7 +207,7 @@ class AMTV
             }
         }
     }
-    // ================= 任务栏图标 + 全屏锁定（F11 / Win 键） =================
+    // ================= 任务栏图标 + 全屏锁定（F11） =================
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc2 cb, IntPtr p);
     delegate bool EnumProc2(IntPtr h, IntPtr p);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -473,8 +473,8 @@ class AMTV
     }
 
     // AM-TV 运行期间：Ctrl+Alt+Tab（任务视图）全局吞掉；
-    // F11、Win 键、鼠标在 Aerial 窗口前台时吞掉
-    // Alt+1 切换调试模式：调试模式下放行鼠标与 Win 键
+    // F11 在 Aerial 窗口前台时吞掉；Win 键完全交还系统，不再拦截
+    // Alt+1 切换调试模式：调试模式下放行鼠标与 F11 键
     static bool ctrlHeld = false;
     static bool altHeld = false;
     static volatile bool debugMode = false;
@@ -486,7 +486,7 @@ class AMTV
     static IntPtr mouseHookId = IntPtr.Zero;
 
     // 只有"Aerial 窗口可见、没最小化、且确实在前台"才算占用状态。
-    // 回 Windows 桌面 / 最小化时一律放行鼠标与 Win 键。
+    // 回 Windows 桌面 / 最小化时一律放行鼠标与键盘拦截。
     static bool AerialActive()
     {
         IntPtr h = aerialHwnd;
@@ -501,7 +501,7 @@ class AMTV
     {
         debugMode = !debugMode;
         Log("debug mode " + (debugMode ? "ON" : "OFF"));
-        DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标可用，Win 键已锁定");
+        DebugToast(debugMode ? "调试模式已开 · 鼠标与 F11 可用" : "调试模式已关 · 鼠标可用，F11 已锁定");
     }
 
     static void InstallKeyHook()
@@ -526,8 +526,8 @@ class AMTV
                     // Alt+1：切换调试模式（按下即触发）
                     if (vk == 0x31 && altHeld && !isUp) { ToggleDebug(); return (IntPtr)1; }
 
-                    bool interesting = vk == 0x7A || vk == 0x5B || vk == 0x5C;
-                    if (interesting && !debugMode && AerialActive()) return (IntPtr)1;
+                    // 只锁 F11；Win 键（0x5B/0x5C）不再进这里，系统菜单正常弹出
+                    if (vk == 0x7A && !debugMode && AerialActive()) return (IntPtr)1;
                 }
                 catch { }
             }
@@ -869,7 +869,7 @@ class AMTV
         OpenAerial();
         StartSplashWatcher();
 
-        // Win 键 / Ctrl+Alt+Tab 锁死（F11 等浏览器快捷键已由 WebView2 设置关掉）
+        // Ctrl+Alt+Tab 锁死（F11 等浏览器快捷键已由 WebView2 设置关掉；Win 键放行）
         StartControlServer();
         InstallKeyHook();
 

@@ -224,3 +224,9 @@
 ## 2026-12-05 22:33 重打资料库悬停焦点版安装包
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `52DADB36514CCD927A4523C1E9F8E0FBC6C1E4FCAA82C64BDB7DC02C712DF664`；payload 内 `public/index.html` 为 `app.js?v=77` / `style.css?v=59`，`public/app.js` 含 `libHoverHoldUntil` 与资料库悬停分支。
+
+## 2026-12-05 22:40 恢复 Win 键
+- `tools/launcher.cs`：`InstallKeyHook()` 只拦截 F11 `0x7A`，移除 Win 键 `0x5B/0x5C` 的吞键；`AerialActive()` 仍用于 F11 前台判断。
+- `Alt+1` 调试提示改为「鼠标与 F11 可用」，注释同步说明 Win 键交还系统。
+- 编译：`csc /target:winexe /debug:full /optimize- /out:build\AM-TV.exe ... tools\launcher.cs`，产物 94,720 字节；停掉旧 `AM-TV.exe` 后覆盖根目录，根目录 SHA-256 `E9828769BEA7CAA3E13167413CE5C53A38A8908CE9FAB5BF93E60307BA135CEE`。
+- 重打安装包：54,002,688 字节，SHA-256 `CE6BC0393876A2818D8D1AC8786208954F75F393D4F2A6A7266E1139C1B8A4EE`；payload 内 `AM-TV.exe` 为 94,720 字节。
