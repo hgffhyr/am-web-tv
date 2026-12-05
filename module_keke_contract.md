@@ -32,8 +32,11 @@
 
 ```
 { name:'可可兔', color:['#4a2f8f','#160a38'], icon:'keke',
-  href:'https://keke2.app', action:'external' }
+  href:'https://keke2.app', action:'external', windowsOnly:true }
 ```
+
+- `windowsOnly:true`：**TV 模式（遥控器模式）里整块隐藏**。原因：TV 模式系统光标是被藏起来的（`ShowCursor(false)`），可可兔是要用鼠标点的网页，放进去只会误按然后卡住。过滤发生在 `apps` 定义之后、`build()`/焦点表之前，用 `splice` 摘掉，后续所有代码自动按过滤后的列表走。
+- TV 模式隐藏口径是用户明确要求；TV 版的可可兔接入"还没弄好，先不管"。
 
 - `action:'external'`：这是本模块新增的第三种 action（原有 `view` / `href`(iframe) / `minimize` 不变）。
 - 磁贴顺序放在「Windows 桌面」之前，`apps[0]` 仍是 Apple Music（不影响默认焦点与既有 e2e）。
@@ -94,5 +97,6 @@ am-open-external|<url>|<显示名>
 
 ## 7. 版本记录
 
+- 2026-12-05：**TV 模式隐藏磁贴（用户口径）**：TV 模式不显示可可兔，只有 Windows 模式才有；`windowsOnly` 标记 + 定义后立即过滤。验证：`keke_tile_test.py` 8/8（Windows 有、TV 无）。
 - 2026-12-05：**窗口形态定稿（用户口径）**：外部站点窗口也做全屏沉浸（无边框铺满 + 前台收任务栏），`Ctrl+W` 关闭；屏保规则同步为"Aerial 主界面在前台且静止才进屏保"。TV 模式下点可可兔的可用性问题按用户口径**不处理**；DRM/付费片源不可播按用户口径**不处理**。
 - 2026-12-05：初版。名称按用户更正为「可可兔」（keke2.app，视频站）；磁贴 + `action:'external'` + 宿主独立窗口顶层跳转；站点 301 到 `www.keke1.app`，白名单两个域都放；不动 `server.js`、不动 main。验证：`test-script/keke_tile_test.py` 6/6，`e2e_cdp.py` 24/24，`win_input_test.py` 22/22。

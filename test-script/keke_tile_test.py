@@ -83,6 +83,13 @@ check("发出了 am-open-external", c.ev("(window.__sent||[])[0]"), ok=lambda v:
 check("URL 是 https://keke2.app", c.ev("(window.__sent||[])[0]"), ok=lambda v: isinstance(v, str) and "keke2.app" in v)
 check("没有内嵌打开应用壳", c.ev("document.getElementById('appHost').classList.contains('on')"), False)
 
+print("[3] TV 模式下整块隐藏")
+c.goto(BASE + "/?input=tv")
+time.sleep(1.2)
+tv_names = c.ev("[].map.call(document.querySelectorAll('.tile'),function(t){return t.dataset.name})")
+check("TV 模式没有可可兔", tv_names, ok=lambda v: isinstance(v, list) and "可可兔" not in v)
+check("TV 模式还有其他磁贴", tv_names, ok=lambda v: isinstance(v, list) and len(v) >= 3)
+
 print("")
 print("通过 %d 项，失败 %d 项" % (len(OK), len(FAIL)))
 if FAIL:

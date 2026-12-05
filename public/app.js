@@ -3528,6 +3528,10 @@
   addEventListener("message", function (e) {
     var d = e.data || {};
     if (d && d.type === "am-toggle-play") { try { togglePlay(); } catch (err) {} }
+    /* 桌面开了外部站点（可可兔这类全屏网页）：先把音乐停住，别两个声音打架 */
+    if (d && d.type === "am-pause") {
+      try { if (audio && !audio.paused) { audio.pause(); paint(); } } catch (err) {}
+    }
   });
 
   if (IM && IM.isWindows()) {

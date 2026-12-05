@@ -135,6 +135,7 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 - 不做：hover 额外动效（焦点环即 hover 反馈）、系统右键菜单、托盘、文本选择放开、Tab 焦点改造。
 - 发布：**独立安装包，不覆盖 TV 版**（用户口径）。命名 `AerialTV-Orange-Setup_v1.1.0_<yyyy-mm-dd>_app<nn>-css<nn>.exe`；安装目录与快捷方式带 Orange（建议 `AerialTV-Orange` / 「Aerial TV Orange」）；窗口标题已带 `Aerial TV Orange`。
   - 两版**可以并存安装，但不能同时运行**：单实例互斥 + 都用 8787/3000/8788 端口，同时开会抢同一套服务。要同时运行必须给 orange 换端口组（`server.js` 支持 `AM_PORT`，`launcher.cs` 的 `PortWeb/PortApi/8788` 是常量）——这是共享配置改动，需要单独确认后再动。
+- 双模式应用可见性：`apps` 支持 `windowsOnly`，TV 模式下整块摘掉（当前只有「可可兔」）。
 - 提交纪律：所有改动只进 `feature/aerial-for-windows-orange`，**main 一律不碰**；小步提交，代码与契约同一次提交。
 
 ## 4. 全局变量

@@ -961,10 +961,19 @@ const apps = [
   { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', view:'network' },
   { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', view:'remote' },
   // action:'external' = 不内嵌，交宿主开独立窗口做顶层跳转（对方有反嵌 / X-Frame-Options 也能正常打开）
-  { name:'可可兔', color:['#4a2f8f','#160a38'], icon:'keke', href:'https://keke2.app', action:'external' },
+  // windowsOnly：TV 模式（遥控器）里整块隐藏——那时光标是藏起来的，进去点不了任何东西
+  { name:'可可兔', color:['#4a2f8f','#160a38'], icon:'keke', href:'https://keke2.app', action:'external', windowsOnly:true },
   // action:'minimize' = 把自己这个全屏窗口收进任务栏，露出 Windows 桌面
   { name:'Windows 桌面', color:['#5a6b8c','#1b2233'], icon:'desktop', action:'minimize' }
 ];
+
+/* TV 模式下把只有 Windows 模式才能用的应用整块摘掉（可可兔：网页要用鼠标点，
+   TV 模式光标是藏着的，放进去只会误按）。必须在 build/焦点表之前动手，后面一律按过滤后的列表走。 */
+(function(){
+  const win = !window.InputMode || InputMode.isWindows();
+  if (win) return;
+  for (let i = apps.length - 1; i >= 0; i--) { if (apps[i].windowsOnly) apps.splice(i, 1); }
+})();
 
 /* ===== 文件夹 / 改名 / 图标库（存在 localStorage，手机整理也会写） ===== */
 const FOLDER_NAME = '系统应用';
@@ -2004,9 +2013,14 @@ let driftTimer = null, saverTimer = null;
 /* "Aerial 主界面是不是真的在台前"：窗口没焦点（被别的窗口压着 / 最小化）或页面不可见，
    都不算。屏保只在主界面静止时才会来，别的软件在前台一律不进屏保。 */
 function aerialFront(){
+  if (anyAppOn()) return false;
+  /* 只有 Windows 模式才用"窗口有没有焦点"来判：TV 版是遥控器场景，窗口焦点本来就不稳定，
+     套上这条会让屏保永远等不到（回归）。TV 模式维持原来的时钟口径。 */
+  const win = !window.InputMode || InputMode.isWindows();
+  if (!win) return true;
   if (document.hidden) return false;
   try { if (document.hasFocus && !document.hasFocus()) return false; } catch(e){}
-  return !anyAppOn();
+  return true;
 }
 
 function scheduleIdle(){
@@ -2017,7 +2031,7 @@ function scheduleIdle(){
   // 只是"顺延自己这一条计时器"，不能整体重排，否则屏保永远等不到时间。
   (function armDrift(){
     driftTimer = setTimeout(()=>{
-      if (appOn() || (document.hasFocus && !document.hasFocus())) { armDrift(); return; }
+      if (appOn() || !aerialFront()) { armDrift(); return; }
       const tv = document.getElementById('tv');
       if (tv.classList.contains('gridmode')) return;
       tv.classList.add('wallDrift'); tv.classList.remove('wallHold'); wallDrifting = true;
@@ -2767,6 +2781,11 @@ function openApp(name){
    没有宿主（纯浏览器调试）就开新标签页，行为一致，只是没有"Aerial 里那个窗口"的壳。 */
 function openExternal(url, name){
   if (!url) { showHint('「' + name + '」还没有配置地址'); return; }
+  /* 后台在放歌就先停住：外部站点是独立窗口，两边声音会叠在一起 */
+  try{
+    const fr = document.getElementById('appFrame');
+    if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type:'am-pause' }, '*');
+  }catch(e){}
   try{
     if (window.chrome && window.chrome.webview && chrome.webview.postMessage){
       /* 纯字符串协议（宿主侧不用引 JSON 库）：am-open-external|<url>|<显示名> */
