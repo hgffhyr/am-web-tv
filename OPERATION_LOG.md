@@ -350,3 +350,4 @@
 - 自测（本地 8787，项目根 `AM-TV.exe` + VBS 启动）：`/` 200、`/arrange.html` 200、`/apps.json` 200；`/remote.html` 404、`/netflix.html` 404、`/json/remote/keys` 404；手机入口 `/r/2n8a68yw/` 200 且返回 arrange 页；apps = Apple Music / Apple TV / 网络 / Windows 桌面。
 - 桌面 `Aerial TV.lnk` 已从安装版 `%LOCALAPPDATA%\Programs\AM-TV\AM-TV.exe` 改为 `wscript.exe "...\am-web-tv\launch-aerial.vbs"`，工作目录项目根，图标 `app.ico`；双击直接跑本地代码。
 - 未做：未重打安装包；安装目录仍是旧版，验证时需注意不要误开旧快捷方式。
+- Git：已提交 `f9b4971 feat(shell): 清理影视与手机遥控器并切换本地调试入口`（feature/apple-tv）；`origin` 是本机 bundle 不能 push，GitHub `https://github.com/hgffhyr/am-web-tv.git` 连接被重置，云端未推送。
