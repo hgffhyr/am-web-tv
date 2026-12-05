@@ -2707,7 +2707,11 @@ function openMusic(){
   // 用 iframe 驻留：回桌面只隐藏不卸载，音乐继续播放
   const host = document.getElementById('appHost');
   const fr = document.getElementById('appFrame');
-  const first = !fr.getAttribute('src');
+  /* appFrame 是音乐驻留槽，不能被别的应用占住：如果当前 src 不是 /music
+     （调试/异常状态可能是 Apple TV），必须重新载入音乐，否则点音乐还是旧应用。 */
+  const curSrc = fr.getAttribute('src') || '';
+  const onMusic = /\/music(?:[?#]|$)/.test(curSrc);
+  const first = !curSrc || !onMusic;
   appHostPrepare(host);
   if (first){
     /* 第一次进：等音乐页自己报"首帧画完了"（/music 那边 postMessage('am-ready')），

@@ -157,3 +157,9 @@
 - 需求：把封面放进详情右上区域；第一版 `right:4.2vw` 后用户反馈太靠右。
 - 实现：`appletv.html` 增加 `#dPoster > #dPosterImg`，`paintDetail()` 写入 `it.poster`；CSS 从 `right:4.2vw` 内收到 `right:9.5vw`，`top:14vh`、`width:16vw`、`aspect-ratio:2/3`，圆角 + 1px 描边 + 投影；1280px 以下 `right:8vw`、`width:18vw`。
 - 自测：1920×1080 下封面矩形 `[1430,151,307,461]`，距右边缘 183px，不碰右上关闭按钮；`atv-check` 新增封面挂载用例，26/26 通过。截图 `test-script/shots/atv-detail-poster-left.png`。
+## 2026-12-05 21:16 修复 TV 回桌面后点音乐仍进 TV
+
+- 根因：`openMusic()` 只用 `appFrame` 是否有 `src` 判断“音乐已加载”；如果驻留槽被 `/appletv.html` 占住，会直接 `appHostShow()`，于是点音乐仍显示 TV。
+- 修复：`openMusic()` 校验当前 `src` 必须是 `/music`（含 `?embed=1`）；不是则重置 `fr.src='/music?embed=1'`，重新走首帧等待。
+- 自测：live WebView2 先把 `appFrame` 强制设为 `/appletv.html`，调用 `openMusic()` 后路径恢复 `/music`；正常 `openApp('Apple TV') → backHome() → openApp('Apple Music')` 也恢复 `/music`，`toolFrame` 已移除。
+- 截图：`test-script/shots/shell-tv-back-music.png`。
