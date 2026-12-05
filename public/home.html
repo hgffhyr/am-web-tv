@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
-<!-- 视图模块（网络/遥控器）的 css 不在这里预置：由 /views/loader.js 按需注入，
+<!-- 视图模块（网络）的 css 不在这里预置：由 /views/loader.js 按需注入，
      首屏不再多下 4 个文件。加新模块只需写 views/<name>.js|css + index.json 一行 -->
 <style>
   :root{
@@ -838,10 +838,6 @@ addEventListener('keydown', function (e) {
         <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg></div>
         <span>网络</span>
       </div>
-      <div class="ccBtn" data-act="settings" data-focus="set">
-        <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm0 2.1a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zM10.7 2.4h2.6l.35 2.02c.55.16 1.07.37 1.55.63l1.62-1.25 1.84 1.84-1.25 1.62c.26.48.47 1 .63 1.55l2.02.35v2.6l-2.02.35c-.16.55-.37 1.07-.63 1.55l1.25 1.62-1.84 1.84-1.62-1.25c-.48.26-1 .47-1.55.63l-.35 2.02h-2.6l-.35-2.02a7.6 7.6 0 0 1-1.55-.63l-1.62 1.25-1.84-1.84 1.25-1.62a7.6 7.6 0 0 1-.63-1.55l-2.02-.35v-2.6l2.02-.35c.16-.55.37-1.07.63-1.55L4.36 6.24 6.2 4.4l1.62 1.25c.48-.26 1-.47 1.55-.63l.35-2.02z"/></svg></div>
-        <span>设置</span>
-      </div>
     </div>
 
     <div class="ccSlider" data-act="volume" data-focus="vol">
@@ -964,10 +960,8 @@ addEventListener('keydown', function (e) {
 const apps = [
   { name:'Apple Music', color:['#ff2d55','#8b0f2e'], icon:'music', href:'/music?embed=1' },
   { name:'Apple TV', color:['#2c2c2e','#0b0b0d'], icon:'appletv', href:'/appletv.html' },
-  { name:'影视', color:['#e50914','#5c0308'], icon:'netflix', href:'/netflix.html' },
   // view: 在主页内部挂载（同一个 document），没有 view 的才走 iframe
   { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', view:'network' },
-  { name:'遥控器', color:['#2fb3a8','#0e5f58'], icon:'remote', view:'remote' },
   // action:'minimize' = 把自己这个全屏窗口收进任务栏，露出 Windows 桌面
   { name:'Windows 桌面', color:['#5a6b8c','#1b2233'], icon:'desktop', action:'minimize' }
 ];
@@ -1483,7 +1477,7 @@ fetch('/json/net/status').then(r => r.json()).then(d => {
 let ccOpen = false, ccIdx = 0, ccClosing = false;
 let ccVol = 14, ccVolMute = false, ccVolTimer = null;
 const CC_ROWS = [
-  { type:'btnRow' },                      // 两个圆钮：网络 / 设置
+  { type:'btnRow' },                      // 圆钮：网络
   { type:'slider', key:'vol' },           // 系统音量（真改电脑音量）
   { type:'wide' }
 ];
@@ -1580,7 +1574,6 @@ function ccAct(){
   const row = CC_ROWS[ccIdx];
   if (row.type === 'btnRow'){
     if (ccBtnIdx === 0){ sndSelect(); closeCC(); openView('network', '网络'); return; }   // 网络
-    if (ccBtnIdx === 1){ sndSelect(); closeCC(); openView('remote', '遥控器'); return; }   // 设置 → 遥控器/按键
   } else if (row.type === 'wide'){
     sndSelect(); openPers();
   }
@@ -2184,7 +2177,7 @@ FSM.define('home', {
   }
 });
 
-/* 控制中心：两个圆钮 + 音量条 + 个性化入口，上下左右都按几何走 */
+/* 控制中心：网络圆钮 + 音量条 + 个性化入口，上下左右都按几何走 */
 FSM.define('cc', {
   page: 'home',
   grid: true,
@@ -2194,7 +2187,6 @@ FSM.define('cc', {
   axis: 'value',           // 左右先问 onKey：音量条上是调值，不是移动
   onEnter: (n, prev) => {
     if (n.id === 'net'){ ccIdx = 0; ccBtnIdx = 0; }
-    else if (n.id === 'set'){ ccIdx = 0; ccBtnIdx = 1; }
     else if (n.id === 'vol'){ ccIdx = 1; }
     else { ccIdx = 2; }
     ccPaint();
@@ -2207,7 +2199,7 @@ FSM.define('cc', {
     if (a === 'left' || a === 'right'){
       const d = a === 'right' ? 1 : -1;
       if (CC_ROWS[ccIdx].type === 'slider'){ ccVolumeSet(ccVol + d * 5, true); sndMove(); return true; }
-      return false;        // 圆钮左右交给几何导航（跟原来一样在两个按钮间循环）
+      return false;        // 圆钮左右交给几何导航（只有网络一个圆钮，到边上会回弹）
     }
     if (a === 'ok'){ ccAct(); return true; }
     if (a === 'back'){ closeCC(); return true; }
@@ -2364,7 +2356,7 @@ addEventListener('keydown', e => {
     return;
   }
 
-  /* 主页内视图（网络/遥控器）自己处理按键：它挂在 document 捕获阶段，
+  /* 主页内视图（网络）自己处理按键：它挂在 document 捕获阶段，
      先于这里执行；这里直接让路，避免同一次按键被桌面再消化一遍 */
   if (viewOpen()) return;
 
@@ -2377,7 +2369,7 @@ addEventListener('keydown', e => {
     return;
   }
 
-  /* 应用在前台（音乐 / 影视）时桌面不抢键：
+  /* 应用在前台（音乐 / Apple TV）时桌面不抢键：
      正常情况焦点在 iframe 里，桌面收不到；这里是焦点丢了的兜底，
      把键还回应用，而不是让背后的磁贴跟着乱动 */
   const _host = document.getElementById('appHost');
@@ -2447,7 +2439,7 @@ addEventListener('keyup', e => {
   /* 屏保唤醒的那一下：keydown 里屏保已经关了，这里再判 saverOpen 已经来不及 */
   if (saverDismissAt && performance.now() - saverDismissAt < SAVER_WAKE_GUARD) return;
   if (ccOpen || menuOpen || persOpen || MUSIC.open || moveMode || saverOpen || folderOpen || iconsOpen || phoneOpen) return;
-  /* 视图（网络/遥控器）开着自己处理 Enter —— 但 keydown 阶段 ccAct 可能刚把控制中心关掉，
+  /* 视图（网络）开着自己处理 Enter —— 但 keydown 阶段 ccAct 可能刚把控制中心关掉，
      到这里 ccOpen 已经是 false，如果不挡就会顺手把焦点磁贴的应用（音乐）也开起来。
      应用 iframe 在前台同理。 */
   if (viewOpen()) return;
@@ -3067,7 +3059,7 @@ function backHome(){
   showHint('回到桌面');
   window.focus();
   scheduleIdle();   // 从应用回来后重新计时，别让屏保立刻又冒出来
-  // 影视这类 iframe 用完即弃，但别在这一帧里销毁：拆文档很贵，
+  // Apple TV 这类 iframe 用完即弃，但别在这一帧里销毁：拆文档很贵，
   // 会和桌面的首帧抢主线程，表现就是"退回桌面卡一下"
   const tf = document.getElementById('toolFrame');
   if (tf){
@@ -3146,12 +3138,12 @@ if (location.hash === '#music'){   // 仅在预览时展示本地 mock，不跳�
      这样第一次点「网络」不用现场等加载（实测能省 ~400ms 主线程） */
   ViewLoader.manifest().then(m => Object.keys(m).forEach(k => ViewLoader.ensure(k).catch(() => {})));
 });
-// 旧链接兼容：/network.html、/remote-control.html 会跳到这里并自动打开对应视图
+// 旧链接兼容：/network.html 会跳到这里并自动打开网络视图
 const openQ = new URLSearchParams(location.search).get('open');
 if (openQ){
   setTimeout(()=>{
     const a = apps.find(x => x.view === openQ);
-    openView(openQ, a ? a.name : openQ);
+    if (a) openView(openQ, a.name);
   }, 120);
 }
 </script>

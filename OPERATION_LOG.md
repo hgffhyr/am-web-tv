@@ -330,3 +330,13 @@
 - 51.5 MB，SHA-256 `2F3A04EBFFF286AC1E9C166B6062249F8B3A35AD005F16FC1B9F83770940E34C`；payload 含 `app.js?v=83` 与 `libHoverAt()`。
 - 覆盖安装并重启后实机 WebView2 复测（1920×1080，8787，156 张专辑）：初始焦点仍 `lcat on focus`；鼠标移到第二排第 2 张（data-li=6）后焦点到 `lcard`，`#l-grid` transform 保持 `translate(0px, 0px)`，无异常。
 - 证据：`test-script/shots/lib-hover-focus-live.png`。
+## 2026-12-06 01:05 删除遥控器功能和「影视」App
+- 需求：删除 Aerial 的遥控器功能，删除叫「影视」的应用。
+- `public/home.html`：`apps` 删除「影视」「遥控器」两项，桌面剩 Apple Music / Apple TV / 网络 / Windows 桌面；控制中心删除「设置」圆钮，只保留网络、音量、个性化。
+- `public/home.html`：删掉 `ccAct()` 的 `openView('remote')` 分支与 FSM `cc` 的 `set` 节点；`open=remote` 旧参数不再兜底打开不存在的视图。
+- `public/apps.json`：同步删除「影视」「遥控器」。
+- `public/views/index.json`：移除 `remote` 模块；删除 `public/views/remote.js`、`public/views/remote.css`。
+- `public/remote-control.html`：旧地址不再打开遥控器，直接 `location.replace('/')` 回主页。
+- README / `module_focus_contract.md` / `module_shell_contract.md` 同步移除遥控器视图描述。
+- 自测（1920×1080 headless，dev 8791）：`apps` = `Apple Music|Apple TV|网络|Windows 桌面`；首页 4 个磁贴；`views/index.json` 只剩 network；控制中心 `.ccBtn` 数量 1、标签仅「网络」；控制台 0 未捕获异常。
+- 证据：`test-script/shots/home-removed-apps.png`、`home-cc-no-remote.png`。

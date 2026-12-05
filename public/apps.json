@@ -2,8 +2,6 @@
   "apps": [
     { "name": "Apple Music", "color": ["#ff2d55", "#8b0f2e"], "icon": "music", "href": "/music?embed=1" },
     { "name": "Apple TV", "color": ["#2c2c2e", "#0b0b0d"], "icon": "appletv", "href": "/appletv.html" },
-    { "name": "影视", "color": ["#e50914", "#5c0308"], "icon": "netflix", "href": "/netflix.html" },
-    { "name": "网络", "color": ["#3f7dfd", "#1a2a6b"], "icon": "wifi", "href": "/network.html" },
-    { "name": "遥控器", "color": ["#2fb3a8", "#0e5f58"], "icon": "remote", "href": "/remote-control.html" }
+    { "name": "网络", "color": ["#3f7dfd", "#1a2a6b"], "icon": "wifi", "href": "/network.html" }
   ]
 }

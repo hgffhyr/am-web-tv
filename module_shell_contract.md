@@ -87,6 +87,10 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 01:05
+  - Aerial 桌面 `apps` 删除「影视」「遥控器」：剩 Apple Music / Apple TV / 网络 / Windows 桌面，`public/apps.json` 同步
+  - 控制中心删除「设置」圆钮，遥控器视图从 `views/index.json` 移除并删除 `views/remote.js/css`；`/remote-control.html` 只回主页
+  - `home.html` 的 `open=remote` 兼容入口不再兜底打开不存在的视图
 - 2026-12-05 22:40
   - 恢复 Win 键：`InstallKeyHook()` 只拦截 `F11（0x7A）`，移除 `0x5B/0x5C` 的 Win 键吞键；Win 键交还系统，开始菜单正常打开
   - `AerialActive()` 继续用于 F11 前台判断；`Alt+1` 调试模式提示同步改为「鼠标与 F11 可用」

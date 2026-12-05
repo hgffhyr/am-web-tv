@@ -63,18 +63,18 @@
 - 独立页面走 `#toolFrame`，关掉即销毁，下次重进是新的；
 - **设置类页面走视图（`view`）**：不新建文档、不新建壁纸层，直接盖在主界面上。
 
-打开方式由 `apps` 里的 `view` 字段决定：有 `view:'network'|'remote'` 就走视图，否则看 `href`。
+打开方式由 `apps` 里的 `view` 字段决定：有 `view:'network'` 就走视图，否则看 `href`。
 
 ## 设置是"盖在主界面上的一块玻璃"（视图层）
 
-早期网络/遥控器是各自独立的 `network.html`、`remote-control.html`，各带一份自己的 `.wall`。后果是：进出设置会重新加载壁纸，冷启动时先画默认的 `/wall.png` 再换成用户的图——看起来就是"返回桌面时闪一下别的壁纸"。根因不是解码也不是屏保，是**两个文档各自画壁纸**。
+早期网络是独立的 `network.html`，带一份自己的 `.wall`。后果是：进出设置会重新加载壁纸，冷启动时先画默认的 `/wall.png` 再换成用户的图——看起来就是"返回桌面时闪一下别的壁纸"。根因不是解码也不是屏保，是**文档自己画壁纸**。
 
 现在合成一个文档：
 
 - `#view` 盖在 `#tv` 上面，里面是 `.panel`（圆角面板）+ `.glass`（同一张壁纸放大后静态模糊）+ `.coat`（高光/压暗涂层）+ `.viewRoot`（模块挂载点）。
 - 玻璃**不用 `backdrop-filter`**：铺满整屏的实时背景采样在这台机器上会把主线程按住十几秒（控制中心当初 `blur(50px)` 也是这个毛病，CDP 求值直接超时）。改成"面板里放一份壁纸、静态模糊一次"，观感一样，只栅格化一次。
 - 每个设置页是一个模块：`public/views/<name>.js` 导出 `V.mount(root)` / `V.unmount()`，样式在 `public/views/<name>.css` 里整体嵌在 `#view[data-v="<name>"]` 下面，避免和主页的 `.card`/`#head` 撞车。
-- 旧的 `/network.html`、`/remote-control.html` 只留一句 `location.replace('/home.html?open=...')` 当跳板，老书签不会 404。
+- 旧的 `/network.html` 仍留一句 `location.replace('/home.html?open=network')` 当跳板；`/remote-control.html` 已随遥控器功能移除，只回主页。
 
 ### 视图模块契约（加新模块只看这一节）
 

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>遥控器 · Aerial</title>
+<title>Aerial</title>
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
@@ -14,8 +14,8 @@
   .t{ font-size:15px; color:rgba(255,255,255,.6); }
 </style>
 <script>
-  /* 遥控器页也已经并进主界面，这里只是旧地址的跳板 */
-  location.replace('/home.html?open=remote' + (location.hash || ''));
+  /* 旧地址只回主页；遥控器功能已移除 */
+  location.replace('/');
 </script>
 <script>
 /* 全屏壳里不许 F11 把全屏弹掉（浏览器 kiosk 已经在底层挡了，这里再挡一道，
@@ -25,5 +25,5 @@ addEventListener('keydown', function (e) {
 }, true);
 </script>
 </head>
-<body><div class="t">正在打开「遥控器」…</div></body>
+<body><div class="t">正在返回主屏幕…</div></body>
 </html>
