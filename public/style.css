@@ -581,7 +581,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #toast.err.on{opacity:1}
 /* 右上角返回：只有非主页才出现。圆形毛玻璃 + 细描边，参照 Apple 的系统返回按钮 */
 #backBtn{
-  position:absolute;top:38px;right:36px;width:52px;height:52px;border-radius:50%;
+  position:absolute;top:34px;right:96px;width:52px;height:52px;border-radius:50%;
   display:grid;place-items:center;z-index:90;color:#fff;cursor:pointer;
   background:rgba(255,255,255,.11);
   border:1px solid rgba(255,255,255,.18);
@@ -595,7 +595,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #backBtn.on{opacity:1;visibility:visible;pointer-events:auto;transform:none}
 #backBtn:hover{background:rgba(255,255,255,.18);transform:scale(1.04)}
 #backBtn:active{background:rgba(255,255,255,.26);transform:scale(.92)}
-#backBtn svg{width:24px;height:24px;display:block;margin-left:-2px}
+#backBtn svg{width:38px;height:38px;display:block;margin-left:0}
 #backBtn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 8px 24px rgba(0,0,0,.3)}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--dim);letter-spacing:.1em}
 #hint{position:absolute;right:96px;bottom:26px;font-size:13px;color:rgba(255,255,255,.24);text-align:right;line-height:1.7;pointer-events:none}

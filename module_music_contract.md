@@ -148,8 +148,17 @@
 - 播放页仍由 `#stage.playing #top{display:none}` 隐藏顶栏，主页键不进入播放页；主页根态不显示返回按钮，主页键承担回 Aerial 的出口。
 - 版本：`app.js?v=82`、`style.css?v=61`；证据：`test-script/shots/home-icon-music.png`。
 
+## 6.14 返回按钮图标与右上角安全区位置（2026-12-06 00:15 补）
+- `#backBtn` 内层图标从左向 chevron 换成 U 形回转箭头：两条 `stroke` 路径，`stroke-width:2.4`、圆角端点，视觉与用户给的参考图一致；图标 38×38，放在 52px 圆形毛玻璃按钮内，普通态白色描边、悬停/焦点沿用原反馈。
+- 按钮位置从 `top:38px;right:36px` 调整为 `top:34px;right:96px`，水平右缘正好落在音乐页 5vw 安全区，和用户标注的红色落点对齐；仍对所有非主页根态统一生效（资料库/详情/播放页/搜索/播放列表/账号/菜单/退出确认）。
+- 行为不变：点击/Enter 仍走 `goBack()`，按层级回退；`syncBackBtn()` 控制显隐。
+- 版本：`style.css?v=62`；`app.js?v=82` 不变。证据：`test-script/shots/back-final.png`。
+
 ## 7. 版本记录
-- 2026-12-05 23:55
+- 2026-12-06 00:15
+  - 右上角返回按钮换成 U 形回转箭头（圆圈外框保留），图标加到 38×38、线宽 2.4
+  - 位置由 right:36 改为 right:96、top:34，落到 5vw 安全区，和参考图红框对齐
+  - 版本 `style.css?v=62`；证据见 §6.14
   - 音乐主页右上角胶囊新增最右 home 图标，点击回 Aerial；原「播放列表 / 继续播放 / 账号」胶囊整体左移
   - 键盘焦点行自动收进 `#tab-home`，Enter 与鼠标点击共用 `goHomeSoft()`
   - 版本 `app.js?v=82`、`style.css?v=61`；证据见 §6.13

@@ -305,3 +305,10 @@
 - 已停掉旧 `AM-TV.exe` 与安装目录 node 服务，`/silent /nolaunch` 覆盖安装到 `%LOCALAPPDATA%\Programs\AM-TV`；安装目录 `appletv.css` 与项目源文件 SHA-256 一致。
 - 实机 WebView2 复测（1920×1080，8787）：音乐页 35 张卡片，`#tab-home` 64×60、右侧胶囊从 x≈1396 左移到 x≈1322，点击回 Aerial；TV `#navHome` 81×45、x≈1778，点击回 Aerial；均无控制台异常。
 - 证据：`test-script/shots/home-icon-music-live2.png`、`home-icon-tv-live2.png`。
+## 2026-12-06 00:15 返回按钮换 U 形图标并对齐安全区
+- 需求：右上角返回按钮保留外面圆圈，里面换成参考图的 U 形回转箭头；位置对齐用户标注的红框。
+- `public/index.html`：`#backBtn` 内层 SVG 由左向 chevron 改为两条 U 形回转路径，`stroke-width:2.4`、圆形端点；按钮仍为 `role=button`，点击逻辑不动。
+- `public/style.css`：`#backBtn` 从 `top:38px;right:36px` 改为 `top:34px;right:96px`；图标从 24px 放大到 38px，圆形 52px 毛玻璃底、悬停/焦点样式保持不变。
+- 落点：1920×1080 下 `#backBtn` rect 为 x1772、y34、52×52，右缘距屏幕 96px，正好对齐用户参考图红框。
+- 自测：资料库页按钮 `on`，点击后资料库关闭、`#backBtn` 隐藏；`node --check public/app.js` 无需变更（本次未改 JS）。
+- 版本：`style.css?v=62`；证据：`test-script/shots/back-final.png`、`back-new-icon4-crop.png`。
