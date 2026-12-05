@@ -110,12 +110,13 @@
 ### 网络/蓝牙视图的行为约定
 
 - 进来**焦点就在右边列表**（`zone='list'`），不是停在左栏；左栏只是分区指示。
-- 列表第一张永远是**当前已连接的那条**（`.card.pin`，`position:sticky` 吸顶、绿色调、带"已连接"标签），Enter 只提示、**不会去重连**，避免误把工作网络切掉。
+- 左栏分区叫「Wi-Fi/有线」；标题下的总状态按**任意一路**判断：Wi-Fi 已连接或物理以太网口有 IPv4，就显示「已连接到 …」并给左栏挂「已连」，有线只在详情里展开，不混进 Wi-Fi 列表。
+- Wi-Fi 已连接时，列表第一张是当前 Wi-Fi（`.card.pin`，`position:sticky` 吸顶、绿色调、带"已连接"标签），Enter 只提示、**不会去重连**，避免误把工作网络切掉。
 - 扫描期间列表末尾挂一行 `.card.scan`（转圈 + "正在搜索附近的网络…"）。它**不带 `data-i`**、不参与索引；没有可选项时选中框就画在这行上，所以按键始终有反馈。
 - 左栏 ↑↓ **直接换分区**（不按 Enter），数据不在才去取（`WIFI.status` / `WIFI.nets` 有就复用，不重扫）。
 - 索引只有一个来源：`items()`。渲染和 Enter 都读它，不会再出现"看到 13 张、索引对不上"。
-- 连接状态、扫描列表、蓝牙设备在 Aerial 启动时预取进 `sessionStorage['amNetStatus' / 'amNetNets' / 'amBtDevices']`（120s）：控制中心一打开第一帧就把「已连接」置顶，其余设备排在下面，不用等 netsh 的 0.6~2s。
-- 服务端 `/json/net/status` 两次 netsh **并行**跑 + 2 秒内存缓存（`?fresh=1` 绕过），冷 598ms → 热 8ms。
+- 连接状态、扫描列表、蓝牙设备在 Aerial 启动时预取进 `sessionStorage['amNetStatus' / 'amNetNets' / 'amBtDevices']`（120s）：`amNetStatus` 同时含 `wifi` 和 `ethernet`，控制中心一打开第一帧就能判断「Wi-Fi/有线」总状态，不用等 netsh 的 0.6~2s。
+- 服务端 `/json/net/status` 两次 netsh **并行**跑，并附带 `ethernet`（物理以太网口、排除 Wi-Fi/VPN/虚拟网卡）+ 2 秒内存缓存（`?fresh=1` 绕过），冷 598ms → 热 8ms。
 
 ### 详情分区：一屏放不下就滚
 

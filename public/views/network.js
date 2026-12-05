@@ -29,7 +29,7 @@
     <div id="rail">
       <div class="railItem" data-sec="wifi">
         <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
-        <span>Wi-Fi</span><span class="badge" id="railWifi"></span>
+        <span>Wi-Fi/有线</span><span class="badge" id="railWifi"></span>
       </div>
       <div class="railItem" data-sec="bt">
         <svg viewBox="0 0 24 24"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg>
@@ -93,9 +93,16 @@
   /* ================= 状态 ================= */
   let SEC = 'wifi', zone = 'rail', railIdx = 0, listIdx = 0;
   let WIFI = { status: null, nets: [], loading: false };
+  let ETH = null;
   let BT = { devices: [], loading: false };
   let busy = '';
   let RAIL = [];
+
+  /* 顶部「Wi-Fi/有线」的“已连接”以任意一路为准：Wi-Fi 已连接，或物理以太网口有 IPv4。
+     列表仍按 Wi-Fi 分区展示；有线只参与总状态和详情。 */
+  const wifiOn = () => /^connected\b/i.test(String((WIFI.status && WIFI.status.state) || ''));
+  const ethOn = () => !!(ETH && ETH.connected);
+  const anyOn = () => wifiOn() || ethOn();
 
   /* ================= 渲染 ================= */
   function renderRail() {
@@ -185,10 +192,14 @@
 
   function renderInfo() {
     const w = WIFI.status || {};
+    const e = ETH || {};
     const row = (k, v) => '<b>' + k + '</b><span>' + esc(v == null || v === '' ? '—' : v) + '</span>';
     return '<div class="kv">'
       + row('无线网卡', w.desc || '未检测到')
-      + row('连接状态', /^connected\b/i.test(w.state || '') ? '已连接' : (w.state || '未连接'))
+      + row('Wi-Fi 状态', wifiOn() ? '已连接' : (w.state === 'disconnected' ? '未连接' : (w.state || '未连接')))
+      + row('有线网络', e.connected
+        ? '已连接 · ' + (e.name || '以太网') + (e.address ? ' · ' + e.address : '')
+        : (e.present ? '未连接' : '未检测到'))
       + row('当前网络', w.ssid || '—')
       + row('接入点', w.bssid || '—')
       + row('加密方式', w.auth || '—')
@@ -306,15 +317,16 @@
     keepFocusInView();
     onListScroll();
     const w = WIFI.status || {};
-    const conn = /^connected\b/i.test(w.state || '');
+    const conn = anyOn();
     /* 标题跟着分区走：进蓝牙还挂着"网络"会让人以为没切过去 */
     const headT = $('#head .t');
     if (headT) headT.textContent = SEC === 'bt' ? '蓝牙' : SEC === 'info' ? '详情' : '网络';
     $('#headSub').textContent = SEC === 'bt'
       ? (BT.loading ? '正在读取已配对设备…' : (BT.devices.length ? BT.devices.length + ' 台已配对' : '还没有已配对设备'))
-      : SEC === 'info' ? '本机无线网卡与当前连接'
-      : (w.present === false ? '本机没有无线网卡'
-        : conn ? '已连接到 ' + w.ssid : (w.state === 'disconnected' ? '未连接' : (w.state || '读取中…')));
+      : SEC === 'info' ? '本机无线/有线连接'
+      : (conn
+        ? (wifiOn() ? '已连接到 ' + (w.ssid || 'Wi-Fi') : '已连接到 有线网络')
+        : (w.present === false ? '本机没有无线网卡' : (w.state === 'disconnected' ? '未连接' : (w.state || '读取中…'))));
     $('#railWifi').textContent = conn ? '已连' : '';
     $('#railBt').textContent = BT.devices.length ? BT.devices.length : '';
     $('#footSt').textContent = busy ? '正在连接 ' + busy + '…' : '';
@@ -337,12 +349,12 @@
   function readCache() {
     try {
       const o = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
-      if (o && o.wifi && Date.now() - o.t < 120000) return o.wifi;
+      if (o && o.wifi && Date.now() - o.t < 120000) return { wifi: o.wifi, ethernet: o.ethernet || null };
     } catch (e) {}
-    return null;
+    return { wifi: null, ethernet: null };
   }
-  function writeCache(w) {
-    try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), wifi: w })); } catch (e) {}
+  function writeCache(w, e) {
+    try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), wifi: w, ethernet: e || null })); } catch (e) {}
   }
   function readList(key, field) {
     try {
@@ -360,7 +372,11 @@
 
   async function loadStatus() {
     const r = await api('/json/net/status');
-    if (r && r.ok) { WIFI.status = r.wifi; writeCache(r.wifi); }
+    if (r && r.ok) {
+      WIFI.status = r.wifi;
+      ETH = r.ethernet || null;
+      writeCache(r.wifi, r.ethernet);
+    }
     render();
   }
   async function loadScan() {
@@ -635,7 +651,9 @@
     // 先出骨架再取数据：netsh 要好几秒，全 await 完才画会白屏。
     // status / 网络列表 / 蓝牙设备优先用 Aerial 启动时预取好的缓存，
     // 进控制中心即可把「已连接」置顶，其他设备直接排在下面
-    WIFI = { status: readCache(), nets: readList(CACHE_NETS, 'nets'), loading: true };
+    const cached = readCache();
+    WIFI = { status: cached.wifi, nets: readList(CACHE_NETS, 'nets'), loading: true };
+    ETH = cached.ethernet;
     BT = { devices: btFilter(readList(CACHE_BT, 'devices')), loading: true };
     render();
     loadStatus();

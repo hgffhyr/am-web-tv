@@ -314,6 +314,24 @@ async function wlanStatus() {
   const itf = parseWlanInterface(r.out);
   return itf;
 }
+
+/* 有线连接状态：只认有 IPv4 地址的物理以太网口，排除 Wi-Fi、VPN、Hyper-V 等虚拟网卡。
+   Windows 的网卡名可能是「以太网」「Ethernet」或「以太网 2」，都覆盖。 */
+function ethernetStatus() {
+  const nets = os.networkInterfaces();
+  let fallback = null;
+  for (const name of Object.keys(nets)) {
+    if (VIRTUAL_IF.test(name)) continue;
+    if (/(wi-?fi|wlan|wireless|无线)/i.test(name)) continue;
+    const v4 = (nets[name] || []).find(ni =>
+      ni.family === "IPv4" && !ni.internal && !/^169\.254\./.test(ni.address));
+    if (!v4) continue;
+    const info = { present: true, connected: true, name, address: v4.address, mac: v4.mac || "" };
+    if (/(以太网|ethernet|eth\d*|本地连接)/i.test(name)) return info;
+    if (!fallback) fallback = info;
+  }
+  return fallback || { present: false, connected: false, name: "", address: "", mac: "" };
+}
 /** netsh 只读系统扫描缓存，缓存可能要等几十秒才更新；
     这里先调 wlanapi.dll 的 WlanScan 强制扫一次，再等驱动写回缓存 */
 const WLAN_SCAN_PS = path.join(__dirname, "tools", "wlan-scan.ps1");
@@ -1375,17 +1393,17 @@ const server = http.createServer(async (req, res) => {
       return json(res, stateObject());
     }
 
-    /* ---- 系统网络：Wi-Fi ---- */
+    /* ---- 系统网络：Wi-Fi / 有线 ---- */
     if (u.pathname === "/json/net/status") {
       /* 两次 netsh 并行（串行要 1.7~2.7s，前端首屏就一直没焦点）；
          再给 2 秒短缓存，客户端 8 秒轮询和连点刷新都走缓存 */
       const now = Date.now();
       if (!netStatusCache || now - netStatusCache.t > 2000 || u.searchParams.get("fresh") === "1") {
-        netStatusCache = Promise.all([wlanStatus(), netsh("wlan", "show", "profiles")])
-          .then(([wifi, prof]) => ({ t: now, wifi, saved: parseWlanProfiles(prof.out) }));
+        netStatusCache = Promise.all([wlanStatus(), netsh("wlan", "show", "profiles"), ethernetStatus()])
+          .then(([wifi, prof, ethernet]) => ({ t: now, wifi, ethernet, saved: parseWlanProfiles(prof.out) }));
       }
       const c = await netStatusCache;
-      return json(res, { ok: true, wifi: c.wifi, saved: c.saved, job: netJob });
+      return json(res, { ok: true, wifi: c.wifi, ethernet: c.ethernet, saved: c.saved, job: netJob });
     }
     if (u.pathname === "/json/net/scan") {
       const nets = await wlanScan(u.searchParams.get("cached") !== "1");

@@ -539,3 +539,11 @@
 - 证据：`test-script/shots/music-boot-reenter.png`、`win-boot-progress.png`；脚本 `test-script/boot-animation-check.py`。
 - 提交：`78c4c7f feat(shell): 每次进音乐启动动画并补回 Windows 启动屏`。
 - 云端推送：`git push github feature/apple-tv` 失败，`Recv failure: Connection was reset`；提交仅保存在本地 `feature/apple-tv`。
+
+## 2026-12-06 当前 网络总状态改为 Wi-Fi/有线
+- 用户圈出网络左栏的「Wi-Fi」，要求改成「Wi-Fi/有线」，有任意一路连接就显示已连接。
+- `server.js`：`/json/net/status` 新增 `ethernet`（物理网卡、非 Wi-Fi/虚拟网卡、有非 169.254 IPv4 才算连接），Wi-Fi 字段保持原样；2s 缓存同步带上有线状态。
+- `public/views/network.js`：左栏文案改为「Wi-Fi/有线」；新增 `ETH`、`wifiOn()/ethOn()/anyOn()`，标题「已连接到 …」和角标「已连」按任一路判断；详情增加「Wi-Fi 状态」「有线网络」两行；`amNetStatus` 缓存兼容 `ethernet`。
+- `public/home.html`：预取 `amNetStatus` 时同时写 `ethernet`；`public/views/index.json` 将 `network.js` 升到 v5。
+- 实测：本机 Wi-Fi `disconnected`、以太网 `192.168.3.31`；标题 `已连接到 有线网络`、左栏 `Wi-Fi/有线`、角标 `已连`；详情两行状态正确。
+- 证据：`test-script/shots/net-wired-status.png`、`net-wired-detail.png`；脚本 `test-script/net-wired-check.py`。

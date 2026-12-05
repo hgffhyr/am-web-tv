@@ -102,7 +102,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - 实测（WebView2 实机 1920×1080）：按钮盒 `60×60`、圆角 50%、位置 `[1526,330]`，在面板右上角；鼠标点击后 `#phone` class 由 `open` 变空，面板关闭。
   - 证据：`test-script/shots/phone-back-clean.png`
 - 2026-12-06 当前（Aerial 启动预取网络/蓝牙状态）
-  - `public/home.html` 启动时并行预取 `/json/net/status`、`/json/net/scan?cached=1`、`/json/bt/devices`，写入 `sessionStorage['amNetStatus'/'amNetNets'/'amBtDevices']`（120s）；`?cached=1` 只读系统缓存，不触发强制扫描，不拖慢桌面首帧。
+  - `public/home.html` 启动时并行预取 `/json/net/status`、`/json/net/scan?cached=1`、`/json/bt/devices`，写入 `sessionStorage['amNetStatus'/'amNetNets'/'amBtDevices']`（120s；`amNetStatus` 同时含 `wifi` / `ethernet`，供“Wi-Fi/有线”总状态首帧判断）；`?cached=1` 只读系统缓存，不触发强制扫描，不拖慢桌面首帧。
   - `public/views/network.js` 挂载时先读三份缓存：`WIFI.status` / `WIFI.nets` / `BT.devices` 第一帧就有数据；`items()` 继续把已连接 Wi-Fi 或蓝牙设备 `.card.pin` 置顶，其他设备排后面；`loadStatus` / `loadScan` / `loadBt` 返回后再刷新并回写缓存。
   - 实测（WebView2 实机）：Aerial 加载 2s 后三份缓存已写入；打开网络面板首帧 20+ 张网络卡片，不再先空列表；模拟已连接 `1010` 时首帧即 `已连接到 1010`、第一张 `.card.pin` 绿色「已连接」、`position:sticky`，其余网络在下。
   - 证据：`test-script/shots/net-boot-early.png`、`net-pin-connected.png`

@@ -1596,7 +1596,7 @@ function prefetchCache(key, value){
 fetch('/json/net/status').then(r => r.json()).then(d => {
   if (d && d.ok && d.wifi){
     if (/connected/i.test(d.wifi.state || '')) netSsid = d.wifi.ssid;
-    prefetchCache('amNetStatus', { wifi: d.wifi });
+    prefetchCache('amNetStatus', { wifi: d.wifi, ethernet: d.ethernet || null });
   }
 }).catch(() => {});
 fetch('/json/net/scan?cached=1').then(r => r.json()).then(d => {

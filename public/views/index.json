@@ -2,6 +2,6 @@
   "network": {
     "title": "网络",
     "css": "/views/network.css?v=4",
-    "js": "/views/network.js?v=4"
+    "js": "/views/network.js?v=5"
   }
 }
