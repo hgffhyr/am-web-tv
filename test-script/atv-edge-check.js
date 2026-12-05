@@ -79,6 +79,10 @@ async function snapshot() {
   ok("货架下边界：bump-down + 动画生效", s && /\bbump-down\b/.test(s.cls) && s.anim === "atvBumpDown", s);
 
   await load("rail:" + lastRail + ":0");
+  const geo = await evalJS(`(()=>{const el=document.querySelector('.card.f');const r=el.getBoundingClientRect();return {vh:innerHeight,bottom:Math.round(r.bottom),bottomGap:Math.round(innerHeight-r.bottom),scroll:Math.round(document.getElementById('scroll').scrollTop)}})()`);
+  ok("最后一行焦点下方留白", geo && geo.bottomGap >= 60, geo);
+
+  await load("rail:" + lastRail + ":0");
   await key("ArrowUp");
   await sleep(80);
   s = await snapshot();

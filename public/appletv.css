@@ -98,7 +98,7 @@ img{display:block}
 }
 
 /* ===================== 滚动区 ===================== */
-#scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth}
+#scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth;scroll-padding-bottom:9vh}
 #scroll::-webkit-scrollbar{width:0}
 
 /* ===================== Hero ===================== */
@@ -180,6 +180,7 @@ body.naked .pageh{padding-top:9.6vh}
 .pageh{padding:4.6vh 3.6vw 0;font-size:2.05vw;font-weight:700;letter-spacing:-.02em}
 
 /* ===================== 货架 ===================== */
+#rails{padding-bottom:9vh}
 .rail{margin-top:2.4vh}
 .rail.cont{margin-top:0}
 .rail.cont .row{padding-top:.2vw}
