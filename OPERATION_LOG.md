@@ -220,3 +220,7 @@
 - 资料库滚轮滚动时写入 `libHoverHoldUntil`（260ms），期间忽略悬停，避免内容滚到指针下方时焦点被抢走。
 - `public/index.html`：`app.js?v=77`；`style.css?v=59` 不变。
 - 自测：`node --check public/app.js` 通过；滚轮分支保持原范围与 ScrollEngine，悬停路径待实机验收。
+
+## 2026-12-05 22:33 重打资料库悬停焦点版安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `52DADB36514CCD927A4523C1E9F8E0FBC6C1E4FCAA82C64BDB7DC02C712DF664`；payload 内 `public/index.html` 为 `app.js?v=77` / `style.css?v=59`，`public/app.js` 含 `libHoverHoldUntil` 与资料库悬停分支。
