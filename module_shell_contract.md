@@ -88,6 +88,11 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 当前（Aerial 启动预取网络/蓝牙状态）
+  - `public/home.html` 启动时并行预取 `/json/net/status`、`/json/net/scan?cached=1`、`/json/bt/devices`，写入 `sessionStorage['amNetStatus'/'amNetNets'/'amBtDevices']`（120s）；`?cached=1` 只读系统缓存，不触发强制扫描，不拖慢桌面首帧。
+  - `public/views/network.js` 挂载时先读三份缓存：`WIFI.status` / `WIFI.nets` / `BT.devices` 第一帧就有数据；`items()` 继续把已连接 Wi-Fi 或蓝牙设备 `.card.pin` 置顶，其他设备排后面；`loadStatus` / `loadScan` / `loadBt` 返回后再刷新并回写缓存。
+  - 实测（WebView2 实机）：Aerial 加载 2s 后三份缓存已写入；打开网络面板首帧 20 张网络卡片，不再先空列表；模拟已连接 `1010` 时首帧即 `已连接到 1010`、第一张 `.card.pin` 绿色「已连接」、`position:sticky`，其余网络在下。
+  - 证据：`test-script/shots/net-boot-early.png`、`net-pin-connected.png`
 - 2026-12-06 当前（首次进 Apple Music 启动动画）
   - `public/home.html` 新增 `#musicBoot` 启动屏：深色底 + 红色渐变 Apple Music 图标 + 字标；图标 `.86→1`、字标延迟上浮，首帧就绪后整体 420ms 淡出。
   - `openMusic()` 首次进入时先 `musicBootStart()`，等 `/music` 的 `am-ready`（失败兜底 900ms）后 `appHostShow(host, true)`；壳在启动屏后面 200ms 淡入，避免双层淡出叠出中间发黑。

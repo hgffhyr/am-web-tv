@@ -1,0 +1,16 @@
+import os, time
+os.environ.setdefault("CDP_PORT", "9222")
+os.environ.setdefault("APP_BASE", "http://127.0.0.1:8787")
+from e2e_cdp import CDP, BASE
+c = CDP()
+c.goto(BASE + "/?netboot=1", 5)
+c.cmd("Page.bringToFront")
+time.sleep(2)
+print("caches:", c.ev("""(function(){var k=['amNetStatus','amNetNets','amBtDevices'],o={};k.forEach(function(x){var v=sessionStorage.getItem(x);o[x]=v?JSON.parse(v):null});return JSON.stringify(o).slice(0,500)})()"""))
+c.ev("openCCNet('wifi')")
+time.sleep(0.45)
+print("early view:", c.ev("""(function(){var v=document.getElementById('view');var cards=v.querySelectorAll('.card');return JSON.stringify({text:v.innerText.replace(/\\s+/g,' ').slice(0,120),cards:cards.length,first:cards[0]?cards[0].innerText.replace(/\\s+/g,' '):'',pin:!!v.querySelector('.card.pin')})})()"""))
+c.shot("net-boot-early")
+time.sleep(3)
+print("later view:", c.ev("""(function(){var v=document.getElementById('view');var cards=v.querySelectorAll('.card');return JSON.stringify({text:v.innerText.replace(/\\s+/g,' ').slice(0,120),cards:cards.length,first:cards[0]?cards[0].innerText.replace(/\\s+/g,' '):'',pin:!!v.querySelector('.card.pin')})})()"""))
+c.shot("net-boot-later")

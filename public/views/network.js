@@ -332,6 +332,8 @@
   /* 上次的连接状态留在本地：再进设置时先用它把"已连接"那张画出来，
      不用等 netsh（冷启动要 0.6~2s，那段时间以前是没有选中框的） */
   const CACHE = 'amNetStatus';
+  const CACHE_NETS = 'amNetNets';
+  const CACHE_BT = 'amBtDevices';
   function readCache() {
     try {
       const o = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
@@ -341,6 +343,19 @@
   }
   function writeCache(w) {
     try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), wifi: w })); } catch (e) {}
+  }
+  function readList(key, field) {
+    try {
+      const o = JSON.parse(sessionStorage.getItem(key) || 'null');
+      if (o && Array.isArray(o[field]) && Date.now() - o.t < 120000) return o[field];
+    } catch (e) {}
+    return [];
+  }
+  function writeList(key, field, list) {
+    try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), [field]: list })); } catch (e) {}
+  }
+  function btFilter(list) {
+    return (list || []).filter(d => !/(remote|\bRC\b|遥控)/i.test(String(d.name || '')));
   }
 
   async function loadStatus() {
@@ -352,7 +367,7 @@
     WIFI.loading = true; render();
     const r = await api('/json/net/scan');
     WIFI.loading = false;
-    if (r && r.ok) WIFI.nets = r.nets || [];
+    if (r && r.ok) { WIFI.nets = r.nets || []; writeList(CACHE_NETS, 'nets', WIFI.nets); }
     else toast('扫描失败：' + (r && r.error || '未知'));
     clampList(); render();
   }
@@ -362,7 +377,8 @@
     BT.loading = false;
     if (r && r.ok) {
       /* 遥控器已从控制中心移除：蓝牙列表里不再显示 HID 遥控器本身 */
-      BT.devices = (r.devices || []).filter(d => !/(remote|\bRC\b|遥控)/i.test(String(d.name || '')));
+      BT.devices = btFilter(r.devices);
+      writeList(CACHE_BT, 'devices', BT.devices);
     }
     render();
   }
@@ -617,8 +633,10 @@
     const lb = $('#list'); if (lb) lb.addEventListener('scroll', onListScroll, { passive: true });
 
     // 先出骨架再取数据：netsh 要好几秒，全 await 完才画会白屏。
-    // status 先用上次缓存的，"已连接"那张立刻有，选中框也就立刻在
-    WIFI = { status: readCache(), nets: [], loading: true };
+    // status / 网络列表 / 蓝牙设备优先用 Aerial 启动时预取好的缓存，
+    // 进控制中心即可把「已连接」置顶，其他设备直接排在下面
+    WIFI = { status: readCache(), nets: readList(CACHE_NETS, 'nets'), loading: true };
+    BT = { devices: btFilter(readList(CACHE_BT, 'devices')), loading: true };
     render();
     loadStatus();
     loadScan().catch(() => render());

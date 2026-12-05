@@ -1526,8 +1526,22 @@ function move(dir){
 /* ================= 控制中心 ================= */
 const cc = document.getElementById('cc');
 let netSsid = '';            // 控制中心「网络」上显示的真实 SSID
+/* Aerial 启动时先把网络/蓝牙状态读进 sessionStorage：控制中心一打开，
+   network 视图就能先画出「已连接」置顶卡片，不用等 netsh 的 0.6~2s */
+function prefetchCache(key, value){
+  try { sessionStorage.setItem(key, JSON.stringify(Object.assign({ t: Date.now() }, value))); } catch (e) {}
+}
 fetch('/json/net/status').then(r => r.json()).then(d => {
-  if (d && d.wifi && /connected/i.test(d.wifi.state || '')) netSsid = d.wifi.ssid;
+  if (d && d.ok && d.wifi){
+    if (/connected/i.test(d.wifi.state || '')) netSsid = d.wifi.ssid;
+    prefetchCache('amNetStatus', { wifi: d.wifi });
+  }
+}).catch(() => {});
+fetch('/json/net/scan?cached=1').then(r => r.json()).then(d => {
+  if (d && d.ok) prefetchCache('amNetNets', { nets: d.nets || [] });
+}).catch(() => {});
+fetch('/json/bt/devices').then(r => r.json()).then(d => {
+  if (d && d.ok) prefetchCache('amBtDevices', { devices: d.devices || [] });
 }).catch(() => {});
 let ccOpen = false, ccIdx = 0, ccClosing = false;
 let ccVol = 14, ccVolMute = false, ccVolTimer = null;

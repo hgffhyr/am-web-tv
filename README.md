@@ -114,7 +114,7 @@
 - 扫描期间列表末尾挂一行 `.card.scan`（转圈 + "正在搜索附近的网络…"）。它**不带 `data-i`**、不参与索引；没有可选项时选中框就画在这行上，所以按键始终有反馈。
 - 左栏 ↑↓ **直接换分区**（不按 Enter），数据不在才去取（`WIFI.status` / `WIFI.nets` 有就复用，不重扫）。
 - 索引只有一个来源：`items()`。渲染和 Enter 都读它，不会再出现"看到 13 张、索引对不上"。
-- 连接状态写进 `sessionStorage['amNetStatus']`（120s），再进设置时"已连接"那张立刻在，不用等 netsh。
+- 连接状态、扫描列表、蓝牙设备在 Aerial 启动时预取进 `sessionStorage['amNetStatus' / 'amNetNets' / 'amBtDevices']`（120s）：控制中心一打开第一帧就把「已连接」置顶，其余设备排在下面，不用等 netsh 的 0.6~2s。
 - 服务端 `/json/net/status` 两次 netsh **并行**跑 + 2 秒内存缓存（`?fresh=1` 绕过），冷 598ms → 热 8ms。
 
 ### 详情分区：一屏放不下就滚
