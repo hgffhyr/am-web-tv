@@ -163,3 +163,10 @@
 - 修复：`openMusic()` 校验当前 `src` 必须是 `/music`（含 `?embed=1`）；不是则重置 `fr.src='/music?embed=1'`，重新走首帧等待。
 - 自测：live WebView2 先把 `appFrame` 强制设为 `/appletv.html`，调用 `openMusic()` 后路径恢复 `/music`；正常 `openApp('Apple TV') → backHome() → openApp('Apple Music')` 也恢复 `/music`，`toolFrame` 已移除。
 - 截图：`test-script/shots/shell-tv-back-music.png`。
+## 2026-12-05 21:26 本地打包 Windows 安装包
+
+- 新增 `tools/build-installer.ps1`：从项目根收集运行文件，生成 `build/pack`、`build/payload.zip`，再用 .NET Framework 4.0 `csc.exe` 编译单文件 `build/AM-TV-Setup.exe`。
+- 安装器默认目录 `%LOCALAPPDATA%\Programs\AM-TV`，创建桌面「Aerial TV」快捷方式并启动；支持 `/silent`、`/dir=`、`/nolaunch`、`/noshortcut`。
+- 分发包排除 `.nm-cookie`、`data/phone-token`、`data/now-playing.json`；保留 `video-catalog.json`、`video-sources.json`。
+- 实测：payload 3000 文件 / 119.7 MB；安装器 51.5 MB；静默安装退出码 0；安装目录 `AM-TV.exe`、`node.exe`、`public`、`netease` 完整；无登录态文件；安装副本 `node server.js` 以 8791 启动，`/appletv.html` 与 `/json/appletv/detail` 均 200。
+- 已知：未内置 WebView2 固定运行时，目标机器依赖系统 WebView2（Windows 11 通常自带）；安装器未做数字签名，首次运行可能有 SmartScreen 提示。
