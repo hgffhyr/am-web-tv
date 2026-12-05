@@ -47,10 +47,11 @@ addEventListener('keydown', function (e) {
       <div class="art" id="heroArt"></div>
       <div class="keyart" id="heroKey">夜色将明</div>
       <div class="shade"></div>
+      <div class="hero-dots" id="heroDots"></div>
       <div class="info">
         <div class="eyebrow">
           <svg class="logo-tv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 6.1c1.1-.8 2.1-1.9 2.1-3.3 0-.2 0-.4-.1-.6-1 .1-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9.1.1.3.1.4.1.5 0 1-.2 1.4-.6zm1.4 1.1c-1.1 0-2.4.7-3.1.7-.8 0-1.9-.7-3-.7-1.6 0-3 1-3.8 2.5-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 3 2.3 1.2 0 1.6-.8 3.1-.8s1.9.8 3.1.8c1.3 0 2.1-1.1 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.5-1-2.5-3.7 0-2.3 1.9-3.4 2-3.5-1.2-1.7-2.9-1.8-3.2-1.8z" transform="translate(1.2,0)"/></svg>
-          APPLE TV+ 原创剧集
+          <span id="heroKind">APPLE TV+ 原创剧集</span>
         </div>
         <h1 id="heroTitle">夜色将明</h1>
         <div class="meta" id="heroMeta">
@@ -87,10 +88,10 @@ addEventListener('keydown', function (e) {
           <p class="desc" id="dDesc"></p>
           <div class="dbtns">
             <button class="btn primary" data-d="play">
-              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span id="dPlayText">播放</span>
             </button>
             <button class="btn secondary" data-d="add">
-              <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z"/></svg>加入待播
+              <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z"/></svg><span id="dAddText">加入待播</span>
             </button>
           </div>
         </div>
