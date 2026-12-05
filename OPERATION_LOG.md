@@ -118,3 +118,17 @@
 - 自测：右键弹窗、松手保持、左键进详情、卡片 10→9 且持久化。
 
 - 实机验证：WebView2 内右键《烂片神曲 | 自古烂片，多出神曲》600ms，确认框正常弹出；提交 `eb65e2d`。
+
+## 2026-12-05 搜索观看历史补进「继续观看」
+
+- 根因：`buildRails('watch')` 的 `watching` 只遍历首页 `CATALOG`；搜索发现的片只在当次会话由 `toItem()` 注册，刷新后首页接口不返回，`atv.resume` 里有记录也不会显示。
+- 修复：
+  - `closePlayer()` 写 `atv.resume[id]` 时新增 `m: resumeMeta(it)`，保存标题、类型、年份、封面、集数、时长等磁贴快照。
+  - 冷启动新增 `hydrateResume()`：先 `hydrateResumeMeta()` 用 `m` 补 `CATALOG`；旧数据没有 `m` 的按最近 `u` 取前 12 个请求 `/json/appletv/detail` 补元数据，成功后再回写 `m`，避免每次启动重复请求。
+  - `boot()` 首屏渲染后异步 `hydrateResume()`，完成再 `applyProgress()` 并重建「继续观看」，不阻塞首屏。
+- 自测（live WebView2，`appletv.html?embed=1`）：
+  - 修复前 `ATV.items()` 只有 `320725`、`96713` 有 progress；`atv.resume` 另有 6 条不在首页目录。
+  - 首次执行远端补全后，`ATV.items()` 中 progress>0 变为 6 条：大明王朝1566 / 寻梦环游记 / 疯狂动物城 / 性爱自修室第一季 / 末路爱侣 / 两大无猜；「继续观看」DOM 从 2 张恢复为 6 张。
+  - 再次刷新只走 `m` 快照，6 条仍然保留，不再发 detail 请求。
+  - 截图：`test-script/shots/atv-continue-hydrated2.png`。
+- 遗留：`atv.resume` 旧条目超过 12 个时只补最近 12 个；如需全量，可后续做分批后台补全。

@@ -93,7 +93,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - 持久化 1：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于电影进度与「继续观看」的整片百分比。
 - 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
 - 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
-- 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t,u} }`，用于首页「继续观看」冷启动；`p` 是整片比例，`u` 是最近退出播放器的毫秒时间戳（旧数据无 `u` 时按目录顺序）。
+- 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t,u,m} }`，用于首页「继续观看」冷启动；`p` 是整片比例，`u` 是最近退出播放器的毫秒时间戳（旧数据无 `u` 时按目录顺序）；`m` 是磁贴快照（title/kind/year/poster/.../eps），保证全站搜索看过的片刷新后仍能补回「继续观看」。
 - 持久化 5：`localStorage['atv.sound']`，值为音效预设 id（`surround|bass`），默认 `surround`；旧值 `movie` 自动迁移为 `surround`，其他旧值回退 `surround`；只归本模块。
 - 以上五个 key 只归本模块，其他模块不要读写。
 - 主题推荐与全站搜索共用 keke1 数字 id；首页、详情、待播、继续观看、预热使用同一份 id，不做前缀转换。
@@ -134,6 +134,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 6. `Escape/Backspace` 退出播放；应用壳返回：详情/货架/主视觉逐级退回，停在顶栏（主页）再按返回调用外壳 `parent.amHome()` 回桌面，不再只做 iframe 内 `history.back()`。
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
 8. 「继续观看」排序：`buildRails()` 按 `atv.resume[id].u` 倒序，最近退出播放器的一部排最左；旧数据没有 `u` 的排在后面并保持目录顺序。
+14. 搜索观看历史：`atv.resume` 写入磁贴快照 `m`；冷启动 `hydrateResume()` 先用快照补 `CATALOG`，旧数据没有 `m` 的按最近 `u` 取前 12 个请求 `/json/appletv/detail` 补标题/封面/集数，再 `applyProgress()` 重画首页「继续观看」。不再只遍历首页目录，解决「搜索看的片刷新后消失」。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -160,6 +161,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-05（第二十九版：搜索观看记录补进「继续观看」）
+  - `atv.resume[id]` 新增 `m` 磁贴快照（标题/类型/年份/封面/集数/时长等），退出播放器时一起落盘
+  - 冷启动新增 `hydrateResume()`：先用 `m` 补 `CATALOG`；旧数据无 `m` 的按最近 `u` 取前 12 个查 `/json/appletv/detail` 补元数据，再 `applyProgress()` 重画首页
+  - 实测：当前 `atv.resume` 中 6 条不在首页目录的记录，冷启动后「继续观看」从 2 张恢复到 6 张：大明王朝1566 / 寻梦环游记 / 疯狂动物城 / 性爱自修室第一季 / 末路爱侣 / 两大无猜
+  - 证据：`test-script/shots/atv-continue-hydrated2.png`
 - 2026-12-05（第二十八版：首播缓存识别 + 二次播放删片）
   - 取消开播前整集预扫描；`/hls` 立即下发，首帧恢复约 1–1.5 秒（本机实测）
   - 新增 2 分钟分片缓存：`/seg` 首次回源整片缓存，命中缓存不再请求上游；LRU 40 片 / 80MB / 30 分钟

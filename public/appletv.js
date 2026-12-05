@@ -111,6 +111,59 @@
     });
   }
 
+  /* 搜索出来的片不在首页目录里：下次启动必须靠 RESUME 里的快照把它补回
+     CATALOG，否则「继续观看」只会在当次会话里存在，刷新就消失。 */
+  function resumeMeta(it) {
+    return {
+      id: String(it.id || ""), title: it.title || "", kind: it.kind || "movie",
+      year: it.year || 0, poster: it.poster || "", tag: it.tag || "",
+      sub: it.sub || "", desc: it.desc || "", provider: it.provider || "",
+      score: Number(it.score) || 0, area: it.area || "", colors: it.colors || [],
+      dur: Number(it.dur) || 0, eps: Number(it.eps) || 0
+    };
+  }
+  function hydrateResumeMeta() {
+    Object.keys(RESUME).forEach((id) => {
+      if (ITEMS[id]) return;
+      const m = RESUME[id] && RESUME[id].m;
+      if (m && m.title) toItem(m);
+    });
+  }
+  async function hydrateResumeRemote() {
+    const unknown = Object.keys(RESUME)
+      .filter((id) => /^\d+$/.test(id) && !ITEMS[id])
+      .sort((a, b) => (Number(RESUME[b].u) || 0) - (Number(RESUME[a].u) || 0))
+      .slice(0, 12);
+    await Promise.all(unknown.map(async (id) => {
+      try {
+        const r = await fetch("/json/appletv/detail?id=" + encodeURIComponent(id), { cache: "no-store" });
+        const j = await r.json();
+        const d = j && j.ok && j.data;
+        if (!d) return;
+        const eps = Array.isArray(d.eps) ? d.eps : [];
+        const it = toItem({
+          id: String(d.id || id), title: d.title || "未命名",
+          kind: (Number(d.total) > 1 || eps.length > 1) ? "series" : "movie",
+          year: d.year || 0, poster: d.poster || "", tag: d.remark || "",
+          sub: d.remark || "", desc: d.desc || "", provider: "resume",
+          score: Number(d.score) || 0, area: d.area || ""
+        });
+        if (!it) return;
+        it.eps = Number(d.total) || eps.length || 1;
+        if (!it.dur && eps[0] && eps[0].dur) it.dur = eps[0].dur;
+        DETAILS[id] = d;
+        if (RESUME[id] && !RESUME[id].m) {
+          RESUME[id].m = resumeMeta(it);
+          saveResume(RESUME);
+        }
+      } catch (e) {}
+    }));
+  }
+  async function hydrateResume() {
+    hydrateResumeMeta();
+    await hydrateResumeRemote();
+  }
+
   /* 主视觉轮播：tvOS 顶部会轮流播几部重点片 */
   let heroIndex = 0;
   let heroTimer = 0;
@@ -878,7 +931,8 @@
           eps: it.eps || 0,
           no: P.ep ? P.ep.no : 0,
           t: tSave,
-          u: Date.now()
+          u: Date.now(),
+          m: resumeMeta(it)
         };
         saveResume(RESUME);
       } else {
@@ -1579,6 +1633,16 @@
     F.zone = "nav"; F.nav = 0;
     $("#scroll").scrollTop = 0;      // 冷启动固定回第一屏
     paint();
+
+    /* 搜索片源的进度没有首页目录可依托：后台补齐 RESUME 里的条目后再重画首页。
+       不阻塞首屏；补完后「继续观看」才包含搜索看过、但首页没上架的片。 */
+    hydrateResume().then(() => {
+      applyProgress();
+      if (currentTab === "watch" && (F.zone === "nav" || F.zone === "rail")) {
+        buildRails("watch");
+        paint();
+      }
+    }).catch(() => {});
     setTimeout(() => {
       const sp = $("#splash");
       if (!sp) return;
