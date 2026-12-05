@@ -32,7 +32,7 @@ const SRC = process.env.AM_SRC || "nm";            // nm = 网易云数据，app
 const ROOT = path.join(__dirname, "public");
 const TOKEN_FILE = path.join(__dirname, ".token");
 
-/* 手机整理：主屏幕排列存这里，电视轮询拿同一份 */
+/* 桌面长按移动：主屏幕排列存这里，电视轮询拿同一份 */
 const LAYOUT_FILE = path.join(__dirname, "layout.json");
 function readLayout() {
   try { return JSON.parse(fs.readFileSync(LAYOUT_FILE, "utf8")); } catch (e) { return null; }
@@ -94,13 +94,16 @@ try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
 const DEFAULTS = {
   cols: 5, rows: 1, gap: 34, scale: 1,      // 网格：每排 4/5/6、底板 1/2 排、间距、缩放
   clockBig: false, clockBottom: false, names: true,
-  focusStyle: "ring", sound: true, keyVol: 75,   // 按键音效音量（0-100，档位 0/25/50/75/100）
-  saverSec: 60, saverSource: "photos",       // 屏保：0关闭/30/60/180，aerial/photos/clock
+  focusStyle: "ring", sound: true, keyVol: 200,   // 按键音效音量（0-200，默认 200%）
+  saverSec: 120, saverSource: "photos",       // 屏保：0关闭/30/60/120/180，默认 2 分钟
   wallMode: "builtin", wallSrc: "/wall.png",
   wallColor: "#0a1420", wallDim: 0.18, wallDrift: true
 };
 let SETTINGS = Object.assign({}, DEFAULTS);
 try { Object.assign(SETTINGS, JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"))); } catch (e) {}
+/* 旧版默认 75% / 1 分钟；升级为 200% / 2 分钟，保留用户改过的其它值 */
+if (Number(SETTINGS.keyVol) === 75) SETTINGS.keyVol = 200;
+if (Number(SETTINGS.saverSec) === 60) SETTINGS.saverSec = 120;
 
 /* 当前播放的歌曲：跨会话记住，关掉 Aerial 再开还是这一首 */
 let NOW_PLAYING = { id: "", name: "", artist: "", album: "", art: "", dur: 0, src: "", at: 0 };
@@ -129,9 +132,9 @@ function pickSettings(b) {
   if (has("clockBottom")) o.clockBottom = !!b.clockBottom;
   if (has("names")) o.names = !!b.names;
   if (has("sound")) o.sound = !!b.sound;
-  if (has("keyVol")) o.keyVol = clampI(b.keyVol, 0, 100, SETTINGS.keyVol);
+  if (has("keyVol")) o.keyVol = clampI(b.keyVol, 0, 200, SETTINGS.keyVol);
   if (has("focusStyle")) o.focusStyle = ["ring", "glass", "soft"].indexOf(b.focusStyle) >= 0 ? b.focusStyle : SETTINGS.focusStyle;
-  if (has("saverSec")) o.saverSec = [0, 30, 60, 180].indexOf(Number(b.saverSec)) >= 0 ? Number(b.saverSec) : SETTINGS.saverSec;
+  if (has("saverSec")) o.saverSec = [0, 30, 60, 120, 180].indexOf(Number(b.saverSec)) >= 0 ? Number(b.saverSec) : SETTINGS.saverSec;
   if (has("saverSource")) o.saverSource = ["aerial", "photos", "clock"].indexOf(b.saverSource) >= 0 ? b.saverSource : SETTINGS.saverSource;
   if (has("wallMode")) o.wallMode = ["builtin", "jpg", "url", "video", "color"].indexOf(b.wallMode) >= 0 ? b.wallMode : SETTINGS.wallMode;
   if (has("wallSrc")) o.wallSrc = String(b.wallSrc || "").slice(0, 600);
@@ -1347,8 +1350,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    /* ---- 主屏幕整理：读-合并-写，手机和电视同时改不会互相覆盖 ---- */
-    if (u.pathname === "/json/layout" || u.pathname === PHONE_PREFIX + "/api/layout") {
+    /* ---- 桌面长按移动：电视端读写排列；手机主屏幕控制已删除 ---- */
+    if (u.pathname === "/json/layout") {
       if (req.method === "POST") {
         const body = await readBody(req);
         const cur = readLayout() || { order: [], hidden: [], renames: {} };
@@ -1563,8 +1566,8 @@ const server = http.createServer(async (req, res) => {
     let p = u.pathname === "/" ? "/home.html" : u.pathname;
     if (p === "/music" || p === "/music/") p = "/index.html";
     if (p === "/phone-auth") p = "/phone.html";
-    /* 手机整理只保留轻量的排序/改名页；旧的遥控器控制台已删除 */
-    if (p === PHONE_PREFIX || p === PHONE_PREFIX + "/") p = "/arrange.html";
+    /* 手机扫码只保留「外观」页；主屏幕排序和旧遥控器控制台都已删除 */
+    if (p === PHONE_PREFIX || p === PHONE_PREFIX + "/") p = "/phone-looks.html";
     if (p === "/arrange" || p === "/arrange/") {
       res.writeHead(302, { location: PHONE_PREFIX + "/", "cache-control": "no-store" });
       return res.end();

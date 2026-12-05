@@ -87,6 +87,15 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
+- 2026-12-06 当前（个性化直出二维码 / 手机只留外观）
+  - 控制中心「个性化」不再打开 `#pers` 设置列表，点击直接 `openPhone()` 出二维码
+  - `#pers` 列表删除壁纸、按键音效、屏幕保护、屏保内容四行；保留代码只为兼容旧状态机，实际不再展示
+  - `DEFAULTS.keyVol` 改为 200，`blip()` 按 0–200 计算增益；旧默认 75 自动迁移到 200，`applySettings()` 钉死 200
+  - `DEFAULTS.saverSec` 改为 120（2 分钟），`pickSettings` 允许 120；旧默认 60 自动迁移到 120
+  - 手机入口 `PHONE_PREFIX` 改指向 `public/phone-looks.html`，只保留「外观」：壁纸、暗化、漂移、屏保内容与时长；`public/arrange.html` 删除
+  - 删除手机端 `POST /r/<token>/api/layout`；`/json/layout` 仅保留给电视端长按移动
+  - `/arrange` 仍 302 到手机入口；`/arrange.html` 404
+  - 截图：`test-script/shots/phone-looks-390.png`
 - 2026-12-06 当前（控制中心）
   - 控制中心删除顶部 wifi/电池状态图标，圆钮改为「网络」「蓝牙」两个；设置入口不再存在
   - 点击网络/蓝牙不再开全屏视图：`#view` 加 `ccMode`，面板矩形动态对齐 `#cc`，只占右上角那块玻璃

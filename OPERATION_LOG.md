@@ -359,3 +359,21 @@
 - `public/views/network.css`：新增 ccMode 紧凑布局（顶部返回、横向 Wi-Fi/蓝牙分段、紧凑卡片、密码键盘适配 612×680），全屏 `/network.html` 行为不变。
 - 自测 1920×1080 本地 8787：控制中心 612×680；网络面板与 CC 矩形完全一致 `[1220,56,612,680]`；网络头“未连接”、蓝牙头“还没有已配对设备”；返回箭头 60×60，点外/返回/Esc 均回控制中心；键盘 → 可切蓝牙并 Enter 打开；密码弹层 463×582 在面板内。
 - 证据：`test-script/shots/cc-before-net.png`、`cc-net-final.png`、`cc-bt-direct.png`、`cc-net-pw.png`。
+## 2026-12-06 当前 个性化直出二维码，手机只留外观，按键音 200%，屏保 2 分钟
+- 需求：删除个性化红框里的壁纸/按键音效/屏幕保护/屏保内容四行；点“个性化”直接出手机二维码；按键音默认 200%；屏保 2 分钟；手机后台删除“控制主屏幕”和“更多”，只保留“外观”。
+- `public/home.html`：
+  - `DEFAULTS.keyVol` 75→200，`DEFAULTS.saverSec` 60→120；旧值 75/60 自动迁移，`applySettings()` 固定按键音 200、开启声音。
+  - `blip()` 按 0–200 计算增益，200% 时 gain=0.25。
+  - `PERS_ROWS` 只留“用手机设置外观”；`openPers()` 不再打开 `#pers`，直接 `openPhone()`；控制中心 `.ccWide` 点击走同一条路径，只响一次按键音。
+  - 手机二维码面板标题/说明改为“用手机设置外观”，不再提排序/改名/隐藏。
+- `server.js`：
+  - `DEFAULTS.keyVol=200`、`DEFAULTS.saverSec=120`；加载旧 settings 时迁移 75/60。
+  - `pickSettings` keyVol 夹取 0–200；saverSec 白名单增加 120。
+  - `PHONE_PREFIX` 指向 `public/phone-looks.html`；`/arrange` 仍 302 到手机入口；删除手机端 `POST /r/<token>/api/layout`（电视端 `/json/layout` 保留给长按移动）。
+- 新增 `public/phone-looks.html`：只保留“外观”栏目——壁纸（内置图/上传/当前高亮）、暗化、漂移动画；屏保内容（航拍/照片）和时长（默认 2 分）；无底部页签、无“控制主屏幕”、无“更多”。删除 `public/arrange.html`。
+- 自测：
+  - 8787 `/json/state` → keyVol=200、saverSec=120、phone=/r/2n8a68yw/
+  - `/phone-looks.html` 200、`/r/2n8a68yw/` 200、`/arrange.html` 404、`/r/2n8a68yw/api/layout` 404
+  - 手机页 HTML 不含“控制主屏幕/更多”，含“外观”“2分”；390×844 截图正常，三列壁纸不溢出
+  - TV CDP 实测调用“个性化”路径：phone=true、persOpen=false，标题“用手机设置外观”，keyVol=200、saverSec=120
+- 证据：`test-script/shots/cc-pers-qr.png`、`test-script/shots/phone-looks-390.png`
