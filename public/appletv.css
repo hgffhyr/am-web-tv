@@ -290,6 +290,7 @@ body.naked .pageh{padding-top:9.6vh}
 .sgrid .card{width:100%;aspect-ratio:2/3}
 .sgrid .card .ttl{font-size:.82vw;bottom:1.05vw}
 .sgrid .card .sub{position:absolute;left:1vw;bottom:.3vw;font-size:.66vw;color:rgba(255,255,255,.55)}
+.sgrid .nores{grid-column:1/-1;padding:5vh 3.6vw;font-size:1.05vw;color:rgba(255,255,255,.42)}
 .nores{padding:6vh 3.6vw;color:rgba(255,255,255,.34);font-size:.86vw}
 
 .railempty{

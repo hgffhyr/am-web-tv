@@ -247,7 +247,14 @@
     searchState.items = [];
     searchRows = [];
 
-    if (!q) { paintSearch(CATALOG.items, ""); return; }
+    if (!q) {
+      const grid = $("#sGrid");
+      if (grid) grid.innerHTML = `<div class="nores">搜索电影和剧集</div>`;
+      const hint = $("#sHint");
+      if (hint) hint.textContent = "输入关键词后按「确定」搜索";
+      paint();
+      return;
+    }
 
     const grid = $("#sGrid");
     if (grid) grid.innerHTML = `<div class="nores">输入完成后按「确定」搜索</div>`;
@@ -331,7 +338,7 @@
 
     const hint = $("#sHint");
     if (hint) {
-      hint.textContent = !q ? `全部片目 · ${hit.length} 个 · 输入关键词筛选`
+      hint.textContent = !q ? "输入关键词后按「确定」搜索"
         : loading ? `「${q}」· 正在全站搜索…`
         : failed ? `「${q}」· 源站搜索失败，先显示本地 ${hit.length} 个`
         : `「${q}」· ${hit.length} 个结果`;

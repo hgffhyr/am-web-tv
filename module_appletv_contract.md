@@ -16,7 +16,7 @@
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发）
 - `test-script/atv-check.js`（CDP 自测，20 项）
 - `test-script/atv-edge-check.js`（边界按键动画专项，7 项）
-- `test-script/atv-search-check.js`（搜索确定提交专项，4 项）
+- `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - 本文档
 
 只读不可改：
@@ -102,7 +102,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - `appletv-source.js`：本模块自带的后端，仅被 `server.js` 挂一行 `handleAppletv`；不改 `video.js`
 - 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
 - 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
-- 搜索改为「输入不请求、确定才搜」：`input` 只更新关键词并清空旧结果，提示「输入完成后按确定搜索」；`OK/Enter` 才请求 `/json/appletv/search`，先本地过滤、再把全站结果合并去重；请求带序号，输入变化/退格立即失效旧响应。「剧集 / 电影 / 年份」仍只走本地类型筛选。完整片名直接搜全站，不再逐字搜导致中间态 0 结果覆盖最终结果。
+- 搜索改为「输入不请求、确定才搜」：搜索页初始/清空输入时不再渲染全部片目，只保留搜索框与「搜索电影和剧集」空态；`input` 只更新关键词并清空旧结果，提示「输入完成后按确定搜索」；`OK/Enter` 才请求 `/json/appletv/search`，先本地过滤、再把全站结果合并去重；请求带序号，输入变化/退格立即失效旧响应。「剧集 / 电影 / 年份」仍只走本地类型筛选。完整片名直接搜全站，不再逐字搜导致中间态 0 结果覆盖最终结果。
 
 ## 6. 修改范围与风险
 ### 6.1 共享文件变更申请
@@ -142,6 +142,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十八版：搜索页去掉全部片目）
+  - `searchDraft()` 空查询不再 `paintSearch(CATALOG.items,"")`，改为只渲染「搜索电影和剧集」空态，不展示全部 204 部片目
+  - 搜索提示固定为「输入关键词后按「确定」搜索」；输入后仍只提示等待确定，不发请求
+  - `.sgrid .nores` 跨满六列，避免空态文案被压成窄列换行
+  - 实测：WebView2 搜索页 0 张卡片、无「全部片目」；`atv-search-check` 5/5，全量 20/20，边界 7/7
 - 2026-12-05（第十七版：主页去掉豆瓣前缀）
   - `appletv-source.js` 首页货架标题改为「电影」「剧集」，不再返回「豆瓣高分电影 / 豆瓣热门剧集」
   - `public/appletv.js` 新增 `railTitle()`，兼容旧缓存里的豆瓣货架标题；Hero 类型改为「电影/剧集」，来源文案改为「推荐」

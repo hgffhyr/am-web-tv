@@ -66,8 +66,11 @@ async function type(text) {
   await waitFor(() => evalJS(`!!document.getElementById('sInput') && !document.getElementById('splash')`));
   await sleep(800);
 
-  await type("大明王朝");
   let s = await state();
+  ok("搜索空态不显示全部片目", s.cards === 0 && !/全部片目/.test(s.hint) && /输入/.test(s.hint + s.nores), s);
+
+  await type("大明王朝");
+  s = await state();
   ok("输入中不发起搜索，结果区为空", s.cards === 0 && /按「确定」搜索/.test(s.hint + s.nores) && s.active === "sInput", s);
 
   await type("大明王朝1566");
