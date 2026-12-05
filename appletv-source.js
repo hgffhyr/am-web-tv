@@ -6,6 +6,7 @@
    - 播放：站点的 m3u8 代理不返回 CORS 头，所以清单与分片都由本模块回源转发
    - 对外路由（全部同源，均返回 ACAO:*）：
        GET /json/appletv/home                      首页货架 + 主视觉
+       GET /json/appletv/search?q=<关键词>         全站搜索（keke1 action=search）
        GET /json/appletv/detail?id=<vid>           影片详情 + 剧集直链
        GET /json/appletv/hls?u=<base64url>         清单（自动重写分片地址）
        GET /json/appletv/seg?u=<base64url>         分片/密钥（透传 Range）
@@ -18,6 +19,7 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const REF_HOME = SITE + "/";
 const TTL_HOME = 30 * 60 * 1000;
 const TTL_DETAIL = 10 * 60 * 1000;
+const TTL_SEARCH = 5 * 60 * 1000;
 const LIST_PAGES = 3;
 
 const cache = new Map();
@@ -249,6 +251,36 @@ async function loadDetail(id) {
   return det;
 }
 
+/* ---------------- 全站搜索 ---------------- */
+function mapSearchItem(d) {
+  const typeName = String(d.type_name || "");
+  const remark = String(d.remark || "");
+  const series = /剧|动漫|综艺|短剧/.test(typeName) || /全\s*\d+\s*集|更新至|已完结/.test(remark);
+  const sub = [remark, d.area, typeName].filter(Boolean).join(" · ");
+  return {
+    id: String(d.id),
+    title: String(d.name || "").trim(),
+    year: Number(d.year) || 0,
+    kind: series ? "series" : "movie",
+    sub,
+    tag: remark,
+    score: Number(d.score) || 0,
+    poster: d.pic ? "/json/appletv/img?u=" + b64u(absolutize(d.pic)) : ""
+  };
+}
+
+async function loadSearch(q) {
+  const key = "search:" + q;
+  const hit = cGet(key);
+  if (hit) return hit;
+  const url = `${SITE}/api/index.php?action=search&kw=${encodeURIComponent(q)}`;
+  const j = await getJson(url, `${SITE}/search/${encodeURIComponent(q)}.html`);
+  if (!j || j.code !== 0 || !j.data) throw new Error((j && j.msg) || "搜索失败");
+  const items = (j.data.list || []).map(mapSearchItem).filter((it) => it.id && it.title);
+  cSet(key, items, TTL_SEARCH);
+  return items;
+}
+
 /* ---------------- 代理工具 ---------------- */
 function b64u(s) { return Buffer.from(String(s), "utf8").toString("base64url"); }
 function unb64u(s) { return Buffer.from(String(s || ""), "base64url").toString("utf8"); }
@@ -354,6 +386,12 @@ async function handleAppletv(u, req, res) {
     if (p === "/json/appletv/home") {
       const home = await buildHome();
       return sendJson(res, Object.assign({ ok: true }, home)), true;
+    }
+    if (p === "/json/appletv/search") {
+      const q = String(u.searchParams.get("q") || "").trim().slice(0, 40);
+      if (!q) return sendJson(res, { ok: true, data: { q: "", items: [] } }), true;
+      const items = await loadSearch(q);
+      return sendJson(res, { ok: true, data: { q, items } }), true;
     }
     if (p === "/json/appletv/detail") {
       const id = String(u.searchParams.get("id") || "").replace(/\D/g, "");

@@ -31,6 +31,14 @@
 | 16:40 | 修正脚本 | `find` 改为 `%SystemRoot%\System32\find.exe`，`timeout` 改 `ping` | 避免 Git 自带 find 和输入重定向报错 |
 | 16:40 | 一键启动实测 | 关闭旧进程后双击脚本 | 成功拉起 `AM-TV.exe` pid 288，WebView2 页面加载完成 |
 | 16:44 | 桌面入口 | 创建 `C:\Users\24368\Desktop\Apple TV.lnk` | 指向 `启动 Apple TV.bat`，使用 `app.ico`，窗口最小化运行 |
+| 16:45 | 搜索接口审计 | 检查 `appletv-source.js` 路由与 `public/appletv.js` 的 `renderSearch` | 确认无 `/json/appletv/search`，前端只过滤已加载的 155 部 |
+| 16:47 | 探测站内搜索 | 请求 `https://keke1.my/api/index.php?action=search&kw=女佣` | 200，返回 30 条，含 `id/name/pic/remark/year/type_name` |
+| 16:48 | 后端补搜索 | 新增 `mapSearchItem` / `loadSearch` / `GET /json/appletv/search?q=` | 5 分钟缓存，单次最多 30 条，海报走既有 `/img` 代理 |
+| 16:49 | 前端接全站 | 搜索改为本地秒回 + 260ms 防抖请求全站；请求序号防错位 | 搜索中/失败/结果数都有提示，结果复用 `toItem` 与详情/播放器 |
+| 16:52 | 接口验证 | 重启 8787 后请求 `/json/appletv/search?q=女佣` | 200，30 条，首条「千金女佣」；海报代理 200 `image/webp` |
+| 16:54 | 实机验证 | WebView2 内 `ATV.search('女佣')` | 网格 30 张卡片，提示「女佣 · 30 个结果」，截图 `build/atv-search-api.png` |
+| 16:57 | 自测 | `test-script/atv-check.js` 跑 8787 | 17/20：搜索 3 项全过；播放器 3 项未通过（片源未出画面），已记录 |
+| 16:59 | 保留类型筛选 | 「剧集 / 电影 / 年份」跳过站内请求，仍走本地筛选 | 实测「剧集」87 部，不触发全站搜索 |
 
 ## 失败记录
 
@@ -38,3 +46,4 @@
 | --- | --- | --- |
 | 16:23 | 浅历史 bundle 克隆报 `remote did not send all necessary objects` | 放弃浅包，改完整包 |
 | 16:27 | 完整包仍缺对象，检查发现云端仓库本身是浅克隆 | 云端执行 `git fetch --unshallow origin` 后重新打包 |
+| 16:57 | 自测「真实片源开播/时长/暂停」3 项失败，`video.readyState` 未起来 | 与搜索改动无关；清单与分片接口实测 200，待单独排查 hls.js/无头播放环境 |

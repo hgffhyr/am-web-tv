@@ -26,12 +26,14 @@
 | 路由 | 入参 | 返回 |
 | --- | --- | --- |
 | `GET /json/appletv/home` | 无 | `{ok, updated, total:{series,movies}, hero:[5], watch:[{title,items}], items:[155]}` |
+| `GET /json/appletv/search?q=<关键词>` | 关键词（≤40 字） | `{ok, data:{q, items:[{id,title,year,kind,sub,tag,score,poster}]}}`，最多 30 条 |
 | `GET /json/appletv/detail?id=<vid>` | 影片 id | `{ok, data:{id,title,year,area,lang,remark,score,desc,actors,director,total,duration,poster,source,eps:[{no,name,url}]}}` |
 | `GET /json/appletv/hls?u=<base64url>` | 清单绝对地址 | 重写后的 m3u8（分片/子清单/key 全部改走本服务） |
 | `GET /json/appletv/seg?u=<base64url>` | 分片/key 绝对地址 | 分片字节流，透传 `Range` / 206 / `Content-Range` |
 | `GET /json/appletv/img?u=<base64url>` | 海报绝对地址 | 图片字节流（webp/jpeg） |
 
 - 上游站点：`https://keke1.my`；列表抓 `category/76`（Netflix 自制剧，71 部）、`category/77`（Netflix 电影，84 部），各 3 页，30 分钟内存缓存。
+- 搜索：`action=search&kw=<关键词>`，Referer 用 `/search/<关键词>.html`，结果缓存 5 分钟；接口单次最多返回 30 条，无分页。
 - 详情 `action=detail&id=` 必须带 `Referer: https://keke1.my/play/<vid>.html`；`action=play` 不是可用接口。
 - 站点 m3u8 代理不返回 CORS 头，所以清单与分片都由本服务回源转发；分片响应缓存 7 天。
 - 选线规则：**集数优先**（剧集选能看全的线路），集数相同再取 `mode=auto/local`。
@@ -84,6 +86,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 - `appletv-source.js`：本模块自带的后端，仅被 `server.js` 挂一行 `handleAppletv`；不改 `video.js`
 - 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
 - 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
+- 搜索改为「本地秒回 + 全站补齐」：输入后先过滤已加载目录，260ms 防抖再请求 `/json/appletv/search` 并用服务端结果替换；请求带序号，过期响应丢弃，避免快速输入时结果错位。「剧集 / 电影 / 年份」仍只走本地类型筛选，不发站内关键词请求。
 
 ## 6. 修改范围与风险
 ### 6.1 共享文件变更申请
@@ -115,6 +118,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第六版：补齐全站搜索）
+  - 新增 `GET /json/appletv/search?q=`：走 keke1 `action=search&kw=`，Referer 用 `/search/<kw>.html`，5 分钟缓存，单次最多 30 条
+  - 前端搜索从「只过滤已加载 155 部」改为「本地秒回 + 260ms 防抖全站补齐」；请求带序号，过期响应丢弃；搜索中/失败/结果数都有提示
+  - 搜索结果直接复用 `toItem`、海报代理、详情层与播放器，不需要单独的数据通道
 - 2026-12-05（第五版：裁掉「商店」分区）
   - 顶栏从 4 个分区改为 3 个：立即观看 / 资料库 / 搜索；`#tabs` 移除 `data-tab="store"`，焦点链与 `ATV.tab()` 同步
   - 原因：76/77 两套目录被切片成两套几乎相同的货架，「商店」没有交易/独家/价格差异，且与搜索的全量浏览重复

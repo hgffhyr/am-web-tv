@@ -136,7 +136,7 @@
     </div>`;
   }
 
-  const searchState = { q: "", items: [] };
+  const searchState = { q: "", items: [], timer: 0, seq: 0, loading: false };
   let searchRows = [];   // 搜索结果按视觉行分组，供方向键走位
 
   function buildRails(tab) {
@@ -209,17 +209,56 @@
   function renderSearch() {
     const all = CATALOG.items;
     const q = searchState.q.trim();
-    const hit = !q ? all : all.filter((i) =>
+    clearTimeout(searchState.timer);
+
+    if (!q) {
+      searchState.seq++;
+      searchState.loading = false;
+      paintSearch(all, "");
+      return;
+    }
+
+    /* 先给本地秒回结果，再补一次 keke1 全站搜索 */
+    const local = all.filter((i) =>
       i.title.indexOf(q) >= 0 || (i.desc || "").indexOf(q) >= 0 ||
       (q === "剧集" && i.kind === "series") || (q === "电影" && i.kind === "movie") ||
       String(i.year) === q);
+    paintSearch(local, q, true);
+
+    /* 「剧集 / 电影 / 年份」是本地类型筛选，不走站内关键词搜索 */
+    if (q === "剧集" || q === "电影" || /^\d{4}$/.test(q)) {
+      searchState.seq++;
+      paintSearch(local, q, false);
+      return;
+    }
+
+    const seq = ++searchState.seq;
+    searchState.timer = setTimeout(async () => {
+      try {
+        const r = await fetch("/json/appletv/search?q=" + encodeURIComponent(q));
+        const j = await r.json();
+        if (seq !== searchState.seq) return;
+        if (!j || !j.ok) throw new Error((j && j.error) || "搜索失败");
+        const items = ((j.data && j.data.items) || []).map(toItem).filter(Boolean);
+        paintSearch(items, q, false);
+      } catch (e) {
+        if (seq !== searchState.seq) return;
+        paintSearch(local, q, false, true);
+      }
+    }, 260);
+  }
+
+  function paintSearch(hit, q, loading, failed) {
     searchState.items = hit;
+    searchState.loading = !!loading;
     searchRows = [];
 
     const grid = $("#sGrid");
     if (!grid) return;
     if (!hit.length) {
-      grid.innerHTML = `<div class="nores">没有找到「${esc(q)}」，换个词试试</div>`;
+      grid.innerHTML = loading
+        ? `<div class="nores">正在全站搜索「${esc(q)}」…</div>`
+        : `<div class="nores">没有找到「${esc(q)}」，换个词试试</div>`;
     } else {
       grid.innerHTML = hit.map((it) => `<div class="card poster" data-id="${it.id}" tabindex="-1">
           <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}">
@@ -237,7 +276,12 @@
     }
 
     const hint = $("#sHint");
-    if (hint) hint.textContent = q ? `「${q}」· ${hit.length} 个结果` : `全部片目 · ${hit.length} 个 · 输入关键词筛选`;
+    if (hint) {
+      hint.textContent = !q ? `全部片目 · ${hit.length} 个 · 输入关键词筛选`
+        : loading ? `「${q}」· 正在全站搜索…`
+        : failed ? `「${q}」· 源站搜索失败，先显示本地 ${hit.length} 个`
+        : `「${q}」· ${hit.length} 个结果`;
+    }
 
     if (F.zone === "sgrid") {
       F.row = Math.min(F.row, Math.max(0, searchRows.length - 1));
