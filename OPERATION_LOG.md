@@ -51,6 +51,8 @@
 | 17:20 | 实机验证 | WebView2 内 `ATV.play` 真实片源，切「杜比·电影」「夜间」「关闭」 | `video.readyState=4` 正常播放；`ATV.sound()` 显示 `engine=true/context=running`，参数随预设变化；截图 `build/atv-sound-menu.png` |
 | 17:24 | 自测 | 无头 Edge 跑 `test-script/atv-check.js` | 17/20；信息层 3 行与音效行通过，失败仍是既有真实片源 3 项（与音效改动无关） |
 | 17:29 | 本地提交 | `git add public/appletv.html public/appletv.js public/vendor/xsound.* test-script/atv-check.js module_appletv_contract.md OPERATION_LOG.md`；`git commit` | 本地提交（`git log -1` 可查），未 push，等待本地验收 |
+| 17:35 | 精简音效 | `SOUND_OPTS` 只留 `surround`（原电影参数，改名为「杜比 · 环绕」）与 `bass`（参数/名称不变） | 删除关闭/标准/电影/对白/夜间/音乐；默认 `surround`；旧 `movie` 自动迁移，其他旧值回退 |
+| 17:36 | 实机复验 | WebView2 内播放真实片源，切「环绕」「低音」 | 两档 EQ/压缩参数正确；`ATV.sound()` 均为 `engine=true/context=running`，视频正常播放 |
 
 ## 失败记录
 

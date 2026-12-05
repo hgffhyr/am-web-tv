@@ -880,21 +880,19 @@
   /* 音效预设：XSound（MIT）提供 EQ / 压缩 / 增益，不是 Dolby 授权解码 */
   const SOUND_KEY = "atv.sound";
   const SOUND_OPTS = [
-    { id: "off",      label: "关闭",        eq: [0, 0, 0, 0],       comp: [-24, 30, 1, 0.003, 0.25], boost: 0,    makeup: 1,    limit: -1 },
-    { id: "standard", label: "杜比 · 标准", eq: [0, 0, 0, 0],       comp: [-18, 20, 2.5, 0.01, 0.25], boost: 0.05, makeup: 1,    limit: -1 },
-    { id: "movie",    label: "杜比 · 电影", eq: [3.5, 0, 1, 2],     comp: [-20, 24, 3, 0.01, 0.3],  boost: 0.06, makeup: 1,    limit: -1 },
-    { id: "dialog",   label: "杜比 · 对白", eq: [-2, 3.5, 2, 4],    comp: [-24, 18, 4, 0.005, 0.2], boost: 0.05, makeup: 1.05, limit: -1 },
-    { id: "night",    label: "杜比 · 夜间", eq: [2, 1, -1, 0],      comp: [-32, 12, 8, 0.003, 0.4], boost: 0.12, makeup: 1.1,  limit: -2 },
-    { id: "music",    label: "杜比 · 音乐", eq: [2, 1, 1.5, 2],     comp: [-16, 20, 2, 0.02, 0.25], boost: 0.05, makeup: 1,    limit: -1 },
-    { id: "bass",     label: "杜比 · 低音", eq: [6, -1, 0, 0],      comp: [-22, 20, 3, 0.01, 0.3],  boost: 0.06, makeup: 1,    limit: -1 }
+    { id: "surround", label: "杜比 · 环绕", eq: [3.5, 0, 1, 2],  comp: [-20, 24, 3, 0.01, 0.3], boost: 0.06, makeup: 1, limit: -1 },
+    { id: "bass",     label: "杜比 · 低音", eq: [6, -1, 0, 0],   comp: [-22, 20, 3, 0.01, 0.3], boost: 0.06, makeup: 1, limit: -1 }
   ];
-  const soundById = (id) => SOUND_OPTS.find((x) => x.id === id) || SOUND_OPTS[1];
+  const soundById = (id) => SOUND_OPTS.find((x) => x.id === id) || SOUND_OPTS[0];
   function loadSoundId() {
     try {
-      const id = localStorage.getItem(SOUND_KEY);
-      if (SOUND_OPTS.some((x) => x.id === id)) return id;
+      let id = localStorage.getItem(SOUND_KEY);
+      if (id === "movie") id = "surround";
+      if (!SOUND_OPTS.some((x) => x.id === id)) id = "surround";
+      localStorage.setItem(SOUND_KEY, id);
+      return id;
     } catch (e) {}
-    return "standard";
+    return "surround";
   }
   let soundId = loadSoundId();
   const psState = { sound: soundById(soundId).label };
@@ -906,7 +904,7 @@
     return m.X || m.XSound || window.X || window.XSound || null;
   }
 
-  /* 第一次选非“关闭”预设时才接管 <video>，避免一进页面就创建音频图 */
+  /* 第一次进入播放器并应用音效预设时才接管 <video>，避免一进页面就创建音频图 */
   function ensureSoundEngine() {
     if (soundEngine.ctx) return soundEngine;
     if (soundEngine.failed) return null;
@@ -945,17 +943,6 @@
     soundId = p.id;
     psState.sound = p.label;
     try { localStorage.setItem(SOUND_KEY, p.id); } catch (e) {}
-    if (p.id === "off") {
-      if (soundEngine.ctx) {
-        soundEngine.eq.deactivate();
-        soundEngine.comp.deactivate();
-        soundEngine.boost.deactivate();
-        soundEngine.make.gain.value = 1;
-        soundEngine.limiter.threshold.value = 0;
-        soundEngine.limiter.ratio.value = 1;
-      }
-      return;
-    }
     const g = ensureSoundEngine();
     if (!g) return;
     const [bass, middle, treble, presence] = p.eq;

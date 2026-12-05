@@ -60,7 +60,7 @@ ATV.sound();              // 音效调试快照：{id,label,engine,failed,contex
 ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 ```
 
-- `ATV.state().sound` 是当前音效预设标签（如 `杜比 · 电影`）；原 `subs`/`audio` 字段随字幕/音轨 UI 删除。
+- `ATV.state().sound` 是当前音效预设标签（`杜比 · 环绕` / `杜比 · 低音`）；原 `subs`/`audio` 字段随字幕/音轨 UI 删除。
 - `ATV.sound()` 返回 XSound 音频图状态，供自测确认 `engine=true`、`context=running`、EQ/压缩参数已生效。
 - 真实播放时进度、暂停、快进都由 `<video>` 事件回写，`tickStart()` 不再累加时间。
 - `ATV.play` 不传 `src` 时保留模拟时钟 + 渐变占位画面，便于离线演示。
@@ -83,7 +83,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
 - 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
 - 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t} }`，用于首页「继续观看」冷启动；`p` 是整片比例，不依赖详情接口的时长。
-- 持久化 5：`localStorage['atv.sound']`，值为音效预设 id（`off|standard|movie|dialog|night|music|bass`），默认 `standard`；只归本模块。
+- 持久化 5：`localStorage['atv.sound']`，值为音效预设 id（`surround|bass`），默认 `surround`；旧值 `movie` 自动迁移为 `surround`，其他旧值回退 `surround`；只归本模块。
 - 以上五个 key 只归本模块，其他模块不要读写。
 - 依赖 `window.TVKey`（按键归一）、`public/vendor/hls.min.js`（真实 m3u8 播放）与 `public/vendor/xsound.min.js`（音效；MIT，非 Dolby 授权解码）。
 
@@ -115,7 +115,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 2. 退出播放会把进度写进 localStorage；同一部片再次进入从上次位置继续（`video.currentTime` 在 `MANIFEST_PARSED` 后 seek）。
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
 4. 无 DRM、无字幕轨、无音轨切换：字幕与画中画入口已删除；当前片源只有单轨，不提供假多音轨选项。
-5. 音效：XSound 音频图 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；默认 `杜比 · 标准`，可选 `关闭 / 标准 / 电影 / 对白 / 夜间 / 音乐 / 低音`。这是 EQ/动态/增益处理，不是 Dolby Atmos 解码，UI 的“杜比”只是产品命名。
+5. 音效：XSound 音频图 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；只保留 2 个预设：`杜比 · 环绕`（默认，沿用原电影参数）与 `杜比 · 低音`。这是 EQ/动态/增益处理，不是 Dolby Atmos 解码，UI 的“杜比”只是产品命名。
 6. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
 8. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
@@ -126,6 +126,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十版：音效精简为环绕 / 低音）
+  - 音效预设从 7 个收敛为 2 个：`杜比 · 环绕`（沿用原“电影”EQ/压缩/增益参数，仅改名）与 `杜比 · 低音`（参数不变）
+  - 删除 `关闭 / 标准 / 电影 / 对白 / 夜间 / 音乐`；默认改为 `surround`，旧 `atv.sound=movie` 自动迁移，其他旧值回退 `surround`
+  - `#pOpt` 只剩两行；`ATV.state().sound` 返回 `杜比 · 环绕` 或 `杜比 · 低音`
+  - WebView2 实测两档切换参数正确，真实片源正常播放
 - 2026-12-05（第九版：删字幕/画中画，接入 XSound 音效）
   - 播放器底部控件从 6 键减为 4 键：播放/暂停、-10、+10、音效；删除「字幕」「画中画」按钮，`#pCtl .k` 焦点链同步收紧
   - 信息层删除「字幕」行；保留「下一集 / 音效 / 信息」，剧集为 3 行，电影为 2 行
