@@ -294,6 +294,14 @@ class AMTV
                 wv2env = env;                 /* 外部站点窗口要复用同一套环境（同一 user-data-folder 一个进程只能一套） */
                 await web.EnsureCoreWebView2Async(env);
 
+                /* 天气组件要真实定位：定位权限直接放行，不弹权限框 */
+                try {
+                    web.CoreWebView2.PermissionRequested += (s2, e2) => {
+                        if (e2.PermissionKind == CoreWebView2PermissionKind.Geolocation)
+                            e2.State = CoreWebView2PermissionState.Allow;
+                    };
+                } catch { }
+
                 var st = web.CoreWebView2.Settings;
                 st.AreBrowserAcceleratorKeysEnabled = false;  // F11 / Ctrl+Tab / Ctrl+P 全不响应
                 st.AreDefaultContextMenusEnabled = false;

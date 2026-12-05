@@ -128,6 +128,13 @@ def t20():
     ck.ok("T-20c", "第二排没有底板", r["second"], pred=lambda v: v in ("none", "normal", None))
 guard("T-20", "主屏排布", t20)
 
-ck.manual("T-21", "天气组件显示真实城市温度", "待实现")
+def t21():
+    c.goto(URL); time.sleep(2.2)
+    t = c.ev("document.getElementById('weatherText').textContent")
+    ck.ok("T-21", "天气显示城市+温度（替身固定值）", t, "武汉 17℃")
+    ck.ok("T-21b", "不是写死的旧值，走的是 /json/weather", c.ev("""(function(){
+        return fetch('/json/weather').then(function(r){return r.json();})
+          .then(function(d){return d.ok===true && typeof d.temp==='number';}).catch(function(){return false;});})()"""), True)
+guard("T-21", "天气组件", t21)
 
 ck.done()

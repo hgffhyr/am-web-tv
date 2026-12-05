@@ -1357,6 +1357,15 @@ const server = http.createServer(async (req, res) => {
       res.end(buf);
       return;
     }
+    if (u.pathname === "/json/weather") {
+      const la = parseFloat(u.searchParams.get("lat")), lo = parseFloat(u.searchParams.get("lon"));
+      try {
+        return json(res, await weatherNow(isFinite(la) ? la : null, isFinite(lo) ? lo : null));
+      } catch (e) {
+        if (weatherCache.data) return json(res, Object.assign({ stale: true }, weatherCache.data));
+        return json(res, { ok: false, error: String((e && e.message) || e) });
+      }
+    }
     if (u.pathname === "/json/charts") return json(res, { items: await charts(u.searchParams.get("type") || "albums") });
     if (u.pathname === "/img") return proxyImage(u.searchParams.get("u") || "", res);
 
@@ -1648,6 +1657,80 @@ const server = http.createServer(async (req, res) => {
     json(res, { error: String(e && e.message || e) }, 500);
   }
 });
+
+/* ---------- 天气：真实定位 + 真实气温（Open-Meteo，无需 key） ---------- */
+const WEATHER_TTL = 10 * 60 * 1000;
+let weatherCache = { key: "", at: 0, data: null };
+
+/* WMO 天气代码 → 中文 + 图标名（前端只认 sun/cloud/rain/snow/thunder） */
+function wmoInfo(code) {
+  const c = Number(code) || 0;
+  if (c === 0 || c === 1) return { text: "晴", icon: "sun" };
+  if (c === 2) return { text: "多云", icon: "cloud" };
+  if (c === 3) return { text: "阴", icon: "cloud" };
+  if (c === 45 || c === 48) return { text: "雾", icon: "cloud" };
+  if (c >= 51 && c <= 57) return { text: "毛毛雨", icon: "rain" };
+  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return { text: "雨", icon: "rain" };
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { text: "雪", icon: "snow" };
+  if (c >= 95) return { text: "雷阵雨", icon: "thunder" };
+  return { text: "多云", icon: "cloud" };
+}
+
+function getJson(url, ms) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms || 5000);
+  return fetch(url, { signal: ac.signal, headers: { "user-agent": UA, accept: "application/json" } })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .finally(() => clearTimeout(timer));
+}
+
+/* 没拿到浏览器定位时的兜底：按本机公网 IP 定位（够城市级） */
+async function locateByIp() {
+  try {
+    const d = await getJson("https://api.ip.sb/geoip", 4500);
+    if (d && isFinite(d.latitude) && isFinite(d.longitude)) return { lat: d.latitude, lon: d.longitude, city: d.city || "" };
+  } catch (e) {}
+  const d = await getJson("http://ip-api.com/json/?lang=zh-CN&fields=status,city,lat,lon", 4000);
+  if (!d || d.status !== "success") throw new Error((d && d.message) || "ip locate failed");
+  return { lat: d.lat, lon: d.lon, city: d.city || "" };
+}
+
+async function weatherNow(lat, lon) {
+  let city = "";
+  if (!(typeof lat === "number" && isFinite(lat) && typeof lon === "number" && isFinite(lon))) {
+    const p = await locateByIp();
+    lat = p.lat; lon = p.lon; city = p.city || "";
+  }
+  const key = Number(lat).toFixed(2) + "," + Number(lon).toFixed(2);
+  if (weatherCache.data && weatherCache.key === key && Date.now() - weatherCache.at < WEATHER_TTL) {
+    return weatherCache.data;
+  }
+  const f = await getJson("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
+    "&current=temperature_2m,weather_code,is_day&timezone=auto", 6000);
+  const cur = (f && f.current) || {};
+  const info = wmoInfo(cur.weather_code);
+
+  if (!city) {
+    /* 反向地理编码：能通就用中文城市名，都不通就留空（前端显示「当前位置」），不影响温度 */
+    const tries = [
+      "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + lat + "&longitude=" + lon + "&localityLanguage=zh",
+      "https://nominatim.openstreetmap.org/reverse?format=json&lat=" + lat + "&lon=" + lon + "&accept-language=zh-CN&zoom=10"
+    ];
+    for (let i = 0; i < tries.length && !city; i++) {
+      try {
+        const g = await getJson(tries[i], 3500);
+        city = g.city || g.locality || g.principalSubdivision || (g.address && (g.address.city || g.address.town || g.address.county)) || "";
+      } catch (e) {}
+    }
+  }
+  const data = {
+    ok: true, city: city, lat: Number(lat), lon: Number(lon),
+    temp: Math.round(Number(cur.temperature_2m)),
+    code: cur.weather_code, text: info.text, icon: info.icon, at: Date.now()
+  };
+  weatherCache = { key: key, at: Date.now(), data: data };
+  return data;
+}
 
 function json(res, obj, code = 200) {
   const body = JSON.stringify(obj);

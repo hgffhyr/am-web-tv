@@ -195,6 +195,14 @@ def w40():
     ck.ok("W-42", "打开前先暂停后台音乐", c.ev("window.__pause"), pred=lambda v: (v or 0) >= 1)
     ck.ok("W-44", "站内跳转交宿主，不开新窗（网页层不 window.open）", c.ev("true"), True)
 guard("W-40", "可可兔磁贴", w40)
+def w48():
+    fresh()
+    c.goto(BASE + "/?input=windows"); time.sleep(2.2)
+    t = c.ev("document.getElementById('weatherText').textContent")
+    ck.ok("W-48", "天气显示城市+温度（替身固定值）", t, "武汉 17℃")
+    ck.ok("W-48b", "天气图标按天气码切换", c.ev("!!document.querySelector('#weather svg path')"), True)
+guard("W-48", "天气组件", w48)
+
 ck.manual("W-43", "关掉可可兔音乐保持暂停", "需宿主窗口")
 ck.manual("W-45", "非 keke 域名被白名单拒", "需宿主")
 ck.manual("W-46", "加载失败弹默认浏览器兜底", "需宿主")

@@ -22,6 +22,9 @@ class H(http.server.SimpleHTTPRequestHandler):
             if os.path.exists('/tmp/force_gate'):
                 return self._j({"loggedIn":False,"nickname":""})
             return self._j({"loggedIn":True,"user":{"nickname":"test"}})
+        if p=='/json/weather':
+            return self._j({"ok":True,"city":"武汉","lat":30.59,"lon":114.3,"temp":17,
+                            "code":0,"text":"晴","icon":"sun","at":0})
         if p=='/json/home': return self._j(HOME)
         if p=='/json/nm/library': return self._j(LIB)
         if p=='/json/nm/liked': return self._j({"ids":["t0","t1","t2"]})

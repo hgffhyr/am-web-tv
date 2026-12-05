@@ -792,7 +792,7 @@ addEventListener('keydown', function (e) {
     <div id="time"></div>
     <div id="weather">
       <svg viewBox="0 0 24 24" height="18"><path d="M6.5 18a4.5 4.5 0 0 1-.3-8.99A6 6 0 0 1 17.7 10a4 4 0 0 1-.7 8H6.5z"/></svg>
-      <span id="weatherText">武汉 17℃</span>
+      <span id="weatherText">定位中…</span>
     </div>
   </div>
 
@@ -3016,6 +3016,46 @@ function tick(){
   document.getElementById('time').textContent = hh + ':' + mm;
 }
 tick(); setInterval(tick, 1000 * 10);
+
+/* ================= 天气（真实定位 + 真实气温） ================= */
+(function(){
+  const el = document.getElementById('weatherText');
+  const svg = document.querySelector('#weather svg');
+  const ICONS = {
+    sun:'M12 4a1 1 0 0 1 1 1v1.3a5.8 5.8 0 0 1 2.5 1l.9-.9a1 1 0 1 1 1.4 1.4l-.9.9A5.8 5.8 0 0 1 18.7 11H20a1 1 0 1 1 0 2h-1.3a5.8 5.8 0 0 1-1 2.5l.9.9a1 1 0 1 1-1.4 1.4l-.9-.9a5.8 5.8 0 0 1-2.5 1V19a1 1 0 1 1-2 0v-1.3a5.8 5.8 0 0 1-2.5-1l-.9.9a1 1 0 1 1-1.4-1.4l.9-.9A5.8 5.8 0 0 1 5.3 13H4a1 1 0 1 1 0-2h1.3a5.8 5.8 0 0 1 1-2.5l-.9-.9a1 1 0 0 1 1.4-1.4l.9.9A5.8 5.8 0 0 1 11 6.3V5a1 1 0 0 1 1-1zm0 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    cloud:'M6.5 18a4.5 4.5 0 0 1-.3-8.99A6 6 0 0 1 17.7 10a4 4 0 0 1-.7 8H6.5z',
+    rain:'M7 15a4 4 0 0 1-.3-7.99A5.5 5.5 0 0 1 17.2 8 3.5 3.5 0 0 1 17 15H7zm-1 3.1 1-2.1h1.8l-1 2.1H6zm3.4 0 1-2.1h1.8l-1 2.1h-1.8zm3.4 0 1-2.1H16l-1 2.1h-1.2z',
+    snow:'M7 15a4 4 0 0 1-.3-7.99A5.5 5.5 0 0 1 17.2 8 3.5 3.5 0 0 1 17 15H7zm-1 3h1.6v1.6H6V18zm4 0h1.6v1.6H10V18zm4 0h1.6v1.6H14V18z',
+    thunder:'M7 14a4 4 0 0 1-.3-7.99A5.5 5.5 0 0 1 17.2 7 3.5 3.5 0 0 1 17 14H7zm2 2h2.2l-1.4 2.4H12l-3 4 .8-3H8l1-3.4z'
+  };
+  function paint(d){
+    if (!d || !d.ok) return;
+    el.textContent = (d.city || '当前位置') + ' ' + d.temp + '℃';
+    if (svg && ICONS[d.icon]) svg.innerHTML = '<path d="' + ICONS[d.icon] + '"/>';
+    try { localStorage.setItem('am.weather', JSON.stringify(d)); } catch(e){}
+  }
+  /* 先用上次的结果顶着，别一进来就是"定位中…" */
+  try { const c0 = JSON.parse(localStorage.getItem('am.weather') || 'null'); if (c0) paint(c0); } catch(e){}
+
+  function fromServer(lat, lon){
+    const q = '/json/weather' + (lat != null ? '?lat=' + lat + '&lon=' + lon : '');
+    fetch(q, { cache: 'no-store' }).then(function(r){ return r.json(); }).then(paint).catch(function(){});
+  }
+  function load(){
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        function(p){ fromServer(p.coords.latitude.toFixed(4), p.coords.longitude.toFixed(4)); },
+        function(){ fromServer(null, null); },                 /* 拒绝/超时 → 服务端按公网 IP 兜底 */
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 600000 }
+      );
+    } else {
+      fromServer(null, null);
+    }
+  }
+  load();
+  setInterval(load, 15 * 60 * 1000);        /* 15 分钟刷一次 */
+})();
+
 
 /* 初始焦点：从音乐应用返回时落在 Apple Music 磁贴上，否则第一排第一个 */
 const backTo = new URLSearchParams(location.search).get("focus");
