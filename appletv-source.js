@@ -177,13 +177,8 @@ async function buildHome() {
     watch: [
       { title: "Netflix 剧集", kind: "series", items: series.slice(0, 24) },
       { title: "Netflix 电影", kind: "movie", items: movies.slice(0, 24) },
-      { title: "为你推荐", kind: "mix", items: interleave(series.slice(24), movies.slice(24), 18) },
-      { title: "正在热映", kind: "movie", items: movies.slice(12, 36) }
-    ].filter((r) => r.items.length),
-    store: [
-      { title: "热门电影", kind: "movie", items: movies.slice(0, 24) },
-      { title: "剧集精选", kind: "series", items: series.slice(0, 24) },
-      { title: "新上架", kind: "mix", items: interleave(movies.slice(-14), series.slice(-14), 18) }
+      { title: "新上架", kind: "mix", items: interleave(movies.slice(-14), series.slice(-14), 18) },
+      { title: "为你推荐", kind: "mix", items: interleave(series.slice(24, 40), movies.slice(24, 40), 18) }
     ].filter((r) => r.items.length),
     items: series.concat(movies)
   };

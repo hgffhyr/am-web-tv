@@ -25,7 +25,7 @@
 ### 3.1 后端路由（`appletv-source.js`，全部同源、返回 `Access-Control-Allow-Origin: *`）
 | 路由 | 入参 | 返回 |
 | --- | --- | --- |
-| `GET /json/appletv/home` | 无 | `{ok, updated, total:{series,movies}, hero:[5], watch:[{title,items}], store:[{title,items}], items:[155]}` |
+| `GET /json/appletv/home` | 无 | `{ok, updated, total:{series,movies}, hero:[5], watch:[{title,items}], items:[155]}` |
 | `GET /json/appletv/detail?id=<vid>` | 影片 id | `{ok, data:{id,title,year,area,lang,remark,score,desc,actors,director,total,duration,poster,source,eps:[{no,name,url}]}}` |
 | `GET /json/appletv/hls?u=<base64url>` | 清单绝对地址 | 重写后的 m3u8（分片/子清单/key 全部改走本服务） |
 | `GET /json/appletv/seg?u=<base64url>` | 分片/key 绝对地址 | 分片字节流，透传 `Range` / 206 / `Content-Range` |
@@ -47,7 +47,7 @@ ATV.play({
   src: 'https://.../index.m3u8'   // 传了直接播（走本服务转发）；不传走模拟时钟
 });
 ATV.close();
-ATV.tab('search');        // watch | library | store | search
+ATV.tab('search');        // watch | library | search（「商店」已并入立即观看，不再有 store）
 ATV.hero(1);              // 切主视觉到第 2 部
 ATV.search('女佣');       // 切到搜索并填词出结果（不抢焦点）
 ATV.detail('405610');     // 按 id 打开详情（自测用）
@@ -115,6 +115,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, subs, au
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第五版：裁掉「商店」分区）
+  - 顶栏从 4 个分区改为 3 个：立即观看 / 资料库 / 搜索；`#tabs` 移除 `data-tab="store"`，焦点链与 `ATV.tab()` 同步
+  - 原因：76/77 两套目录被切片成两套几乎相同的货架，「商店」没有交易/独家/价格差异，且与搜索的全量浏览重复
+  - `/json/appletv/home` 不再返回 `store`；`watch` 调整为「Netflix 剧集 / Netflix 电影 / 新上架 / 为你推荐」四排，新上架取两边目录末尾混排
+  - 自测改为 20 项，新增「顶栏 3 分区且货架含新上架」，**20/20 通过**
 - 2026-12-05（第四版：接入 keke1 真实片源）
   - 新增 `appletv-source.js`：抓 `category/76`（Netflix 自制剧 71 部）+ `category/77`（Netflix 电影 84 部）各 3 页，30 分钟缓存；详情走 `action=detail`（带站点 Referer）；剧集集号重排；选线「集数优先」
   - 新增同源代理：`/json/appletv/hls`（重写清单）、`/json/appletv/seg`（透传 Range）、`/json/appletv/img`（海报）；只允许公网地址，挡内网 SSRF
