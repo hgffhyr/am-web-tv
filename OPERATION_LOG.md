@@ -489,3 +489,11 @@
 - `public/index.html`：`app.js?v=87 → 88`、`style.css?v=66 → 67`。
 - 实测 1920×1080：搜索前 home `[1750,52,64,60]` 房子图标；点搜索后同一槽位变 U 形返回、`#backBtn` 不显示；搜「李荣浩」首行焦点，鼠标移到第 6 行焦点 `col 0 → 5`；点右上角返回后搜索关闭、房子图标恢复。
 - 证据：`test-script/shots/search-focus-hover.png`、`search-back-home.png`；脚本 `test-script/search-focus-check.py`。
+
+## 2026-12-06 当前 待播清单点击后鼠标移出仍展开
+- 用户截图圈出播放页歌名行右侧的清单键，反馈点击列表后鼠标移出磁贴范围列表不显示。
+- 原因：`focusQueueAndOpen()` 先等 280ms 播焦点放大动画；鼠标在动画期内移出控制区时，`playerHover()` 把 `qFocus` 清掉，定时器又只用 `state.qFocus` 判断，导致 `openQueue()` 永远不执行。
+- `public/app.js`：定时器改为 `state.mode === "player" && state.zone === "ctrl" && (state.qFocus || !state.ctrlVisible)` 才展开；鼠标离开控制区（`ctrlVisible=false`）不再取消，指针移到别的控制键（`qFocus=false` 且 `ctrlVisible=true`）才取消。清单打开后 `state.mode=queue`，鼠标离开本来就不会关清单。
+- `public/index.html`：`app.js?v=88 → 89`。
+- 实测 1920×1080：点清单键后 60ms 把鼠标移到 `(100,900)`，1s 后 `#queue` class 为 `on`，清单正常显示；证据 `test-script/shots/queue-mouseleave-open.png`。
+- 脚本：`test-script/queue-mouseleave-check.py`。

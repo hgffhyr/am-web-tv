@@ -206,7 +206,17 @@
 - 实测 1920×1080：音乐首页 home 槽位 `[1750,52,64,60]`、房子图标；点搜索 tab 后同一槽位变 U 形返回图标，`#backBtn` 不显示；搜「李荣浩」后焦点第一行，鼠标移到第 6 行焦点从 `col 0` 变 `col 5`；点右上角返回退出搜索，房子图标恢复。
 - 版本：`app.js?v=88`、`style.css?v=67`；证据：`test-script/shots/search-focus-hover.png`、`search-back-home.png`；脚本 `test-script/search-focus-check.py`。
 
+## 6.22 待播清单点击后鼠标移出仍展开（2026-12-06 补）
+- 问题：点歌名行右侧清单键后，`focusQueueAndOpen()` 先等 280ms 播焦点动画；鼠标在这 280ms 内移出磁贴/控制区，`playerHover()` 会把 `qFocus` 清掉，定时器检查 `state.qFocus` 失败，清单永远不显示。
+- `focusQueueAndOpen()` 的 280ms 定时器改为：`state.mode === "player" && state.zone === "ctrl" && (state.qFocus || !state.ctrlVisible)` 时 `openQueue()`。鼠标移出控制区（`ctrlVisible=false`）不再取消展开；指针移到别的控制键（`qFocus=false` 且 `ctrlVisible=true`）才取消。
+- 点击清单键仍先让焦点在清单键上放大 0.26s，再展开清单；清单打开后 `state.mode` 变 `queue`，`playerHover()` 不再参与，鼠标离开不会关清单。
+- 实测 1920×1080：点清单键后 60ms 把鼠标移到 `(100,900)`，1s 后 `#queue` class 仍为 `on`，清单正常显示。
+- 版本：`app.js?v=89`；证据：`test-script/shots/queue-mouseleave-open.png`；脚本 `test-script/queue-mouseleave-check.py`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（待播清单鼠标移出）
+  - 点清单键后鼠标在 280ms 动画期内移出控制区，不再取消清单展开；只有指针移到其他控制键才取消
+  - 版本 `app.js?v=89`；证据：`queue-mouseleave-open.png`
 - 2026-12-06 当前（搜索态 home/back + 鼠标焦点）
   - 搜索态把顶部 `#tab-home` 原地换成 U 形返回键，点击收搜索；退出搜索恢复 home 图标和回 Aerial 行为，不显示 `#backBtn` 浮层
   - 搜索结果 stack 列表的鼠标悬停按 `rows` 下标找焦点行，焦点跟随鼠标；只换焦点不滚页

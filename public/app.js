@@ -1116,7 +1116,10 @@
     clearTimeout(idleTimer);
     paint();
     setTimeout(function () {
-      if (state.mode === "player" && state.qFocus) openQueue();
+      /* 鼠标点完清单键后马上移出磁贴范围：qFocus 会被 playerHover 清掉，
+         但清单仍应打开；只有“指针移到别的控制键上”才取消这次展开。 */
+      if (state.mode === "player" && state.zone === "ctrl" &&
+          (state.qFocus || !state.ctrlVisible)) openQueue();
     }, 280);   /* 等焦点在清单键上长出来（--dur-focus-long 0.26s）再展开，不然放大演一半就被盖住 */
   }
   function seekBy(sec) {
