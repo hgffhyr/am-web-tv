@@ -1,5 +1,7 @@
 # Windows 模式 · 用例（W-01 ～ W-47）
 
+> 最近一次串行实跑（2026-12-05）：**通过 30 / 失败 0 / 人工 17**（`win_mode_cases.py`）。
+
 > 唯一依据表。只在 `?input=windows`（默认态）执行；TV 模式见 `../tv/TESTCASES.md`。
 > 环境怎么搭、脚本怎么跑：同目录 `ENVIRONMENT.md`。
 > 标记：脚本 `ok/FAIL`；宿主行为打 `MAN`，必须在 Windows 机器上人工过。

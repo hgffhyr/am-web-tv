@@ -1,5 +1,7 @@
 # TV 模式 · 用例（T-01 ～ T-21）
 
+> 最近一次串行实跑（2026-12-05）：**通过 20 / 失败 0 / 人工 10**（`tv_mode_cases.py`）。
+
 > 唯一依据表。只在 `?input=tv` 执行；Windows 模式见 `../win/TESTCASES.md`。
 > 环境怎么搭、脚本怎么跑：同目录 `ENVIRONMENT.md`。
 

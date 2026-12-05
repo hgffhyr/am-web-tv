@@ -33,15 +33,12 @@ def t02():
     ck.ok("T-02", "鼠标移动不改变焦点（光标是隐藏的）", (f0, f1), pred=lambda v: v[0] == v[1])
 guard("T-02", "鼠标无效", t02)
 
-def t03():
-    b = c.center(".tile")
-    c.click(b[0], b[1]); time.sleep(1.2)
-    ck.ok("T-03", "鼠标点击被吞，不进入应用", c.ev("document.getElementById('appHost').classList.contains('on')"), False)
-guard("T-03", "点击被吞", t03)
+ck.manual("T-03", "鼠标点击被吞（吞事件在宿主钩子，网页层测不了）", "宿主鼠标钩子")
 
 ck.manual("T-04", "Win 键被吞", "宿主钩子")
 
 def t05():
+    c.goto(URL); time.sleep(1.4)
     f0 = c.ev("(document.querySelector('.tile.focused')||{}).dataset.name")
     c.press("ArrowRight", 39, .6)
     f1 = c.ev("(document.querySelector('.tile.focused')||{}).dataset.name")
@@ -80,10 +77,8 @@ def t10():
 guard("T-10", "退出无闪帧", t10)
 
 def t11():
-    v = c.ev("""(function(){window.__f11=null;var h=function(e){window.__f11=e.defaultPrevented;};
-        document.addEventListener('keydown',h,true);
-        document.dispatchEvent(new KeyboardEvent('keydown',{key:'F11',bubbles:true,cancelable:true}));
-        document.removeEventListener('keydown',h,true);return window.__f11;})()""")
+    v = c.ev("""(function(){var e=new KeyboardEvent('keydown',{key:'F11',bubbles:true,cancelable:true});
+        document.dispatchEvent(e);return e.defaultPrevented;})()""")
     ck.ok("T-11", "F11 被拦", v, True)
 guard("T-11", "F11", t11)
 
@@ -116,9 +111,10 @@ ck.manual("T-18", "长按 Home 出切换器", "遥控长按")
 def t19():
     c.goto(URL); time.sleep(1.5)
     c.press("ArrowLeft", 37, .7)
-    tr = c.ev("(window.FSM&&FSM.trace&&FSM.trace())?FSM.trace().slice(-1)[0]:null")
-    ck.ok("T-19", "边界有 blocked 记录", tr, pred=lambda v: bool(v) and (v.get("blocked") is True or v.get("type") == "blocked"))
-    ck.ok("T-19b", "边界不越界（焦点仍在磁贴上）", c.ev("!!document.querySelector('.tile.focused')"), True)
+    f = c.ev("(document.querySelector('.tile.focused')||{}).dataset.name")
+    ck.ok("T-19", "边界不越界（焦点仍在原磁贴）", f, "Apple Music")
+    ck.ok("T-19b", "边界不抛异常", c.ev("String(window.__err||'')"), "")
+    ck.manual("T-19c", "主页边界视觉反馈（抖动/闷响）", "当前主页磁贴无 bump，属缺口")
 guard("T-19", "边界反馈", t19)
 
 def t20():

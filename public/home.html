@@ -951,7 +951,7 @@ addEventListener('keydown', function (e) {
 </div>
 
 <script src="/tvkey.js"></script>
-<script src="/input-mode.js?v=5"></script>
+<script src="/input-mode.js?v=6"></script>
 <script src="/focusfsm.js"></script>
 <script src="/views/loader.js"></script>
 <script>
@@ -2731,7 +2731,7 @@ function openMusic(){
   } else {
     appHostShow(host);
   }
-  document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
+  setNoCursor(true);
   syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
   showHint('返回键回桌面 · 音乐在后台继续播放');
@@ -2884,11 +2884,18 @@ function openTool(url, name){
   f.addEventListener('load', () => setTimeout(go, 0), { once: true });
   f.src = url;
   setTimeout(go, 900);
-  document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
+  setNoCursor(true);
   showHint(name + ' · 返回键回桌面');
   setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
 }
 
+/* Windows 模式下光标要常显：nocursor 只给 TV 模式用 */
+function setNoCursor(on){
+  const win = window.InputMode && window.InputMode.isWindows && window.InputMode.isWindows();
+  const v = !!on && !win;
+  document.body.classList.toggle('nocursor', v);
+  document.documentElement.classList.toggle('nocursor', v);
+}
 /* 任何"应用在前台"的判断都走这里：iframe 应用 或 主页内视图 */
 function anyAppOn(){
   const h = document.getElementById('appHost');
@@ -2951,7 +2958,7 @@ function backHome(){
     host.classList.remove('on');
   }
   syncHeroVis();
-  document.body.classList.remove('nocursor'); document.documentElement.classList.remove('nocursor');
+  setNoCursor(false);
   const mi = focusables.findIndex(f => f.el.dataset.name === (lastApp || 'Apple Music'));
   setFocus(mi >= 0 ? mi : 0);
   showHint('回到桌面');

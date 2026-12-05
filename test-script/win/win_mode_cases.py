@@ -17,6 +17,11 @@ c = CDP()
 c.goto(BASE + "/")
 time.sleep(1.2)
 
+def fresh():
+    """每条用例都从干净桌面开始，避免上一条把应用开着导致连锁失败。"""
+    c.goto(BASE + "/")
+    time.sleep(1.5)
+
 def guard(cid, name, fn):
     try: fn()
     except Exception as e: ck.fail_on(cid, name, e)
@@ -32,6 +37,7 @@ for cid, nm, why in [("W-02", "重启后仍记住 Windows", "需重启进程"),
 
 # ---------- W-B 鼠标 ----------
 def w07():
+    fresh()
     box = c.center(".tile")
     assert box, "没有磁贴"
     c.move(box[0], box[1]); time.sleep(.35)
@@ -46,15 +52,15 @@ def w07():
 guard("W-07", "鼠标悬停/单击", w07)
 
 def w10():
-    if not c.ev("document.getElementById('appHost').classList.contains('on')"):
-        b = c.center(".tile"); c.click(b[0], b[1]); time.sleep(1.4)
-    fr = c.ev("""(function(){var f=document.getElementById('appFrame');var r=f.getBoundingClientRect();
-        return [Math.round(r.x+r.width*0.5),Math.round(r.y+r.height*0.4)];})()""")
-    c.click(fr[0], fr[1], "right"); time.sleep(1.6)
+    fresh()
+    b = c.center(".tile"); c.click(b[0], b[1]); time.sleep(1.5)
+    # 顶层返回：点在左边空白处，目标不是卡片，走"应用顶层右键"分支
+    c.click(12, 540, "right"); time.sleep(1.8)
     ck.ok("W-11", "音乐主页顶层右键回桌面", c.ev("!document.getElementById('appHost').classList.contains('on')"), True)
 guard("W-10", "右键逐层返回", w10)
 
 def w12():
+    fresh()
     ck.ok("W-12", "输入框内右键不返回（默认行为不被吞）",
           c.ev("""(function(){var i=document.createElement('input');i.id='__q';document.body.appendChild(i);
              var e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true});
@@ -65,6 +71,7 @@ def w12():
 guard("W-12", "输入框右键", w12)
 
 def w13():
+    fresh()
     box = c.center(".tile")
     c.cmd("Input.dispatchMouseEvent", {"type": "mousePressed", "x": box[0], "y": box[1],
                                        "button": "left", "buttons": 1, "clickCount": 1})
@@ -76,6 +83,8 @@ def w13():
     ck.ok("W-13b", "松手不进入应用", c.ev("document.getElementById('appHost').classList.contains('on')"), False)
     c.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))")
     time.sleep(.5)
+    fresh()
+    box = c.center(".tile")
     c.click(box[0], box[1]); time.sleep(1.5)
     ck.ok("W-14", "短按进入应用", c.ev("document.getElementById('appHost').classList.contains('on')"), True)
     c.click(box[0], box[1], "right"); time.sleep(1.8)
@@ -83,6 +92,7 @@ guard("W-13", "长按菜单", w13)
 
 # ---------- W-C 键盘 ----------
 def w16():
+    fresh()
     f0 = c.ev("(document.querySelector('.tile.focused')||{}).dataset&&document.querySelector('.tile.focused').dataset.name")
     c.press("ArrowRight", 39, .6)
     f1 = c.ev("(document.querySelector('.tile.focused')||{}).dataset&&document.querySelector('.tile.focused').dataset.name")
@@ -90,6 +100,8 @@ def w16():
 guard("W-16", "方向键", w16)
 
 def w17():
+    fresh()
+    b = c.center(".tile"); c.click(b[0], b[1]); time.sleep(1.6)   # 先让音乐 iframe 真起来
     c.ev("""(function(){window.__sp=0;var fr=document.getElementById('appFrame');
         try{fr.contentWindow.postMessage=function(){window.__sp++;};}catch(e){}
         var i=document.createElement('input');i.id='__t_in';document.body.appendChild(i);i.focus();
@@ -119,7 +131,11 @@ def blocked(key, mods):
     return c.ev(expr)
 
 def w21():
-    ck.ok("W-21", "F11 被拦", blocked("F11", ""), True)
+    fresh()
+    # 页面在 window 捕获阶段 stopPropagation，只能在事件对象上看 defaultPrevented
+    v = c.ev("""(function(){var e=new KeyboardEvent('keydown',{key:'F11',bubbles:true,cancelable:true});
+        document.dispatchEvent(e);return e.defaultPrevented;})()""")
+    ck.ok("W-21", "F11 被拦", v, True)
     ck.ok("W-22", "Ctrl+R 被拦", blocked("r", "ctrlKey:true"), True)
     ck.ok("W-23", "Ctrl+P 被拦", blocked("p", "ctrlKey:true"), True)
 guard("W-21", "刷新/打印/F11 拦截", w21)

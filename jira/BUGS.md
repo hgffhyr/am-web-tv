@@ -287,6 +287,20 @@
 - 踩坑：一开始新加了同名 `@keyframes spIn`，结果和启动页 logo 的 `spIn` 撞名（会连带改掉 splash 的缩放入场），而且 `.sp-wrap` 上后写的 `animation:spWrapIn` 把我那条覆盖掉了，实测 animationName 还是 spWrapIn、scale 恒 none。最后直接改原有 `spWrapIn`，不再新造名字。
 - 验证：opacity 0→.14→.53→.82→1、scale .97→.974→.986→.995→1（约 300ms），整块一起动；`.sp-row` animationName 为 none；↓ 不重播。e2e 24/24。style.css → v57、app.js → v70。
 
+### TV-2612-032｜Windows 模式下右键在输入框里也被吞（弹不出系统菜单）
+- 严重级：P2
+- 复现：Windows 模式，光标进输入框（搜索框）→ 右键。预期弹系统菜单/可粘贴，实际被吞，什么也不弹。
+- 原因：`input-mode.js` 的 `contextmenu` 处理先 `preventDefault()` 再判 `editable(target)`，顺序反了。
+- 修法：先判 editable，命中就直接 return，不 prevent 不 stop。
+- 验证：`win/win_mode_cases.py` W-12 通过（`defaultPrevented === false`）。
+
+### TV-2612-033｜Windows 模式进应用仍加 `nocursor`，光标被藏掉
+- 严重级：P1（Windows 模式核心体验）
+- 复现：Windows 模式点磁贴进音乐/影视 → 光标消失，鼠标没法用。
+- 原因：`home.html` 的 `openMusic` / `openTool` 无条件加 `nocursor`，只在 `backHome` 摘掉；Windows 模式没有分支。
+- 修法：新增 `setNoCursor(on)`，Windows 模式一律不加（`nocursor` 只留给 TV 模式）。
+- 验证：`win/win_mode_cases.py` W-15 通过（进应用后 `body` 无 `nocursor`）；TV 套 T-06b 仍通过。
+
 ---
 
 # 测试点总表（截至 2026-12-05，orange 分支基线 app.js?v=76 / style.css?v=57）

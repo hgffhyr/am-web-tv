@@ -128,9 +128,9 @@
   /* ---------- 右键 = 返回 ---------- */
   document.addEventListener("contextmenu", function (e) {
     if (!isWindows()) return;
+    if (editable(e.target)) return;         /* 输入框里不误退，也不吞系统菜单 */
     e.preventDefault(); e.stopPropagation();
     activity();
-    if (editable(e.target)) return;         /* 输入框里不误退 */
     if (P.onBack) P.onBack(); else fire("Escape");
   }, true);
 

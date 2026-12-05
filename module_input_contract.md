@@ -238,3 +238,4 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 - 2026-12-05：**快捷键纠正（用户口径）**：模式切换只占 `Alt+2` 一个键，按一次来回切（Windows ⇄ TV）；`Alt+1` 不动，仍是原来的调试模式开关。原"Alt+1 回 Windows / Alt+2 进 TV / Alt+3 调试"的三键方案作废，`Alt+3` 删除。
 - 2026-12-05：**三条口径定稿（用户拍板）**：① 屏保时长默认 **1 分钟**（`SETTINGS.saverSec=60`，档位 关闭/30s/1min/3min 不变）；② **Win 键放行**（Windows 模式不吞）：按 Win 掉焦点即**清空焦点**（屏幕上不留焦点环），点回窗口的第一次点击**只恢复焦点、不触发打开**，指针下无元素则不给焦点；③ **Alt+2 只在 Aerial 主界面前台生效**，可可兔等外部全屏窗口在前台时不响应（避免主窗口被重启、外部窗口成孤儿）。实现：`input-mode.js` 的 `winFocused`/`blur`/`focus`/`mousedown` 守卫 + `launcher.cs` 的 `AerialActive()` 判定；`input-mode.js?v=5`。
 - 2026-12-05：**主屏排布口径**：每排**固定 5 个**应用（`SETTINGS.cols=5` 不再被 App 数量撑大），超过 5 个像 Apple TV 一样往下再排一排，全部留在同一块玻璃底板上；原「列数直接取 App 数（≤9 单行）」逻辑作废。
+- 2026-12-05：**两处按用例实跑暴露的 bug 修复**：① 右键在输入框内不再被吞（先判 editable 再 preventDefault）；② Windows 模式进应用不再加 `nocursor`（新增 `setNoCursor()`，TV 模式行为不变）。`input-mode.js?v=6`。
