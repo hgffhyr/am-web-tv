@@ -134,12 +134,20 @@
   }
   #status svg{ height:calc(20 * var(--u)); width:auto; fill:#fff; }
 
-  /* ===== 第一排玻璃底板 ===== */
+  /* ===== 第一排玻璃底板（Apple tvOS 口径：只有第一排坐在底衬上，第二排起直接压背景） ===== */
   #plate{
     position:absolute; left:calc(30 * var(--u)); right:calc(30 * var(--u));
     bottom:calc(30 * var(--u));
     z-index:10;
     padding:calc(28 * var(--u)) calc(26 * var(--u)) calc(46 * var(--u));
+    transition:opacity .35s ease, transform .35s ease;
+  }
+  #plateRow{ display:flex; flex-direction:column; gap:calc(46 * var(--u)); }
+  #plateRow .row{ display:flex; gap:calc(var(--gap,34) * var(--u)); position:relative; }
+  /* 底衬只挂在第一排：负 inset 顶掉 #plate 的内边距，视觉上跟原来一模一样的圆角玻璃 */
+  #plateRow .row.on-plate::before{
+    content:""; position:absolute; z-index:-1;
+    inset:calc(-28 * var(--u)) calc(-26 * var(--u)) calc(-46 * var(--u));
     border-radius:calc(32 * var(--u));
     background:rgba(255,255,255,.10);
     border:calc(1.2 * var(--u)) solid rgba(255,255,255,.20);
@@ -148,10 +156,7 @@
     box-shadow:
       inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.28),
       0 calc(18 * var(--u)) calc(48 * var(--u)) rgba(0,0,0,.28);
-    transition:opacity .35s ease, transform .35s ease;
   }
-  #plateRow{ display:flex; flex-direction:column; gap:calc(46 * var(--u)); }
-  #plateRow .row{ display:flex; gap:calc(var(--gap,34) * var(--u)); }
 
   /* ===== 应用网格 ===== */
   #gridWrap{
@@ -1266,15 +1271,15 @@ function build(){
   const plateRowsN = Math.max(SETTINGS.rows, Math.ceil(_n / m.cols));
   const plateCount = m.cols * plateRowsN;
 
-  // 第一排放进玻璃底板；往下每排都在同一块底板上（对齐 Apple TV 主屏的多排）
+  // 第一排（且有且只有第一排）坐在玻璃底板上；第二排起直接压航拍背景 —— Apple tvOS 口径
   const plateApps = visible.slice(0, plateCount);
   for (let r = 0; r < plateRowsN; r++){
     const rowEl = document.createElement('div');
-    rowEl.className = 'row';
+    rowEl.className = 'row' + (r === 0 ? ' on-plate' : '');
     plateApps.slice(r * m.cols, (r + 1) * m.cols).forEach((a, c) => {
       const el = tileEl(a, true);
       rowEl.appendChild(el);
-      focusables.push({ el, row:r, col:c, plate:true });
+      focusables.push({ el, row:r, col:c, plate: r === 0 });
     });
     plateRow.appendChild(rowEl);
   }
