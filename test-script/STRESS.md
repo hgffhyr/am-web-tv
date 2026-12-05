@@ -48,6 +48,6 @@
 
 ## 5. 与另外两套的关系
 
-- `test-script/e2e_cdp.py`：24 条历史 bug 回归 —— 24 / 24 通过
+- `test-script/tv/e2e_cdp.py`：24 条历史 bug 回归 —— 24 / 24 通过
 - `test-script/e2e_contracts.py`：按四份契约 md 逐条覆盖 —— 53 / 53 通过
 - 覆盖边界与「未覆盖项」见 `test-script/COVERAGE.md`（8788 控制口、splash、鼠标钩子、Alt+1、任务栏图标需要 `AM-TV.exe` 才能测）

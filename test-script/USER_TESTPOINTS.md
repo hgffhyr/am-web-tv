@@ -8,9 +8,9 @@
 
 | 脚本 | 守什么 |
 | --- | --- |
-| `test-script/e2e_cdp.py` | TV 键位与进出应用的主干回归（24 条） |
-| `test-script/win_input_test.py` | Windows 模式鼠标/键盘/滚轮（26 条） |
-| `test-script/keke_tile_test.py` | 可可兔磁贴与外部打开（8 条） |
+| `test-script/tv/e2e_cdp.py` | TV 键位与进出应用的主干回归（24 条） |
+| `test-script/win/win_input_test.py` | Windows 模式鼠标/键盘/滚轮（26 条） |
+| `test-script/win/keke_tile_test.py` | 可可兔磁贴与外部打开（8 条） |
 | `test-script/probe_bugs.py` | 边界探针 B1～B6（多 App、连按 Esc、退场重入、编辑态、移动模式、播放列表） |
 | `test-script/probe_reenter.py` | 退场锁内重入排队 |
 | `test-script/probe_push.py` | 磁贴弹出 FLIP |
@@ -121,10 +121,10 @@
 
 ```bash
 # 每次改完网页层
-python3 test-script/e2e_cdp.py                 # 主干 24
-python3 test-script/win_input_test.py          # Windows 模式 26
-python3 test-script/keke_tile_test.py          # 可可兔 8
-APP_BASE="http://127.0.0.1:8790/?input=tv" python3 test-script/e2e_cdp.py   # 强制 TV 24
+python3 test-script/tv/e2e_cdp.py                 # 主干 24
+python3 test-script/win/win_input_test.py          # Windows 模式 26
+python3 test-script/win/keke_tile_test.py          # 可可兔 8
+APP_BASE="http://127.0.0.1:8790/?input=tv" python3 test-script/tv/e2e_cdp.py   # 强制 TV 24
 
 # 动到返回/退场/重入时补跑
 python3 test-script/probe_bugs.py

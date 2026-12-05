@@ -48,7 +48,7 @@ chromium --headless=new --remote-debugging-port=9337 \
 ## 二、跑用例（一次只跑一个）
 
 ```bash
-python3 test-script/e2e_cdp.py                    # 24 条 bug 回归
+python3 test-script/tv/e2e_cdp.py                    # 24 条 bug 回归
 python3 test-script/e2e_contracts.py              # 53 条契约
 python3 test-script/stress-test/stress.py --rounds 1
 python3 test-script/monkey/monkey.py --keys 300   # 随机压

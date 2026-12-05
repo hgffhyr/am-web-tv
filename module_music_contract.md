@@ -276,7 +276,7 @@
   - 新增 `APPLE_TV_PARITY.md`：列出与 tvOS 标准不一致的项（顶部行混排、首栏上键、退出确认、搜索临时层、播放列表层级等）。
 
 - 2026-12-04 18:05
-  - 契约用例（`test-script/e2e_contracts.py`）：`/json/now-playing` GET/POST/`at` 取新、返回语义、搜索结果、资料库落点、边界 blocked、重进黑屏全部覆盖并通过；`test-script/e2e_cdp.py` 24 条历史 bug 回归同样全过
+  - 契约用例（`test-script/e2e_contracts.py`）：`/json/now-playing` GET/POST/`at` 取新、返回语义、搜索结果、资料库落点、边界 blocked、重进黑屏全部覆盖并通过；`test-script/tv/e2e_cdp.py` 24 条历史 bug 回归同样全过
   - 未覆盖：`restoreLast()` 真实出声（替身环境无音源）
 
 - 2026-12-04 19:10

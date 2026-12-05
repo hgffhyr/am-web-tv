@@ -4,7 +4,7 @@
 
 | 脚本 | 覆盖 | 最近结果 |
 |---|---|---|
-| `test-script/e2e_cdp.py` | 音乐页 + 桌面**历史上出过的 bug**（返回语义、黑屏、焦点落点、搜索上键） | **24 / 24 通过，页面异常 0** |
+| `test-script/tv/e2e_cdp.py` | 音乐页 + 桌面**历史上出过的 bug**（返回语义、黑屏、焦点落点、搜索上键） | **24 / 24 通过，页面异常 0** |
 | `test-script/e2e_contracts.py` | **四份契约文档写死的行为**（FSM / 滚动 / 音乐接口 / 外壳接口） | **53 / 53 通过，页面异常 0** |
 
 跑法：
@@ -13,7 +13,7 @@ node server.js &                        # 8787
 python3 test-script/stub_proxy.py &            # 8790（替身登录态 + 首页数据，避免真扫码）
 chromium --headless=new --remote-debugging-port=9337 --remote-allow-origins=* \
   --user-data-dir=/tmp/cdp-e2e "http://127.0.0.1:8790/" &
-python3 test-script/e2e_cdp.py && python3 test-script/e2e_contracts.py
+python3 test-script/tv/e2e_cdp.py && python3 test-script/e2e_contracts.py
 ```
 
 ---

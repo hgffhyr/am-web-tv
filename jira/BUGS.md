@@ -23,7 +23,7 @@
 - 影响范围：主页 `backHome()` / `openApp()` 退场窗口。
 - 证据：`test-script/shots/home-19-return.png`（正常缩回）、探针 B3（退场锁内 Enter 不再重入）。
 - 状态：已修（`fc83636`）。修法：新增 `closingApp` 退场锁，300ms 内 `openApp()` 直接返回；170ms 摘 `on`。
-- 关联用例：`test-script/e2e_cdp.py`「退出回桌面但磁贴缩回动画在播」「退场期重入不盖回」；`test-script/stress-test/stress.py` 第 7 步。
+- 关联用例：`test-script/tv/e2e_cdp.py`「退出回桌面但磁贴缩回动画在播」「退场期重入不盖回」；`test-script/stress-test/stress.py` 第 7 步。
 
 ### TV-2612-002｜切换页面时 `/log/keys` 产生 Uncaught (in promise)
 - 严重级：P2
@@ -32,7 +32,7 @@
 - 实际：控制台一条 `Uncaught (in promise) TypeError: Failed to fetch`。
 - 影响范围：`public/app.js` `klogFlush()`。
 - 状态：已修（`d6bc954`，`app.js?v=51`）。修法：补 `.catch(()=>{})`。
-- 关联用例：`test-script/e2e_cdp.py` 的 console error 归零断言。
+- 关联用例：`test-script/tv/e2e_cdp.py` 的 console error 归零断言。
 
 ### TV-2612-003｜搜索结果里按上键，焦点落在旧节点（tab 未跟着对齐）
 - 严重级：P2
@@ -42,7 +42,7 @@
 - 影响范围：`app.js` `fsmAlign()` 未同步 `music.grid`。
 - 证据：`test-script/shots/06-search-up.png`
 - 状态：已修（`ba87c59`）。修法：`fsmAlign` 内同步 `music.grid` 的 row/col。
-- 关联用例：`test-script/e2e_cdp.py`「搜索结果上键回搜索 tab」；`test-script/stress-test/stress.py` 第 6 步。
+- 关联用例：`test-script/tv/e2e_cdp.py`「搜索结果上键回搜索 tab」；`test-script/stress-test/stress.py` 第 6 步。
 
 ### TV-2612-004｜单行主屏下第 10 个 App 不可见、无法聚焦
 - 严重级：P2（边界；当前默认 5 个 App 不触发）
@@ -68,7 +68,7 @@
 - 复现：改 `app.js` 但没改 `?v=` 编号 → 跑 e2e，断言按旧逻辑全挂；或 CDP 复用页面缓存 `index.html`。
 - 期望：每次运行都拿磁盘最新代码。
 - 实际：Chrome 对 `index.html` 启发式缓存 + iframe 内 `app.js?v=NN` 未变，测试跑的是旧脚本。
-- 影响范围：`test-script/e2e_cdp.py` `CDP.__init__`。
+- 影响范围：`test-script/tv/e2e_cdp.py` `CDP.__init__`。
 - 状态：已修。修法：`Network.enable` + `Network.setCacheDisabled(true)`；同时约定**每次改 app.js/style.css 必须同步递增 `index.html` 的 `?v=`**。
 - 关联用例：所有 iframe 内断言。
 

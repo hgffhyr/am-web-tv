@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """可可兔（keke2.app）磁贴专项验证：磁贴在、点击走"外部打开"而不是内嵌。
-用法：python3 test-script/keke_tile_test.py   （前置同 win_input_test.py）
+用法：python3 test-script/win/keke_tile_test.py   （前置同 win_input_test.py）
 """
 import json, os, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

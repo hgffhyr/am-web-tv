@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Windows 模式（input-mode）专项验证。
-用法：python3 test-script/win_input_test.py
+用法：python3 test-script/win/win_input_test.py
 前置：node server.js(8787) + python3 test-script/stub_proxy.py(8790) + chromium 9337
 """
 import json, os, sys, time, urllib.request

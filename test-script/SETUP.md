@@ -71,7 +71,7 @@ chromium --headless=new --remote-debugging-port=9337 \
 ## 4. 跑一遍确认环境 OK
 
 ```bash
-python3 test-script/e2e_cdp.py        # 期望：通过 24 / 24
+python3 test-script/tv/e2e_cdp.py        # 期望：通过 24 / 24
 python3 test-script/e2e_contracts.py  # 期望：通过 53 / 53
 ```
 
@@ -91,7 +91,7 @@ ps -eo pid,args --no-headers | awk '$2=="python3" && $3~/e2e_cdp.py|e2e_contract
 
 | 目的 | 命令 |
 | --- | --- |
-| 历史 bug 回归 | `python3 test-script/e2e_cdp.py` |
+| 历史 bug 回归 | `python3 test-script/tv/e2e_cdp.py` |
 | 契约逐条 | `python3 test-script/e2e_contracts.py` |
 | 全链路压测 | `python3 test-script/stress-test/stress.py --rounds 1` |
 | 随机按键 | `python3 test-script/monkey/monkey.py --keys 300 --seed 1` |
@@ -112,7 +112,7 @@ ps -eo pid,args --no-headers | awk '$2=="python3" && $3~/e2e_cdp.py|e2e_contract
 例：Chromium 起在 9444、替身代理在 8899：
 
 ```bash
-CDP_PORT=9444 APP_BASE=http://127.0.0.1:8899 python3 test-script/e2e_cdp.py
+CDP_PORT=9444 APP_BASE=http://127.0.0.1:8899 python3 test-script/tv/e2e_cdp.py
 ```
 
 ## 8. 常见故障对照

@@ -205,12 +205,12 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 | `public/home.html` | 引入两文件；桌面注册 `hit:'.tile'`（hover→`setFocus`、右键→关屏保或 Escape、空格→转发 `am-toggle-play`、长按→`openMenu`、activity→`noteActivity`）；新增 `window.amOpenApp(name)`（宿主用）；新增 `am-back-home` 消息接收（音乐页退无可退时收回应用） |
 | `public/app.js` | `hideCursor()` 在 Windows 模式跳过；5 个滚动保持函数加 `__amSuppressScroll` 守卫；新增 Windows 块：`am-toggle-play` 接 `togglePlay`、`wheelScroll` 按 grid/detail/library/search 分派、`hoverFocus` 按容器分派、`IM.register`。**右键规则**：音乐主页顶层（grid 且无菜单/详情/播放器/搜索/播放列表）→ `postMessage({type:'am-back-home'})` 回桌面；其余层 → 合成 Escape 逐层退 |
 | `public/index.html` | 引入两文件并升版本号 |
-| `test-script/win_input_test.py`（新建） | 7 组 22 条 CDP 用例 |
+| `test-script/win/win_input_test.py`（新建） | 7 组 22 条 CDP 用例 |
 
 **验证结果（云电脑，headless Chromium + stub 8790）**
 
-- `test-script/win_input_test.py`：**22/22 通过**（模式判定与类名、悬停即焦点/hover-away、左键开应用、卡片详情右键只退一层、主页顶层右键回桌面、空格转发、Ctrl+R/Ctrl+P 拦截、滚轮改滚动目标、指针在卡片上即焦点、`?input=tv` 生效且无 `input-windows`）。
-- `test-script/e2e_cdp.py`：默认（Windows）**24/24**；`APP_BASE=http://127.0.0.1:8790/?input=tv` 强制 TV 也 **24/24**，TV 路径无回归。
+- `test-script/win/win_input_test.py`：**22/22 通过**（模式判定与类名、悬停即焦点/hover-away、左键开应用、卡片详情右键只退一层、主页顶层右键回桌面、空格转发、Ctrl+R/Ctrl+P 拦截、滚轮改滚动目标、指针在卡片上即焦点、`?input=tv` 生效且无 `input-windows`）。
+- `test-script/tv/e2e_cdp.py`：默认（Windows）**24/24**；`APP_BASE=http://127.0.0.1:8790/?input=tv` 强制 TV 也 **24/24**，TV 路径无回归。
 
 ### 8.2 宿主层（已写，云电脑无法编译/运行，待 Windows 机器验收）
 

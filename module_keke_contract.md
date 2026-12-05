@@ -17,7 +17,7 @@
 | --- | --- |
 | `public/home.html` | `apps` 增加 `{name:'可可兔', action:'external', href:'https://keke2.app'}`；`ICONS.keke` 兔子图标；`openApp` 增加 `action:'external'` 分派；新增 `openExternal(url,name)` |
 | `tools/launcher.cs` | 新增 `OpenExternalSite()` / `ExternalAllowed()` / 外部站点窗口（独立 `Form` + `WebView2` 顶层导航）；主窗口 `WebMessageReceived` 接 `am-open-external|` 协议；复用主窗口的 `CoreWebView2Environment` |
-| `test-script/keke_tile_test.py`（新建） | 磁贴存在 + 点击走外部打开的 CDP 用例 |
+| `test-script/win/keke_tile_test.py`（新建） | 磁贴存在 + 点击走外部打开的 CDP 用例 |
 | `module_keke_contract.md` | 本文档 |
 
 只读不可修改：
@@ -99,4 +99,4 @@ am-open-external|<url>|<显示名>
 
 - 2026-12-05：**TV 模式隐藏磁贴（用户口径）**：TV 模式不显示可可兔，只有 Windows 模式才有；`windowsOnly` 标记 + 定义后立即过滤。验证：`keke_tile_test.py` 8/8（Windows 有、TV 无）。
 - 2026-12-05：**窗口形态定稿（用户口径）**：外部站点窗口也做全屏沉浸（无边框铺满 + 前台收任务栏），`Ctrl+W` 关闭；屏保规则同步为"Aerial 主界面在前台且静止才进屏保"。TV 模式下点可可兔的可用性问题按用户口径**不处理**；DRM/付费片源不可播按用户口径**不处理**。
-- 2026-12-05：初版。名称按用户更正为「可可兔」（keke2.app，视频站）；磁贴 + `action:'external'` + 宿主独立窗口顶层跳转；站点 301 到 `www.keke1.app`，白名单两个域都放；不动 `server.js`、不动 main。验证：`test-script/keke_tile_test.py` 6/6，`e2e_cdp.py` 24/24，`win_input_test.py` 22/22。
+- 2026-12-05：初版。名称按用户更正为「可可兔」（keke2.app，视频站）；磁贴 + `action:'external'` + 宿主独立窗口顶层跳转；站点 301 到 `www.keke1.app`，白名单两个域都放；不动 `server.js`、不动 main。验证：`test-script/win/keke_tile_test.py` 6/6，`e2e_cdp.py` 24/24，`win_input_test.py` 22/22。

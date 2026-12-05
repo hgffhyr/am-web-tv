@@ -12,10 +12,10 @@
 | 无头浏览器 | `chromium --headless=new --disable-gpu --no-sandbox --remote-debugging-port=9337 --remote-allow-origins='*' --user-data-dir=/tmp/cdp-x http://127.0.0.1:8790/` | 9337 |
 
 ```bash
-python3 test-script/win_input_test.py    # Windows 模式 26 条
-python3 test-script/keke_tile_test.py    # 可可兔 8 条
-python3 test-script/e2e_cdp.py           # TV 行为回归 24 条（默认 Windows 下也要全过）
-APP_BASE="http://127.0.0.1:8790/?input=tv" python3 test-script/e2e_cdp.py   # 强制 TV 再跑一遍
+python3 test-script/win/win_input_test.py    # Windows 模式 26 条
+python3 test-script/win/keke_tile_test.py    # 可可兔 8 条
+python3 test-script/tv/e2e_cdp.py           # TV 行为回归 24 条（默认 Windows 下也要全过）
+APP_BASE="http://127.0.0.1:8790/?input=tv" python3 test-script/tv/e2e_cdp.py   # 强制 TV 再跑一遍
 ```
 
 最近一次结果（2026-12-05）：**win_input 26/26、keke 8/8、e2e 24/24（默认）、e2e 24/24（`?input=tv`）**。
@@ -131,4 +131,4 @@ APP_BASE="http://127.0.0.1:8790/?input=tv" python3 test-script/e2e_cdp.py   # �
 1. **D4**（空白处滚轮不产焦点）：headless 下滚动位移不稳定，靠人工抽查。
 2. **E 全组**：屏保时长 >60s，CDP 跑真实计时太慢，且焦点语义在 headless 下不可靠 → 全部放宿主人工。
 3. **C6 / H 全组**：依赖 Win32 窗口、全局钩子、WebView2 真实运行时，云电脑无法覆盖。
-4. `test-script/win_input_test.py` 里 `[3c]` 的两条用例通过"拦截 `postMessage` 计数"验证，不依赖外部音乐服务。
+4. `test-script/win/win_input_test.py` 里 `[3c]` 的两条用例通过"拦截 `postMessage` 计数"验证，不依赖外部音乐服务。

@@ -187,7 +187,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
     3. 动画令牌统一到文档：`--dur-focus .28s` / `--ease-focus cubic-bezier(.32,.72,0,1)` / `--dur-page .34s`，与音乐模块同一套曲线，禁止再写零散时长。
     4. 尊重系统「减弱动态效果」：`prefers-reduced-motion: reduce` 下关闭缩放与位移，只保留焦点样式（tvOS 同一行为）。
   - `openMusic()` / `backHome()` 里补 `syncHeroVis()`：应用盖上来或退回桌面时 Top Shelf 立刻让位/复位，不等下一次焦点移动。
-  - 新增回归脚本 `test-script/e2e_cdp.py`（CDP）：按 `module_music_contract.md` 与本文档记录过的 bug 逐条断言，输出 `test-script/shots/*.png`。实测 24/24 通过、无页面异常。
+  - 新增回归脚本 `test-script/tv/e2e_cdp.py`（CDP）：按 `module_music_contract.md` 与本文档记录过的 bug 逐条断言，输出 `test-script/shots/*.png`。实测 24/24 通过、无页面异常。
   - 注意：桌面「打开 App」挂在 **keyup** 上（按住 600ms 是长按菜单），自动化测试必须补发 keyup，只发 keydown 会得到"按 Enter 没反应"的假失败。
 
 - 2026-12-04 18:05
