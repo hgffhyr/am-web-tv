@@ -299,3 +299,9 @@
 - 自测（同上）：TV 页 `#navHome` 宽 81×45、位于 x≈1778；点击与方向键到最右后 Enter 都回 Aerial，`#tabs` 仍 3 个、无异常。
 - 证据：`test-script/shots/home-icon-music.png`、`home-icon-music-focus.png`、`home-icon-tv-1080.png`。
 - `node --check public/app.js`、`node --check public/appletv.js` 均通过。
+## 2026-12-06 00:05 重打并安装 home 图标版
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `2662B8DB9416C09B3511168E7039AF7D1546048A2F6319BFEDC769073EA2D704`；payload 含 `public/index.html` 的 `app.js?v=82` / `style.css?v=61`、`public/appletv.html` 的 `#navHome`、`public/appletv.css` 深色玻璃胶囊。
+- 已停掉旧 `AM-TV.exe` 与安装目录 node 服务，`/silent /nolaunch` 覆盖安装到 `%LOCALAPPDATA%\Programs\AM-TV`；安装目录 `appletv.css` 与项目源文件 SHA-256 一致。
+- 实机 WebView2 复测（1920×1080，8787）：音乐页 35 张卡片，`#tab-home` 64×60、右侧胶囊从 x≈1396 左移到 x≈1322，点击回 Aerial；TV `#navHome` 81×45、x≈1778，点击回 Aerial；均无控制台异常。
+- 证据：`test-script/shots/home-icon-music-live2.png`、`home-icon-tv-live2.png`。
