@@ -185,6 +185,27 @@ class AMTV
         return d;
     }
 
+    /* ---------- 任务栏：Windows 模式下"沉浸"就是连任务栏一起盖住 ----------
+       系统标题栏要保留（用户明确要），那就不能靠无边框全屏去盖任务栏；
+       做法是把任务栏窗口（Shell_TrayWnd）先收起来，最大化窗口会自动铺满整屏。
+       只在我们的窗口是前台时收：Alt+Tab 走掉、最小化、退出、被关掉都立刻还回去，
+       免得用户在外面对着没有任务栏的桌面发愣。 */
+    static void SetTaskbarVisible(bool show)
+    {
+        try
+        {
+            string[] cls = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" };
+            foreach (var c in cls)
+            {
+                IntPtr h = FindWindowW(c, null);
+                if (h != IntPtr.Zero) ShowWindow(h, show ? 5 : 0);   /* SW_SHOW / SW_HIDE */
+            }
+        }
+        catch { }
+    }
+    static void HideTaskbar() { SetTaskbarVisible(false); Log("taskbar hidden"); }
+    static void ShowTaskbar() { SetTaskbarVisible(true); Log("taskbar shown"); }
+
     // ================= WebView2 承载层 =================
     // 窗口是我们自己的 WinForms 窗口，不是浏览器进程的全屏窗口：
     // 不存在「按 Esc 退出全屏」气泡、不存在首启引导、任务栏图标天然正确。
@@ -208,7 +229,11 @@ class AMTV
                 /* 每次启动一律最大化（用户明确要求）：不记忆上次的位置/尺寸，
                    也不恢复"上次是窗口态"；点了还原按钮也不影响下次启动 */
                 WindowState = FormWindowState.Maximized;
-                Shown += delegate { try { WindowState = FormWindowState.Maximized; } catch { } };
+                Shown += delegate
+                {
+                    try { WindowState = FormWindowState.Maximized; } catch { }
+                    HideTaskbar();          /* 沉浸：任务栏一起盖住 */
+                };
             }
             else
             {
@@ -224,7 +249,27 @@ class AMTV
             Controls.Add(web);
 
             Load += delegate { InitWeb(); };
-            Activated += delegate { try { web.Focus(); } catch { } };
+            Activated += delegate
+            {
+                try { web.Focus(); } catch { }
+                if (IsWindowsMode())
+                {
+                    /* 回到前台：重新铺满整屏（最大化 + 收任务栏） */
+                    try { if (WindowState == FormWindowState.Normal) WindowState = FormWindowState.Maximized; } catch { }
+                    HideTaskbar();
+                }
+            };
+            Deactivate += delegate
+            {
+                /* 走开去用别的程序：任务栏还回去，别让人在桌面里找不到它 */
+                if (IsWindowsMode()) ShowTaskbar();
+            };
+            Resize += delegate
+            {
+                if (!IsWindowsMode()) return;
+                if (WindowState == FormWindowState.Minimized) ShowTaskbar();
+            };
+            FormClosing += delegate { if (IsWindowsMode()) ShowTaskbar(); };
         }
 
         async void InitWeb()
@@ -301,6 +346,7 @@ class AMTV
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string title);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
@@ -884,6 +930,7 @@ class AMTV
     static void QuitAll()
     {
         Log("quit requested");
+        try { ShowTaskbar(); } catch { }   /* 别把用户的桌面留成没有任务栏的样子 */
         try
         {
             foreach (var p in Process.GetProcessesByName("AM-TV"))
@@ -1075,6 +1122,7 @@ class AMTV
         if (!IsWindowsMode()) InstallMouseHook();   /* Windows 模式不装鼠标钩子：鼠标就是普通鼠标 */
 
         Application.Run(aerialForm);
+        try { ShowTaskbar(); } catch { }   /* 退出前一定把任务栏还回去 */
         Log("launcher exit");
         try { QuitAll(); } catch { }
         Environment.Exit(0);
