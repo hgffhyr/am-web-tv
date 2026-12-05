@@ -30,6 +30,7 @@
 | 16:39 | 新增一键启动 | 新建根目录 `启动 Apple TV.bat` | 检查 exe/node/server，已在运行则提示，否则拉起宿主 |
 | 16:40 | 修正脚本 | `find` 改为 `%SystemRoot%\System32\find.exe`，`timeout` 改 `ping` | 避免 Git 自带 find 和输入重定向报错 |
 | 16:40 | 一键启动实测 | 关闭旧进程后双击脚本 | 成功拉起 `AM-TV.exe` pid 288，WebView2 页面加载完成 |
+| 16:44 | 桌面入口 | 创建 `C:\Users\24368\Desktop\Apple TV.lnk` | 指向 `启动 Apple TV.bat`，使用 `app.ico`，窗口最小化运行 |
 
 ## 失败记录
 
