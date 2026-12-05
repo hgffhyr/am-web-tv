@@ -415,3 +415,11 @@
 - 点击 `.tile` 原有 `setFocus(i,true) → openApp(tile.dataset.name)` 保留；文件夹仍走 `openFolder()`。
 - 自测（headless Edge + CDP，`/`）：`#hSub=点击打开`；hover Apple TV 焦点 0→1；点击 Apple Music → `#appHost.on`、iframe=`/music?embed=1`。
 - 证据：`test-script/shots/home-click-hint.png`
+
+## 2026-12-06 当前 右上角返回改成主页键同款胶囊
+- 用户截图圈出「最近喜欢的音乐」右上角 U 形回转按钮，要求像回主页那个一样做成胶囊。
+- `public/style.css`：`#backBtn` 从 52×52 圆钮改为 88×60、圆角 30px 的横向胶囊；保留毛玻璃底和描边；hover/focus 变纯白底 + 深色图标 + `scale(1.05)`，active `.96`，focus 留青环。
+- `public/index.html`：`style.css?v=62 → 63`。
+- 点击仍走 `goBack()`；资料库页退回 Apple Music「现在收听」主页。
+- 自测（`/music?embed=1&view=library`，点「最近喜欢」）：`#backBtn` 盒 `88×60`、圆角 `30px`；hover `background=rgb(255,255,255)`、`color=rgb(23,23,26)`、`transform=scale(1.05)`；列表内容不偏移。
+- 证据：`test-script/shots/back-pill-recent.png`、`test-script/shots/back-pill-hover.png`

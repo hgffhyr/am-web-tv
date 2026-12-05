@@ -167,8 +167,18 @@
 - 曲目行用 `data-i` 映射；焦点仍由鼠标悬停或键盘决定，滚轮只负责列表位移，所以指针不动时滚轮只滑内容、不跳焦点。
 - 版本：`app.js?v=85`；证据：`test-script/shots/detail-wheel-scroll.png`。
 
+## 6.17 右上角返回按钮改成主页键同款胶囊（2026-12-06 补）
+- `#backBtn` 不再是 52px 圆钮：改成 88×60、`border-radius:30px` 的横向胶囊，右缘仍对齐 `right:96px` 安全区，`top:34px` 不变。
+- 反馈对齐顶部主页键 `.tab.home`：静止态半透明毛玻璃、白色 U 形回转箭头；鼠标悬停/键盘 focus 变纯白底 + 深色图标 + `scale(1.05)`，`:active` 回弹到 `.96`，focus 额外保留青色焦点环。
+- 点击行为不变：仍走 `goBack()`；资料库根/最近喜欢等 `state.mode === "library"` 时 `closeLibrary()` 回 Apple Music「现在收听」主页，再按返回或点顶部 home 才回 Aerial 桌面。
+- 实测 1920×1080：`#backBtn` 布局盒 `88×60`、圆角 `30px`；hover 时 `background=rgb(255,255,255)`、`color=rgb(23,23,26)`、`transform=scale(1.05)`；`最近喜欢` 页标题与曲目列表不受影响。
+- 证据：`test-script/shots/back-pill-recent.png`、`test-script/shots/back-pill-hover.png`；版本 `style.css?v=63`。
+
 ## 7. 版本记录
-- 2026-12-06 当前（详情曲目滚轮）
+- 2026-12-06 当前（返回按钮胶囊）
+  - 右上角 `#backBtn` 从 52px 圆钮改成 88×60 胶囊，悬停变成主页键同款白底黑图标；点击仍按 `goBack()` 层级回退；`style.css?v=63`
+  - 证据：`back-pill-recent.png`、`back-pill-hover.png`
+- 2026-12-06（详情曲目滚轮）
   - 歌单详情 `#d-tracks` 鼠标悬停只换焦点，不再把列表滚到指针行；`noDetailScroll` 屏蔽 `scrollTrackList()`
   - 详情页滚轮改为和资料库内容一样的连续阻尼平移：`detailScroller().setTarget()`，不逐行跳焦点；范围 `min(0, d-tracks.clientHeight - scrollHeight)..0`
   - 版本 `app.js?v=85`；证据见 §6.16
