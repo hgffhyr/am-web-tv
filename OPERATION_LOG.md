@@ -230,3 +230,19 @@
 - `Alt+1` 调试提示改为「鼠标与 F11 可用」，注释同步说明 Win 键交还系统。
 - 编译：`csc /target:winexe /debug:full /optimize- /out:build\AM-TV.exe ... tools\launcher.cs`，产物 94,720 字节；停掉旧 `AM-TV.exe` 后覆盖根目录，根目录 SHA-256 `E9828769BEA7CAA3E13167413CE5C53A38A8908CE9FAB5BF93E60307BA135CEE`。
 - 重打安装包：54,002,688 字节，SHA-256 `CE6BC0393876A2818D8D1AC8786208954F75F393D4F2A6A7266E1139C1B8A4EE`；payload 内 `AM-TV.exe` 为 94,720 字节。
+
+## 2026-12-05 22:45 右上角 Apple 风格返回按钮
+
+- `public/index.html`：`#stage` 内、`#toast` 后新增 `#backBtn`，`role="button"`、`tabindex="0"`、`aria-label="返回"`，内嵌 24px 左向 chevron。
+- `public/style.css`：52px 圆形毛玻璃按钮，`top:38px`、`right:36px`、`z-index:90`；`rgba(255,255,255,.11)` 底、`blur(22px) saturate(180%)`、细描边和投影；仅 `.on` 时 `opacity/visibility/pointer-events` 打开。
+- `public/app.js`：新增 `syncBackBtn()` 与 `goBack()`。主页根态隐藏；资料库/详情/播放页/全屏歌词/待播清单/播放列表/账号/菜单/退出确认/内联搜索/独立搜索页显示。
+- `goBack()` 层级顺序：确认层 → 独立搜索页 → 播放列表 → 清单 → 播放页（全屏歌词先退歌词）→ 详情 → 资料库 → 账号 → 菜单 → 退出确认 → 搜索。点击与 Enter/Space 共用入口，阻止事件穿透。
+- `openSearch` / `openSearchPage` / `closeSearchPage` / `openPL` / `openAccount` / `openQuit` 显式调用 `syncBackBtn()`，不在 `paint()` 路径上的开合也能立即更新显隐。
+- `public/index.html` 版本：`app.js?v=78`、`style.css?v=60`。
+- 自测（本机 Edge headless 1896×988，dev server 8790）：主页 `#backBtn` 为 `visibility:hidden/opacity:0`；点「资料库」后 `on`、可见，右上角位置 `x≈1746,y≈35,w≈48`；点返回后资料库 `class=""`、图标隐藏；搜索展开时图标与账号胶囊不重叠（账号右缘 1729，返回左缘 1746）。
+- 截图：`test-script/shots/back-home.png`、`back-library.png`、`back-search.png`、`back-home-after.png`。
+- `node --check public/app.js` 通过。
+## 2026-12-05 22:47 重打返回按钮版安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `7AC4E7B5DFFFB3B7A114CBFEF3579399DDF358470CD2C4BDD29E3EB67A80D648`；payload 3001 文件 / 119.8 MB，内含 `public/index.html` 的 `app.js?v=78` / `style.css?v=60` 与 `public/app.js` 的 `syncBackBtn`。
+- 已用 `/silent /nolaunch` 安装到 `%LOCALAPPDATA%\Programs\AM-TV`，安装后 `public/app.js` 含 `syncBackBtn`、`index.html` 为 v78/v60。

@@ -123,7 +123,19 @@
 - 视觉沿用现有 `.lcat.focus`、`.lcard.focus`、`.lrow.focus`，不新增样式。
 - 版本：`app.js?v=77`；`style.css?v=59` 不变。
 
+## 6.11 右上角返回按钮（2026-12-05 22:45 补）
+- `public/index.html` 在 `#stage` 末尾、`#toast` 之后新增 `#backBtn`（`role="button"`、`tabindex="0"`、`aria-label="返回"`），图标为 24px Apple 风格左向 chevron。
+- `public/style.css` 新增 52px 圆形毛玻璃按钮：`top:38px; right:36px; z-index:90`，`background:rgba(255,255,255,.11)`、`backdrop-filter:blur(22px) saturate(180%)`，只在 `.on` 时显示；层级高于退出确认 `#quit`(70) / 磁贴确认 `#cardConfirm`(80)，低于 `#splash`(9999)。
+- 显示条件：主页根态（`state.mode === "grid"`、无内联搜索、`SP.open`/`PL.open` 均关闭）隐藏；资料库、详情、播放页（含全屏歌词）、待播清单、播放列表、账号、菜单、退出确认、内联搜索、独立搜索页都显示。
+- `public/app.js` 新增 `syncBackBtn()`，在 `paint()` 与 `openSearch` / `openSearchPage` / `closeSearchPage` / `openPL` / `openAccount` / `openQuit` 等不经过 `paint()` 的开合节点显式调用，避免图标显示滞后。
+- `goBack()` 按层级回退：`CARD_CONFIRM` → `SP.open` → `PL.open` → `queue` → `player`（全屏歌词先 `closeLyricsFull()`，否则 `closePlayer()`）→ `detail` → `library` → `account` → `menu` → `quit` → `plist` → `search/searchActive`；点击和 Enter/Space 共用同一入口，`preventDefault/stopPropagation` 防止穿透到底层卡片。
+- 版本：`app.js?v=78`；`style.css?v=60`。
+
 ## 7. 版本记录
+- 2026-12-05 22:45
+  - 新增音乐 App 右上角 Apple 风格返回按钮，主页根态隐藏，其余页面/浮层显示；点击逐层回退
+  - `goBack()` 覆盖确认层、独立搜索页、播放列表、清单、播放页/全屏歌词、详情、资料库、账号、菜单、退出确认、搜索
+  - 版本 `app.js?v=78`、`style.css?v=60`；证据见 §6.11
 - 2026-12-05 22:30
   - 资料库新增鼠标悬停焦点：左侧分类切换焦点与内容，右侧专辑/歌曲/最近喜欢按卡片落焦点
   - 滚轮滚动后 260ms 内屏蔽悬停抢焦点；点击仍沿用原激活逻辑

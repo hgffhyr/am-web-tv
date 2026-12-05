@@ -6,7 +6,7 @@
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
-<link rel="stylesheet" href="/style.css?v=59">
+<link rel="stylesheet" href="/style.css?v=60">
 <script>
 addEventListener('keydown', function (e) {
   if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
@@ -229,10 +229,15 @@ addEventListener('keydown', function (e) {
 
   <audio id="au" preload="none"></audio>
   <div id="toast"></div>
+  <div id="backBtn" role="button" tabindex="0" aria-label="返回" title="返回">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M14.8 5.2 8 12l6.8 6.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
 </div>
 <script src="/focusfsm.js"></script>
 <script src="/scroll-engine.js"></script>
-<script src="/app.js?v=77"></script>
+<script src="/app.js?v=78"></script>
 <!-- 心跳：每秒告诉后端页面还在；窗口关掉后后端 3s 内自己退 -->
 <script>
 (function(){

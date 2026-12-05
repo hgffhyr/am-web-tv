@@ -385,7 +385,41 @@
     }, 260);
   }
 
+  /* 右上角返回按钮：主页不显示；资料库/详情/播放页/搜索/播放列表/账号/清单等非主页视图都显示 */
+  function syncBackBtn() {
+    var b = document.getElementById("backBtn");
+    if (!b) return;
+    var show = state.mode !== "grid" || !!searchActive ||
+      (typeof SP !== "undefined" && SP && SP.open) ||
+      (typeof PL !== "undefined" && PL && PL.open);
+    b.classList.toggle("on", !!show);
+    b.setAttribute("aria-hidden", show ? "false" : "true");
+  }
+
+  function goBack() {
+    /* 覆盖层优先：先关最上面一层，再退回它的下一层 */
+    if (typeof CARD_CONFIRM !== "undefined" && CARD_CONFIRM.on) { closeCardConfirm(false); syncBackBtn(); return; }
+    if (typeof SP !== "undefined" && SP && SP.open) { closeSearchPage(); syncBackBtn(); return; }
+    if (typeof PL !== "undefined" && PL && PL.open) { closePL(); syncBackBtn(); return; }
+    if (state.mode === "queue") { closeQueue(); return; }
+    if (state.mode === "player") {
+      var lyr = $("#p-lyrics");
+      if (state.zone === "lyrics" || (lyr && lyr.classList.contains("fullscreen"))) {
+        closeLyricsFull(); return;
+      }
+      closePlayer(); return;
+    }
+    if (state.mode === "detail") { closeDetail(); return; }
+    if (state.mode === "library") { closeLibrary(); return; }
+    if (state.mode === "account") { closeAccount(); return; }
+    if (state.mode === "menu") { closeMenu(); return; }
+    if (state.mode === "quit") { closeQuit(false); return; }
+    if (state.mode === "plist") { closePL(); return; }
+    if (state.mode === "search" || searchActive) { closeSearch(); return; }
+  }
+
   function paint() {
+    syncBackBtn();
     clearFocus();
     paintFocus();
     markDisabled();
@@ -1748,6 +1782,7 @@
     PL.open = true; PL.i = 0; PL.j = 0;
     plClosedBack = false;
     state.mode = "plist";
+    syncBackBtn();
     var el = $("#pl");
     clearTimeout(plTimer); plClosing = false;
     el.classList.remove("out");
@@ -1875,6 +1910,7 @@
     el.classList.remove("out");
     el.classList.add("on");
     state.mode = "quit";
+    syncBackBtn();
     paintQuit();
   }
   function paintQuit() {
@@ -2191,6 +2227,7 @@
 
   function openAccount() {
     state.mode = "account";
+    syncBackBtn();
     ACC.i = 1;                       /* 默认落在主按钮「回首页刷新」，跟 tvOS 一样 */
     panelIn("account");
     renderAccount().then(function () {
@@ -2686,6 +2723,7 @@
   /* 搜索条就在顶部那一行（tab 右边），不再在内容区里浮一条大框 */
   function openSearch() {
     state.mode = "search";
+    syncBackBtn();
     var bar = document.getElementById("searchbar");
     if (bar) {
       clearTimeout(hideSearchBar._t);
@@ -2725,6 +2763,7 @@
   function openSearchPage() {
     if (SP.open) return;
     SP.open = true; SP.i = 0;
+    syncBackBtn();
     var pg = $("#s-page");
     pg.classList.remove("out");
     void pg.offsetWidth;
@@ -2735,6 +2774,7 @@
   function closeSearchPage(instant) {
     if (!SP.open) return;
     SP.open = false;
+    syncBackBtn();
     var pg = $("#s-page");
     var q = $("#s-q"); if (q) q.blur();
     if (instant) { pg.classList.remove("on", "out"); return; }
@@ -3189,6 +3229,19 @@
     if (e.target.closest("#tab-playing")) { openPlayerOnly(); return; }
     if (e.target.closest("#tab-account")) openAccount();
   });
+
+  /* 右上角返回按钮：鼠标点击 / 键盘 Enter·Space 都走同一套层级回退 */
+  var backBtnEl = $("#backBtn");
+  if (backBtnEl) {
+    backBtnEl.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation(); goBack();
+    });
+    backBtnEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+        e.preventDefault(); e.stopPropagation(); goBack();
+      }
+    });
+  }
 
   /* 舞台缩放 */
   function fit() {
