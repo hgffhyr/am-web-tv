@@ -209,3 +209,7 @@
 - 搜索结果保留连续阻尼滚动；资料库右侧滚轮行为不变。
 - `public/index.html`：`app.js?v=76`；`style.css?v=59` 不变。
 - 自测（live WebView2 CDP）：初始焦点 `row=1`；滚轮向下一次 `row=2`（新歌速递首卡），鼠标悬停到别的卡焦点保持 `row=2`；滚轮向上一次回 `row=1`（推荐歌单首卡）。
+
+## 2026-12-05 22:24 重打主页按行滚轮版安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `1E2B78DC252E7400EE2FA28D2457283B943E18E7E62B4961C1E1F5E340413E18`；payload 内 `public/index.html` 为 `app.js?v=76` / `style.css?v=59`，`public/app.js` 含 `gridWheelStep` / `noGridScroll`。
