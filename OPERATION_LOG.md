@@ -246,3 +246,17 @@
 - 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
 - 51.5 MB，SHA-256 `7AC4E7B5DFFFB3B7A114CBFEF3579399DDF358470CD2C4BDD29E3EB67A80D648`；payload 3001 文件 / 119.8 MB，内含 `public/index.html` 的 `app.js?v=78` / `style.css?v=60` 与 `public/app.js` 的 `syncBackBtn`。
 - 已用 `/silent /nolaunch` 安装到 `%LOCALAPPDATA%\Programs\AM-TV`，安装后 `public/app.js` 含 `syncBackBtn`、`index.html` 为 v78/v60。
+## 2026-12-05 23:05 资料库默认焦点与点击转移
+
+- 现象：从主页点「资料库」后，指针恰好停在右侧内容区，`mouseover` 立刻把焦点从左侧分类抢到卡片，默认看不到「专辑」白框。
+- `public/app.js`：删除 `mouseover` 的资料库分支，资料库不再用悬停改焦点；进入资料库固定 `LIB.zone = "cat"`，默认停当前分类（首次「专辑」）。
+- 点击左侧分类只做两件事：切 `LIB.cat`、把 `LIB.zone` 放回 `"cat"` 并重画，焦点白框落在被点的「专辑/歌曲/最近喜欢」上；不再自动跳进右侧内容区。
+- 点击右侧卡片仍按原逻辑激活，激活时才把 `LIB.zone` 置为 `"content"` 并记住卡片位置；键盘右键进内容区、左键退分类不变。
+- 移除已无用的 `libHoverHoldUntil` 变量与滚轮写入。
+- `public/index.html`：`app.js?v=79`；`style.css?v=60` 不变。
+- 自测（本机 Edge headless，dev server 8790）：进资料库 `catFocus=专辑`、无卡片焦点；点「歌曲」→ `catFocus=歌曲`、无卡片焦点；点「最近喜欢」→ `catFocus=最近喜欢`、无卡片焦点。截图 `test-script/shots/libfocus-enter.png`、`libfocus-song.png`。
+- `node --check public/app.js` 通过。
+## 2026-12-05 23:08 重打资料库焦点修正版安装包
+- 运行 `tools/build-installer.ps1`，更新 `build/AM-TV-Setup.exe` 并覆盖桌面副本。
+- 51.5 MB，SHA-256 `19A1E9431A43F7DDD0A2CDABB8BA654BBC79B0873A6C12BA703444D31F74DE0D`；payload 内 `app.js?v=79` / `style.css?v=60`。
+- 已用 `/silent /nolaunch` 安装到 `%LOCALAPPDATA%\Programs\AM-TV`，安装后 `public/app.js` 含资料库默认分类/点击转移逻辑。
