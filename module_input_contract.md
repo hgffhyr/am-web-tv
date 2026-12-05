@@ -15,7 +15,7 @@
 
 | 文件 | 改动内容 |
 | --- | --- |
-| `tools/launcher.cs` | 模式变量、Alt+1/Alt+2 切换、按模式开关鼠标钩子/光标/快捷键、系统标题栏窗口、单实例、模式注入与通知 |
+| `tools/launcher.cs` | 模式变量、`Alt+2` 单键互切、按模式开关鼠标钩子/光标/快捷键、系统标题栏窗口、单实例、模式注入与通知 |
 | `public/home.html` | 模式接收与应用、右键=返回、滚轮=滚内容、磁贴长按左键菜单、Windows 模式不再加 `nocursor`、F11 拦截按模式放行、空格=播放/暂停、hover 焦点规则 |
 | `public/app.js` | 音乐页模式接收与应用、右键=返回、滚轮=滚内容、Windows 模式不自动藏光标、F11 拦截按模式放行、空格=播放/暂停、hover 焦点规则 |
 | `public/index.html` | F11 拦截按模式放行 |
@@ -50,12 +50,12 @@
 
 | 操作 | 效果 |
 | --- | --- |
-| `Alt+2` | 切到 TV 模式 |
-| `Alt+1` | 切回 Windows 模式 |
+| `Alt+2` | 在 Windows / TV 之间来回切（同一个键，按一次切一次） |
+| `Alt+1` | **保持原样 = 调试模式开关**，不参与模式切换 |
 
 - 切换由**宿主全局键盘钩子**处理（TV 模式下网页收不到键），仅 Aerial 窗口前台时生效。
-- **切换 = 重启应用**（用户最终拍板，取代早期"热切换"方案）：Alt+2 选进 TV 版重启一遍，Alt+1 回到 Aerial 面板（Windows 版）也重启一遍。流程：写持久化模式 → 退出当前进程 → 重新启动，启动按新模式初始化窗口/钩子/光标并注入 `__AM_MODE`。**切换会停止当前播放**，用户已确认接受。
-- 无宿主（纯浏览器开发调试）时，网页自行监听 Alt+1/Alt+2 兜底：写 `localStorage` 后 `location.reload()`，与重启语义一致；以 `window.chrome.webview` 是否存在判断有无宿主。
+- **切换 = 重启应用**（用户最终拍板，取代早期"热切换"方案）：`Alt+2` 一个键来回切——Windows 下按 → 进 TV 并重启，TV 下按 → 回 Windows 并重启；`Alt+1` 不参与。流程：写持久化模式 → 退出当前进程 → 重新启动，启动按新模式初始化窗口/钩子/光标并注入 `__AM_MODE`。**切换会停止当前播放**，用户已确认接受。
+- 无宿主（纯浏览器开发调试）时，网页自行监听 `Alt+2` 兜底：`windows ⇄ tv` 写 `localStorage` 后 `location.reload()`，与重启语义一致；以 `window.chrome.webview` 是否存在判断有无宿主。（网页层兜底尚未实现，仅宿主可用。）
 - **持久化**：宿主写 `%LOCALAPPDATA%\AM-TV\input-mode.txt`（内容 `windows` 或 `tv`），启动读取，缺省 `windows`。
 - 首帧一致：宿主用 `AddScriptToExecuteOnDocumentCreated` 注入 `window.__AM_MODE`，页面第一帧即按正确模式渲染。
 - 运行时无需网页同步：切换即重启，网页不存在运行中模式变更。
@@ -170,7 +170,7 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 7. **空格全局化**：Windows 模式空格=播放/暂停后，TV 里 Space=ok 的入口在 Windows 模式由左键/Enter 承担；输入框必须优先（打字空格、输入法候选词不被抢）。
 8. **宿主层不可在云电脑验证**：全局钩子、光标、窗口、单实例与重启切换需回 Windows 机器编译后人工验收（现阶段先不做）；网页层在云电脑 CDP 验证。
 9. **`dist/launcher.cs` 旧稿**：Windows 机器上的打包用 launcher 与仓库 `tools/launcher.cs` 有差异，编译前先 diff 对齐。
-10. **边界**：Alt+1/2 仅前台生效；多显示器时全屏到窗口所在屏；持久化文件损坏回退 `windows`。
+10. **边界**：`Alt+2` 仅前台生效；多显示器时全屏到窗口所在屏；持久化文件损坏回退 `windows`。
 
 ## 7. 版本记录
 
@@ -212,11 +212,12 @@ if (window.InputMode && InputMode.isWindows()) { /* Windows 模式分支 */ }
 5. 窗口：Windows 模式 `FormBorderStyle.Sizable` + `WindowState.Maximized` + `MinimumSize 960×600` + `CenterScreen`，标题 `Aerial TV Orange · Windows`/`· TV`；TV 模式维持无边框全屏。
 6. 光标：Windows 模式 `ShowSystemCursor()`，不启 `StartCursorGuard()`；`RaiseWindow` 不再把指针压角落。
 7. 钩子：Windows 模式**不安装**鼠标钩子；F11/Win 键只在 TV 模式吞。
-8. 快捷键：`Alt+1` 回 Windows、`Alt+2` 进 TV、**`Alt+3` 调试模式**（原 Alt+1 让位给模式切换）；`Ctrl+Alt+Tab` 仍全局吞。
+8. 快捷键：**`Alt+2` 单键在 Windows / TV 之间互切**（当前是 Windows 就切 TV，反之亦然，切换=重启）；**`Alt+1` 保持原样 = 调试模式**，一行没动；`Ctrl+Alt+Tab` 仍全局吞。
 9. 单实例：`Global\AMTV-Orange-SingleInstance`；重复启动走控制口 `show` 唤起后退出。
 
 **未验证风险（必须在 Windows 机器上确认）**：C# 未编译过（云电脑无 csc）；重启链路（杀 node → 等端口 → 起新实例 → 互斥体交接）实际时序；系统标题栏下 WebView2 的 `--remote-debugging-port=9222` 窗口尺寸；`WM_MOUSEMOVE` 钩子在 TV 模式行为未变（本次只在 Windows 模式跳过安装）。
 
 ### 8.3 与 shell 契约的关系
 
-`module_shell_contract.md` 里"无边框全屏 + `Alt+1` 调试"是 **main 分支（TV 版）的口径**，本分支按模式分叉：TV 模式原样，Windows 模式改用系统标题栏、调试键顺延到 `Alt+3`。**不改动 main 的 shell 行为**，故 shell 契约只追加一条版本记录指向本节，不修改既有条目。
+`module_shell_contract.md` 里"无边框全屏 + `Alt+1` 调试"是 **main 分支（TV 版）的口径**，本分支按模式分叉：TV 模式原样，Windows 模式改用系统标题栏；`Alt+1` 调试模式两种模式里都保持原样，模式切换只占 `Alt+2`。**不改动 main 的 shell 行为**，故 shell 契约只追加一条版本记录指向本节，不修改既有条目。
+- 2026-12-05：**快捷键纠正（用户口径）**：模式切换只占 `Alt+2` 一个键，按一次来回切（Windows ⇄ TV）；`Alt+1` 不动，仍是原来的调试模式开关。原"Alt+1 回 Windows / Alt+2 进 TV / Alt+3 调试"的三键方案作废，`Alt+3` 删除。

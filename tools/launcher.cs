@@ -67,7 +67,7 @@ class AMTV
 
     /* ================= 输入模式：Windows / TV =================
        本分支（orange）默认 Windows：光标常显、鼠标可用、键盘恢复。
-       Alt+2 切 TV、Alt+1 切回 Windows。
+       Alt+2 在 Windows / TV 之间来回切（同一个键），Alt+1 仍是原来的调试模式。
        切换 = 写模式文件 + 重启自己，不做热切换：鼠标钩子、光标计数、WebView2
        注入的 __AM_MODE 都是"启动期一次性"的状态，热切必然互相污染。
        契约见 module_input_contract.md。 */
@@ -667,11 +667,15 @@ class AMTV
                     // Ctrl+Alt+Tab：按下和抬起都吞掉，否则系统仍会弹任务视图
                     if (vk == 0x09 && ctrlHeld && altHeld) return (IntPtr)1;
 
-                    // Alt+1 = 切回 Windows 模式；Alt+2 = 切 TV 模式（都按"切换=重启"处理）
-                    if (altHeld && vk == 0x31 && !isUp) { SwitchInputMode("windows"); return (IntPtr)1; }
-                    if (altHeld && vk == 0x32 && !isUp) { SwitchInputMode("tv"); return (IntPtr)1; }
-                    // Alt+3：调试模式（原来挂在 Alt+1 上，Alt+1 现在归模式切换）
-                    if (altHeld && vk == 0x33 && !isUp) { ToggleDebug(); return (IntPtr)1; }
+                    // Alt+1：调试模式（保持原样，不参与模式切换）
+                    if (vk == 0x31 && altHeld && !isUp) { ToggleDebug(); return (IntPtr)1; }
+
+                    // Alt+2：Windows / TV 互切（同一个键来回切，"切换=重启"）
+                    if (altHeld && vk == 0x32 && !isUp)
+                    {
+                        SwitchInputMode(IsWindowsMode() ? "tv" : "windows");
+                        return (IntPtr)1;
+                    }
 
                     // F11 / Win 键：只有 TV 模式才锁（Windows 模式键盘要"恢复原生"）
                     bool interesting = vk == 0x7A || vk == 0x5B || vk == 0x5C;

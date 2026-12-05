@@ -236,7 +236,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - **Windows 模式**（orange 分支默认）：
   - 窗口 = 系统标题栏（`Sizable` + 默认最大化），标题 `Aerial TV Orange · Windows`；
   - 光标常显、不装鼠标钩子、F11/Win 键不吞（键盘恢复原生）；
-  - `Alt+1` = 切回 Windows 模式、`Alt+2` = 切 TV 模式（切换=重启），调试模式顺延到 **`Alt+3`**；
+  - `Alt+2` = Windows / TV 单键互切（切换=重启）；**`Alt+1` 调试模式保持原样，未改动**；
   - 模式持久化 `%LOCALAPPDATA%\AM-TV\input-mode.txt`，首帧前注入 `window.__AM_MODE`。
 
 口径与实现细节见 `module_input_contract.md` 第 3、8 节；本文件既有条目按"main 分支历史记录"保留，不回改。
