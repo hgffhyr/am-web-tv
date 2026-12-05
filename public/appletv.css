@@ -316,11 +316,17 @@ body.naked #foot{display:none}
   transition:background var(--dur-focus),transform var(--dur-focus) var(--ease-focus);
 }
 .ep .no{width:1.6vw;font-size:.9vw;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.ep .thumb{width:7.4vw;aspect-ratio:16/9;border-radius:6px;background:linear-gradient(140deg,var(--b1),var(--b2))}
+.ep .thumb{position:relative;width:7.4vw;aspect-ratio:16/9;border-radius:6px;background:linear-gradient(140deg,var(--b1),var(--b2));overflow:hidden}
+.ep .thumb .epbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.24)}
+.ep .thumb .epbar i{display:block;height:100%;background:#fff}
 .ep .einfo{flex:1}
 .ep .ename{font-size:.86vw;font-weight:500}
 .ep .edesc{margin-top:.3vh;font-size:.74vw;color:var(--ink-3);line-height:1.5}
 .ep .edur{font-size:.74vw;color:var(--ink-3)}
+.ep .etag{
+  padding:.22vh .45vw;border-radius:5px;background:rgba(255,255,255,.16);
+  font-size:.66vw;color:rgba(255,255,255,.86);
+}
 .ep.f{background:rgba(255,255,255,.12);transform:scale(1.006);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
 #detail .close{
   position:absolute;top:3.4vh;right:3.2vw;z-index:20;width:2.6vw;height:2.6vw;border-radius:50%;
@@ -426,7 +432,7 @@ body.naked #foot{display:none}
   backdrop-filter:blur(40px) saturate(1.15);
   border-top:1px solid rgba(255,255,255,.08);
   transform:translateY(100%);opacity:0;pointer-events:none;
-  transition:transform var(--dur-page) var(--ease-focus),opacity var(--dur-page) var(--ease-focus);
+  transition:transform var(--dur-page) var(--ease-focus),opacity var(--dur-page) var(--ease-focus),right var(--dur-page) var(--ease-focus);
 }
 #psheet.on{transform:none;opacity:1;pointer-events:auto}
 #psheet h2{font-size:1.35vw;font-weight:600}
@@ -441,6 +447,38 @@ body.naked #foot{display:none}
 .psrow .l svg{width:1.05vw;height:1.05vw;fill:rgba(255,255,255,.6)}
 .psrow .v{font-size:.82vw;color:var(--ink-3)}
 .psrow.f{background:rgba(255,255,255,.12);transform:scale(1.004)}
+
+/* 播放器内遮罩：信息层/二级选项打开时压暗画面 */
+#pScrim{
+  position:absolute;inset:0;z-index:24;background:rgba(0,0,0,.42);
+  opacity:0;pointer-events:none;
+  transition:opacity var(--dur-page) var(--ease-focus);
+}
+#pScrim.on{opacity:1}
+
+/* 二级选项（字幕/音频）：右侧滑出，内容层压暗 */
+#pOpt{
+  position:absolute;top:0;right:0;bottom:0;z-index:32;width:27vw;
+  padding:12vh 2.6vw 6vh;
+  background:rgba(16,16,18,.92);
+  backdrop-filter:blur(40px) saturate(1.15);
+  border-left:1px solid rgba(255,255,255,.08);
+  transform:translateX(100%);opacity:0;pointer-events:none;
+  transition:transform var(--dur-page) var(--ease-focus),opacity var(--dur-page) var(--ease-focus);
+}
+#pOpt.on{transform:none;opacity:1;pointer-events:auto}
+/* 选项层打开时，底部信息层让出右侧宽度，数值不被盖住 */
+#player.opting #psheet{right:27vw}
+#pOpt h3{font-size:1.15vw;font-weight:600;margin-bottom:2.4vh;color:rgba(255,255,255,.9)}
+#pOpt .optrow{
+  display:flex;align-items:center;justify-content:space-between;gap:1vw;
+  padding:1.5vh 1vw;border-radius:9px;font-size:.9vw;color:rgba(255,255,255,.72);
+  transition:background var(--dur-focus),transform var(--dur-focus) var(--ease-focus);
+}
+#pOpt .optrow svg{width:1vw;height:1vw;stroke:#fff;stroke-width:2.2;fill:none;opacity:0;transition:opacity var(--dur-focus)}
+#pOpt .optrow.sel{color:#fff}
+#pOpt .optrow.sel svg{opacity:1}
+#pOpt .optrow.f{background:rgba(255,255,255,.16);transform:scale(1.01);color:#fff}
 
 /* 暂停时的角标 */
 #pstate{

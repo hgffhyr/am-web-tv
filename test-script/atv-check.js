@@ -166,6 +166,12 @@ function ok(name, cond, extra) {
   const back = await evalJS(`({p: document.getElementById('player').classList.contains('on'), d: document.getElementById('detail').classList.contains('on')})`);
   ok("返回键：先收信息层，再退播放器", back.p === false, back);
 
+  // 7.1) 按集记进度：详情按钮变成「继续播放 · 第 1 集」，剧集列表标出当前集
+  const epst = await evalJS(`({txt:document.getElementById('dPlayText').textContent,
+    cur:document.querySelectorAll('#dEps .ep.cur').length,
+    saved:(JSON.parse(localStorage.getItem('atv.episode')||'{}')).night})`);
+  ok("按集记进度并回写详情", /第 1 集/.test(epst.txt) && epst.cur === 1 && epst.saved && epst.saved.no === 1 && epst.saved.t > 5, epst);
+
   // 8) 主视觉轮播：换到第二部，标题 / 圆点跟着换
   await key("Escape");            // 关详情
   await sleep(300);
@@ -219,6 +225,24 @@ function ok(name, cond, extra) {
   await sleep(2600);
   const pEnd = await evalJS(`ATV.state()`);
   ok("拖到片尾后自动接下一集", p0.ep === 1 && pSeek.t > p0.dur - 5 && pEnd.ep === 2 && pEnd.open, { before: p0.ep, seekT: Math.round(pSeek.t), after: pEnd.ep });
+
+  // 12) 信息层进字幕二级选项，切到 English 并回写
+  await key("ArrowUp");
+  await key("ArrowDown");
+  await key("Enter");
+  await sleep(350);
+  const po = await evalJS(`({zone:ATV.state().zone, opts:document.querySelectorAll('#pOptList .optrow').length, on:document.getElementById('pOpt').classList.contains('on')})`);
+  ok("信息层打开字幕二级选项（3 项）", po.zone === "popt" && po.opts === 3 && po.on, po);
+  await key("ArrowDown");
+  await key("ArrowDown");
+  await key("Enter");
+  await sleep(350);
+  const sub = await evalJS(`({subs:ATV.state().subs, val:(()=>{const r=[...document.querySelectorAll('#psRows .psrow')].find(x=>x.dataset.ps==='subs');return r&&r.querySelector('.v').textContent})()})`);
+  ok("字幕切到 English 并回写信息层", sub.subs === "English" && /English/.test(sub.val || ""), sub);
+  await shot("atv-7-subs");
+  await key("Escape");
+  await key("Escape");
+  await sleep(400);
   await shot("atv-6-next");
 
   ok("无未捕获异常", errors.length === 0, errors);

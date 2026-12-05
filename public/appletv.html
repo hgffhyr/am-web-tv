@@ -115,6 +115,9 @@ addEventListener('keydown', function (e) {
     </div>
     <video id="pv" playsinline hidden></video>
 
+    <!-- 播放器内遮罩：信息层/选项层打开时压暗画面 -->
+    <div id="pScrim"></div>
+
     <div id="pstate">
       <svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
       <span>已暂停</span>
@@ -184,6 +187,12 @@ addEventListener('keydown', function (e) {
       <div class="rows" id="psRows">
         <div class="psrow" data-ps="subs"><div class="l">字幕<span class="v" id="psSubsVal">中文（简体）</span></div></div>
       </div>
+    </div>
+
+    <!-- 二级选项：字幕 / 音频，从右侧滑出 -->
+    <div id="pOpt">
+      <h3 id="pOptTitle">字幕</h3>
+      <div class="optlist" id="pOptList"></div>
     </div>
   </section>
 </div>
