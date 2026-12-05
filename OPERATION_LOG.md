@@ -549,3 +549,13 @@
 - 证据：`test-script/shots/net-wired-status.png`、`net-wired-detail.png`；脚本 `test-script/net-wired-check.py`。
 - 提交：`4adfa86 fix(network): Wi-Fi/有线任一路连接即显示已连接`。
 - 云端推送：`git push github feature/apple-tv` 再次失败，`Recv failure: Connection was reset`；仍仅本地。
+
+## 2026-12-06 当前 搜索/返回内容区过渡
+- 用户圈出搜索页「搜索」按钮和右上角 U 形返回键，反馈点击搜索后下方结果瞬间出现、点返回后主页瞬间切回，两处都没有过渡动画。
+- `public/app.js`：新增 `swapInnerContent(apply, animate)`；旧 `#inner` 克隆为 `.content-ghost > .inner-ghost` 静态残影，新内容在下面以 `--dur-page` / `--ease-page` 交叉淡化；只动 opacity，不动 `#inner` 的 transform，避免和纵向滚动引擎抢位置；`prefers-reduced-motion` 直接换内容。
+- `renderShelves(shelves, opts)` 支持 `animate` 与 `after`；搜索结果非空、搜索空态、`closeSearch()` 回主页全部走同一套过渡；新增 `searchSeq` 防止返回后旧请求回填结果。
+- `public/style.css`：新增 `.content-ghost` / `.inner-ghost`，残影 `position:absolute;inset:0;overflow:hidden;pointer-events:none`，380ms 后移除，不挡焦点/点击。
+- `public/index.html`：`app.js?v=92 → 93`、`style.css?v=72 → 73`（服务端仍会注入内容 hash）。
+- 实测 1920×1080：点搜索后 `#inner` opacity 0 → 1，`.content-ghost` 存在并在 380ms 后移除；点 U 形返回后主页同样淡入，残影清理完成；结果首行焦点与返回后的主页布局均正常。
+- 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`；脚本 `test-script/search-transition-check.py`。
+- 提交：待本轮 Git 提交；云端推送待重试。

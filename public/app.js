@@ -293,7 +293,49 @@
       '<div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
   }
 
-  function renderShelves(shelves) {
+  /* 内容区交叉淡化：搜索/返回只换 #inner，不整页重绘。
+     旧内容先克隆成一层静态残影，新内容在下面淡入，视觉上就是 tvOS 的内容切换。 */
+  var contentSwapT = 0;
+  function swapInnerContent(apply, animate) {
+    if (!animate || !inner || !scroller ||
+        (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      apply();
+      return;
+    }
+    $$(".content-ghost", scroller).forEach(function (el) { el.remove(); });
+    clearTimeout(contentSwapT);
+    var ghost = null;
+    if (inner.firstElementChild) {
+      ghost = inner.cloneNode(true);
+      ghost.removeAttribute("id");
+      ghost.classList.add("inner-ghost");
+      ghost.style.width = "100%";
+      ghost.style.transform = inner.style.transform || "translate3d(0,0,0)";
+      ghost.style.transition = "none";
+      var wrap = document.createElement("div");
+      wrap.className = "content-ghost";
+      wrap.setAttribute("aria-hidden", "true");
+      wrap.appendChild(ghost);
+      scroller.appendChild(wrap);
+    }
+    inner.style.transition = "none";
+    inner.style.opacity = "0";
+    apply();
+    void inner.offsetWidth;
+    inner.style.transition = "opacity var(--dur-page) var(--ease-page)";
+    inner.style.opacity = "1";
+    if (ghost) {
+      ghost.parentNode.style.transition = "opacity var(--dur-page) var(--ease-page)";
+      ghost.parentNode.style.opacity = "0";
+    }
+    contentSwapT = setTimeout(function () {
+      $$(".content-ghost", scroller).forEach(function (el) { el.remove(); });
+      inner.style.transition = "";
+      inner.style.opacity = "";
+    }, 380);
+  }
+
+  function renderShelves(shelves, opts) {
     var html = "";
     var rowIndex = 0;
     shelves.forEach(function (s, j) {
@@ -330,17 +372,21 @@
       }
       html += "</div></section>";
     });
-    inner.innerHTML = html;
-    inner.dataset.ty = "0";
-    inner.style.transform = "translate3d(0,0,0)";
-    if (innerScroll) { innerScroll.jumpTo(0); innerScroll = null; }
-    rowScrolls.clear();
-    $$(".card", inner).forEach(function (card) {
-      var img = $("img", card);
-      if (img) applyTint(img, card);
-    });
-    buildRows();
-    requestAnimationFrame(syncShelfNavs);
+    var apply = function () {
+      inner.innerHTML = html;
+      inner.dataset.ty = "0";
+      inner.style.transform = "translate3d(0,0,0)";
+      if (innerScroll) { innerScroll.jumpTo(0); innerScroll = null; }
+      rowScrolls.clear();
+      $$(".card", inner).forEach(function (card) {
+        var img = $("img", card);
+        if (img) applyTint(img, card);
+      });
+      buildRows();
+      requestAnimationFrame(syncShelfNavs);
+      if (opts && opts.after) opts.after();
+    };
+    swapInnerContent(apply, opts && opts.animate);
   }
 
   function buildRows() {
@@ -796,6 +842,7 @@
   }
 
   function switchTab(tab) {
+    searchSeq++;                         // 切 tab 作废还没回来的搜索请求
     state.tab = tab;
     state.mode = "grid";
     searchActive = false;                 // 换了 tab，搜索结果自然作废
@@ -2851,6 +2898,7 @@
   /* ---------------- 搜索 ---------------- */
   /* 搜索结果只是临时铺在主页上的内容，按返回先退回原来的主页 */
   var searchActive = false;
+  var searchSeq = 0;
   /* 搜索条就在顶部那一行（tab 右边），不再在内容区里浮一条大框 */
   function openSearch() {
     state.mode = "search";
@@ -2871,20 +2919,25 @@
     hideSearchBar._t = setTimeout(function () { bar.classList.remove("on", "out"); }, 180);
   }
   function closeSearch() {
+    searchSeq++;
     hideSearchBar();
     searchActive = false;
     /* 退出来停在搜索这颗 tab 上（内容回主页，不回到「现在收听」那颗） */
     state.tab = 0;
     state.mode = "grid";
-    state.row = 0;
     $$("#tabs .tab").forEach(function (t, i) { t.classList.toggle("on", i === 0); });
-    renderShelves(shelvesForTab(0).filter(Boolean));
     var tabs = $$("#tabs .tab");
     var si = -1;
     tabs.forEach(function (t, i) { if (t.dataset && t.dataset.tab === "2") si = i; });
-    state.col = si >= 0 ? si : 0;
-    state.wantCol = state.col;
-    paint();
+    renderShelves(shelvesForTab(0).filter(Boolean), {
+      animate: true,
+      after: function () {
+        state.row = 0;
+        state.col = si >= 0 ? si : 0;
+        state.wantCol = state.col;
+        paint();
+      }
+    });
   }
   /* ---------------- 搜索独立页（音乐页 7） ----------------
      tvOS 的搜索是独立全屏页：大标题 + 一条搜索框 + 结果区。
@@ -3057,19 +3110,23 @@
   async function runSearch() {
     var q = $("#q").value.trim();
     if (!q) return;
+    var seq = ++searchSeq;
     toast("搜索：" + q);
     var d = await (await fetch("/json/search?q=" + encodeURIComponent(q))).json();
+    if (seq !== searchSeq) return;
     hideSearchBar();
     state.mode = "grid";
     var items = d.items || [];
     var isSong = !items.length || items[0].type === "songs";
     if (!items.length) {
       /* 空结果：独立空态，不进货架（否则是一栏空标题） */
-      $("#inner").innerHTML = emptyState("search", "没有找到「" + q + "」",
-        "换个说法试试：歌名、歌手、专辑名都可以");
-      state.row = 0; state.col = 0;
-      searchActive = true;
-      paint();
+      swapInnerContent(function () {
+        $("#inner").innerHTML = emptyState("search", "没有找到「" + q + "」",
+          "换个说法试试：歌名、歌手、专辑名都可以");
+        state.row = 0; state.col = 0;
+        searchActive = true;
+        paint();
+      }, true);
       return;
     }
     renderShelves([{
@@ -3078,10 +3135,14 @@
       style: isSong ? "list" : "poster",
       stack: isSong,
       items: items
-    }]);
-    state.row = 1; state.col = 0;
-    searchActive = true;
-    paint();
+    }], {
+      animate: true,
+      after: function () {
+        state.row = 1; state.col = 0;
+        searchActive = true;
+        paint();
+      }
+    });
   }
 
   /* ---------------- 鼠标辅助 ---------------- */

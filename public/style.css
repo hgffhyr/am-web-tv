@@ -111,6 +111,15 @@ body{
 #content{flex:1;position:relative;overflow:hidden;margin-top:12px}
 #scroller{position:absolute;inset:0;overflow:hidden}
 #inner{padding:0 0 360px 96px;will-change:transform}
+/* 内容区交叉淡化：旧内容留一层静态残影，新内容在下面淡入；只动 opacity，
+   不动 #inner 的 transform，避免和纵向滚动引擎抢位置。 */
+.content-ghost{
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  z-index:2;will-change:opacity;
+}
+.content-ghost > .inner-ghost{
+  padding:0 0 360px 96px;will-change:transform;
+}
 #inner.jump,#inner.jump .row{transition:none!important}
 h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 .shelf{margin-top:44px}
