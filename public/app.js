@@ -23,7 +23,8 @@
     tab: 0,
     qFocus: false,    // 焦点是否停在歌名行右侧的清单键上
     collapsed: false, // 播放页控制栏是否收起
-    zone: "ctrl"      // 播放页焦点区：ctrl | lyrics
+    zone: "ctrl",     // 播放页焦点区：ctrl | lyrics
+    ctrlVisible: false // 播放页是否显示控制栏焦点：默认隐藏，鼠标悬停/键盘操作才亮
   };
 
   var DATA = null;
@@ -464,6 +465,8 @@
     if (state.mode === "player") {
       var qb = $("#p-queue");
       if (state.zone === "lyrics") return;
+      /* 默认不画焦点（进入播放页先看内容）；鼠标悬停或键盘操作才把焦点亮出来 */
+      if (!state.ctrlVisible) return;
       if (state.qFocus) { if (qb && !state.collapsed) qb.classList.add("focus"); return; }
       var cs = $$("#p-ctrl div");
       if (state.zone === "ctrl" && !state.collapsed && cs[state.ctrl]) cs[state.ctrl].classList.add("focus");
@@ -854,6 +857,7 @@
       state.mode = "player"; state.ctrl = 3;
       state.qFocus = false;
       state.collapsed = false; state.zone = "ctrl";
+      state.ctrlVisible = false;
       panelIn("player", srcTile);
       paint();
       fsmAlign();           /* 视图已进播放页，状态机当场切层，别等下一次按键 */
@@ -978,12 +982,14 @@
   }
   function revealPlayer() {
     clearTimeout(idleTimer);
+    state.ctrlVisible = true;
     if (state.collapsed) { state.collapsed = false; paint(); }
     armIdle();
   }
   /* ↑：焦点先落到歌名行右侧的清单键，再自动弹出待播清单 */
   function focusQueueAndOpen() {
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = true;
+    state.ctrlVisible = true;
     clearTimeout(idleTimer);
     paint();
     setTimeout(function () {
@@ -1048,6 +1054,7 @@
   var lyrKeyTimer = null;
   function focusLyricsKeyThenOpen() {
     state.collapsed = false; state.zone = "ctrl"; state.qFocus = false; state.ctrl = 4;
+    state.ctrlVisible = true;
     clearTimeout(idleTimer);
     paint();
     if (window.FSM && FSM.sync) FSM.sync("lyr", "music.player");  // 栈里的点位也跟着落过去
@@ -1148,10 +1155,22 @@
   function bindPlayerMouse() {
     /* 这三个按钮在 #p-ctrl 里面，自己的点击必须吞掉冒泡，
        否则 #p-ctrl 的通用处理器会再跑一遍（喜欢被连点两次直接抵消、播放键等于没按） */
-    $("#p-queue").addEventListener("click", function (e) { e.stopPropagation(); state.qFocus = true; openQueue(); });
-    $("#p-lbtn").addEventListener("click", function (e) { e.stopPropagation(); state.ctrl = 4; state.qFocus = false; openLyricsFull(); });
-    $("#p-like").addEventListener("click", function (e) { e.stopPropagation(); state.ctrl = 0; toggleLike(); paint(); });
-    $("#p-play").addEventListener("click", function (e) { e.stopPropagation(); state.ctrl = 2; togglePlay(); });
+    $("#p-queue").addEventListener("click", function (e) {
+      e.stopPropagation();
+      state.ctrlVisible = true;
+      focusQueueAndOpen();
+    });
+    $("#p-lbtn").addEventListener("click", function (e) {
+      e.stopPropagation();
+      state.ctrlVisible = true;
+      focusLyricsKeyThenOpen();
+    });
+    $("#p-like").addEventListener("click", function (e) {
+      e.stopPropagation(); state.ctrl = 0; state.ctrlVisible = true; toggleLike(); paint();
+    });
+    $("#p-play").addEventListener("click", function (e) {
+      e.stopPropagation(); state.ctrl = 2; state.ctrlVisible = true; togglePlay();
+    });
 
     /* 这几个按钮在 #p-ctrl 里面，而且各自有专属处理器。
        通用处理器不能再给它们挂一遍（同一个元素上的两个监听不会被 stopPropagation 挡住），
@@ -1160,6 +1179,7 @@
       if (i === 0 || i === 2 || i === 4) return;
       d.addEventListener("click", function () {
         state.ctrl = i;
+        state.ctrlVisible = true;
         if (i === 1) step(-1);
         else if (i === 3) step(1);
         paint();
@@ -1224,6 +1244,7 @@
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
+    state.ctrlVisible = false;
     panelIn("player");
     paint();
     fsmAlign();
@@ -2391,6 +2412,12 @@
     Home: "home", BrowserHome: "home"
   };
 
+  /* 播放页键盘/遥控：在捕获阶段先亮焦点，保证状态机 onEnter 重画时能看见；
+     鼠标进入时不走这里，仍然保持默认无焦点。 */
+  document.addEventListener("keydown", function (e) {
+    if (state.mode === "player" && state.zone !== "lyrics") state.ctrlVisible = true;
+  }, true);
+
   document.addEventListener("keydown", function (e) {
     /* 门禁期间只认返回/Home：其它键仍然不响应，但至少能退出去
        （不登录就没法用，可退回桌面，下次进来自动再问） */
@@ -2516,6 +2543,9 @@
 
     if (state.mode === "player") {
       e.preventDefault();
+
+      // 终端/键盘进入播放页也不默认先点；按键一动就把焦点亮出来
+      if (state.zone !== "lyrics") state.ctrlVisible = true;
 
       // 全屏歌词优先：↑↓ 只翻句，不唤出控制栏
       if (state.zone === "lyrics") {
@@ -2902,14 +2932,49 @@
   /* 只有「鼠标真的动了」才让悬停抢焦点；否则按方向键滚动时，
      鼠标底下划过的卡片会把焦点抢走，看起来像自己往右跳。 */
   var mouseMovedAt = 0, lastMX = -1, lastMY = -1;
+  /* 播放页：由真实鼠标位移驱动，不在 mouseover 里做。
+     这样进入播放页时指针即使停在某个按钮上，也保持「默认无焦点」；
+     一移动，指到哪个键就亮哪个键，离开控制区就熄灭。 */
+  function playerHover(e) {
+    if (state.mode !== "player" || state.zone === "lyrics") return;
+    var t = document.elementFromPoint(e.clientX, e.clientY);
+    var qb = t && t.closest ? t.closest("#p-queue") : null;
+    var pd = t && t.closest ? t.closest("#p-ctrl div") : null;
+    if (qb && !qb.classList.contains("is-disabled")) {
+      if (state.ctrlVisible && state.qFocus) return;
+      state.collapsed = false; state.zone = "ctrl"; state.qFocus = true; state.ctrlVisible = true;
+      clearTimeout(idleTimer);
+      paint();
+      if (window.FSM && FSM.sync) FSM.sync("qbtn", "music.player");
+      return;
+    }
+    if (pd && !pd.classList.contains("is-disabled")) {
+      var ci = +pd.dataset.c;
+      if (!(ci >= 0)) return;
+      if (state.ctrlVisible && !state.qFocus && state.ctrl === ci) return;
+      state.collapsed = false; state.zone = "ctrl"; state.qFocus = false;
+      state.ctrl = ci; state.ctrlVisible = true;
+      clearTimeout(idleTimer);
+      paint();
+      if (window.FSM && FSM.sync) FSM.sync(["like", "prev", "play", "next", "lyr"][ci], "music.player");
+      return;
+    }
+    if (state.ctrlVisible) {
+      state.ctrlVisible = false; state.qFocus = false;
+      paint();
+      armIdle();          // 指针离开控制区后才恢复 3 秒自动收起
+    }
+  }
   document.addEventListener("mousemove", function (e) {
     /* 指针被藏起来了：只要不在播放页，鼠标一动就还回来（TV 上永远不会动，等于没影响） */
     if (mouseOff()) {
       if (state.mode !== "player") hideCursor(false);
       else return;
     }
-    if (Math.abs(e.clientX - lastMX) > 2 || Math.abs(e.clientY - lastMY) > 2) mouseMovedAt = Date.now();
+    var moved = Math.abs(e.clientX - lastMX) > 2 || Math.abs(e.clientY - lastMY) > 2;
+    if (moved) mouseMovedAt = Date.now();
     lastMX = e.clientX; lastMY = e.clientY;
+    if (moved) playerHover(e);
   });
   document.addEventListener("mouseover", function (e) {
     if (mouseOff()) return;

@@ -93,7 +93,19 @@
 - 版本：`app.js?v=73`；`style.css?v=58` 不变。
 - 证据：`test-script/music-wheel-check.js`、`test-script/shell-mouse-check.js`。
 
+## 6.7 播放页鼠标悬停焦点（2026-12-05 22:02 补）
+- 进入播放页默认**不画焦点**：新增 `state.ctrlVisible`，`paintFocus()` 在 `player` 模式只有它为 `true` 时才给控制键/清单键加 `.focus`；`playAt()` / `openPlayerOnly()` 入场都置 `false`。
+- 鼠标真实位移（`mousemove`）驱动悬停：指到 `#p-ctrl` 的 5 个键就落到对应 `state.ctrl`，指到 `#p-queue` 就落 `state.qFocus`；移到封面、进度条或空白区即熄灭。`mouseover` 不参与播放页，避免页面刚打开时指针恰好停在按钮上就自动亮焦点。
+- 点击全屏歌词键走 `focusLyricsKeyThenOpen()`：先亮 `lyr` 焦点，160ms 后进全屏歌词；点击清单键走 `focusQueueAndOpen()`：先亮清单键，280ms 后展开清单。两者都不再直接跳层，保留“点击先看到焦点”的反馈。
+- 键盘仍是显式操作：播放页里按任意方向/确认键会置 `state.ctrlVisible = true`，保持原有遥控器可用性。
+- 禁用项（无歌词的歌词键、空队列的清单键）不进入悬停焦点，`is-disabled` 同时屏蔽缩放/白环。
+- 版本：`app.js?v=74`、`style.css?v=59`；证据：`test-script/player-mouse-focus-check.js`、`test-script/shots/player-hover-focus.png`。
+
 ## 7. 版本记录
+- 2026-12-05 22:02
+  - 播放页新增鼠标悬停焦点：默认无焦点，真实鼠标移动才点亮；全屏歌词/清单点击先亮焦点再进层
+  - 实测：入场 `focus=none`；悬停歌词键 `p-lbtn`；80ms 时仍为 `p-lbtn`，350ms 后 `lyrics fullscreen`；悬停清单键 `p-queue`，400ms 后 `#queue.on`
+  - 版本 `app.js?v=74`、`style.css?v=59`；证据见 §6.7
 - 2026-12-05 21:50
   - 取消音乐页鼠标禁用：移除 `embed=1`/播放页 `hideCursor(true)`，保留指针可见；主页新增滚轮滚动
   - 实测：`cursor=auto`，36 张卡片，wheel 600 后 `#inner` 平移 `-600`；外壳进入音乐后父页/iframe 均 `auto`

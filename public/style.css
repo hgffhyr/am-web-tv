@@ -331,6 +331,8 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #player .track i{display:block;height:100%;width:0;background:#fff;border-radius:3px;transition:width .25s linear}
 
 #player .ctrl{display:flex;align-items:center;justify-content:center;gap:40px;margin-top:26px}
+#player .ctrl div, #player .ico, #player .track{cursor:pointer}
+#player .ctrl div.is-disabled, #player .ico.is-disabled{cursor:default}
 #player .ctrl div{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;
   color:#fff;
   transition:background var(--dur-focus-long) var(--ease-focus),color var(--dur-focus-long) var(--ease-focus),

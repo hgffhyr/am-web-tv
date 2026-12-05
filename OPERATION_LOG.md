@@ -178,3 +178,12 @@
 - `public/home.html`：`openMusic()` / `openTool()` 不再加 `nocursor`；返回桌面仍清理旧 class。
 - `public/index.html`：`app.js?v=73`。
 - 实测：原生 Aerial 前台 `SetCursorPos(900,500)` 后 `visible=True`、位置保持 `900,500`；音乐页 `cursor=auto`、36 张卡片、wheel 600 后 `#inner` 平移 `-600`；外壳进入音乐后父页/iframe 均 `auto`。
+
+## 2026-12-05 22:02 播放页鼠标悬停焦点
+
+- `public/app.js`：新增 `state.ctrlVisible`，播放页默认不画焦点；`mousemove` 真实位移映射到 `#p-ctrl` 五键或 `#p-queue`，离开控制区熄灭；`mouseover` 不参与播放页，避免入场时指针恰好停在按钮上自动亮焦点。
+- 点击全屏歌词键改走 `focusLyricsKeyThenOpen()`：先亮 `lyr` 焦点，160ms 后进全屏歌词；点击清单键改走 `focusQueueAndOpen()`：先亮清单键，280ms 后展开清单。
+- `public/style.css`：控制键、清单键、进度条加鼠标指针；禁用项保持默认指针。
+- `public/index.html`：`app.js?v=74`、`style.css?v=59`。
+- 实测（live WebView2 CDP）：入场 `focus=none`；悬停歌词键 `p-lbtn`，移开 `focus=0`，点击 80ms 仍为 `p-lbtn`，350ms 后 `lyrics fullscreen`；悬停清单键 `p-queue`，400ms 后 `#queue.on`。
+
