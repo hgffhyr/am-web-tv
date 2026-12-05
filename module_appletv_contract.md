@@ -1,0 +1,83 @@
+# module_appletv_contract.md
+
+> 文档优先级：同一行为多处冲突时，以时间最新的版本记录为准。
+
+## 1. 模块名称 / 分支 / 负责对话
+- 模块：Apple TV 应用（tvOS 风格影视浏览 + 播放器界面）
+- 分支：`feature/apple-tv`（从 `main` 拉出；**main 只读**，不直接写业务代码）
+- 负责对话：Apple TV 应用 UI 阶段（本轮只做界面，不接后端）
+
+## 2. 职责范围
+负责（可改）：
+- `public/appletv.html`（结构）
+- `public/appletv.css`（样式与动画令牌）
+- `public/appletv.js`（占位数据、焦点、播放器模拟）
+- `test-script/atv-check.js`（CDP 自测，10+ 断言）
+- 本文档
+
+只读不可改：
+- `public/focusfsm.js`、`public/tvkey.js`、`public/home.html` 的既有逻辑（本模块只在 apps 数组加一行）
+- `public/app.js`、`public/style.css`、`public/views/*`、`netease/`、`server.js`
+- `module_shell_contract.md`、`module_focus_contract.md` 描述的行为
+
+## 3. 对外暴露
+### 3.1 `window.ATV`（页面内全局，供后续接后端调用）
+```js
+ATV.play({
+  id: 'tt123', title: '片名', subtitle: '第 1 集 · 名字',
+  duration: 3120,                 // 秒，缺省 3120
+  colors: ['#0a2b34', '#175d63'], // 占位画面配色
+  src: 'https://.../index.m3u8'   // 传了就切到真 <video>，不传走模拟时钟
+});
+ATV.close();
+ATV.state(); // {open, playing, t, dur, zone}
+```
+- 不传 `src` 时播放器用模拟时钟 + 渐变占位画面，界面可完整验证。
+- 传 `src` 时隐藏占位层、显示 `#pv`，播放器控件仍由本模块接管（进度读 `video.currentTime` 的对接工作留到后端阶段）。
+
+### 3.2 URL 参数（仅调试）
+| 参数 | 作用 |
+| --- | --- |
+| `?player=1` | 首屏后直接进播放器（截图用） |
+| `?detail=1` | 首屏后直接开详情 |
+| `?focus=rail:0:1` | 把焦点定到分区/行/列 |
+
+### 3.3 页面路由
+- `GET /appletv.html` → 本应用整页（在应用壳 iframe 中打开）
+
+## 4. 全局变量
+- 无跨模块全局变量。
+- 唯一持久化：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于「继续观看」和退出续播；其他模块不要读写。
+- 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（接真源时用）。
+
+## 5. 依赖清单
+- `module_shell_contract.md`：应用壳、iframe 承载、`openTool(url,name)` 入口
+- `module_focus_contract.md`：按键归一后的动作名（up/down/left/right/ok/back/playpause）
+- 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / detail / deps / player / psheet）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
+
+## 6. 修改范围与风险
+### 6.1 共享文件变更申请（已获本轮授权）
+新增应用必须动两处共享配置，按规范在此登记：
+| 文件 | 变更 | 理由 |
+| --- | --- | --- |
+| `public/home.html` | `apps` 数组插入 1 行：`{ name:'Apple TV', icon:'appletv', href:'/appletv.html' }`；`ICONS` 增加 `appletv` 图标 | 文件内注释指定的「加一个应用」唯一入口 |
+| `public/apps.json` | 增加同名条目 | 手机控制台的排序/列表数据源，需与 home.html 同步 |
+
+风险点：
+1. 两处应用清单必须同步，否则桌面有磁贴、手机端没有（或反之）。
+2. 磁贴总数变 6，`EFFECTIVE_COLS` 自适应为 6，仍单行；超过 9 个才折行。
+3. `appletv` 图标是 SVG `<text>` 实现（tv 字标），字体缺失时可能回退成系统字，视觉略有差异。
+
+### 6.2 播放器边界
+1. 现在没有真实片源：进度、缓冲、时长都是模拟值，拖动/快进只改本地时间。
+2. 退出播放会把进度写进 localStorage；同一部片再次进入从上次位置继续。
+3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
+4. 无 DRM、无字幕轨、无音轨切换，相关入口只出提示条。
+5. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
+
+## 7. 版本记录
+- 2026-12-05
+  - 新建应用：`public/appletv.html` / `.css` / `.js`，桌面加入「Apple TV」磁贴
+  - 界面：顶栏四个分区（立即观看/资料库/商店/搜索）、Hero 主视觉、继续观看 + 热门剧集 + 热门电影 + 为你推荐四排货架、详情层（8 集列表）、播放器（标题层、进度条、6 键控制、下拉信息层、暂停/快进角标）
+  - 动画令牌沿用 `--dur-focus .28s cubic-bezier(.32,.72,0,1)` / `--dur-page .34s`，`prefers-reduced-motion` 全关
+  - 自测：`test-script/atv-check.js` 13/13 通过（首屏、分区切换、货架焦点、详情、播放、暂停、快进、信息层、返回、无异常）

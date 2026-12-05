@@ -954,6 +954,7 @@ addEventListener('keydown', function (e) {
    同名的也往 apps.json 里加一条，手机控制台的排序列表会自动跟着变。 */
 const apps = [
   { name:'Apple Music', color:['#ff2d55','#8b0f2e'], icon:'music', href:'/music?embed=1' },
+  { name:'Apple TV', color:['#2c2c2e','#0b0b0d'], icon:'appletv', href:'/appletv.html' },
   { name:'影视', color:['#e50914','#5c0308'], icon:'netflix', href:'/netflix.html' },
   // view: 在主页内部挂载（同一个 document），没有 view 的才走 iframe
   { name:'网络', color:['#3f7dfd','#1a2a6b'], icon:'wifi', view:'network' },
@@ -1001,6 +1002,7 @@ addEventListener('resize', fitStage);
 
 /* ================= 图标 ================= */
 const ICONS = {
+  appletv:'<svg viewBox="0 0 24 24" style="fill:currentColor"><text x="12" y="17.4" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="13.4" font-weight="700" letter-spacing="-1.1">tv</text></svg>',
   wifi:'<svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>',
   remote:'<svg viewBox="0 0 24 24"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 3.2a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4zM9.3 11h5.4v1.6H9.3V11zm0 3h5.4v1.6H9.3V14z"/></svg>',
  netflix:'<svg viewBox="0 0 24 24"><path d="M6 2h3.3l5.4 13.4V2H18v20h-3.2L9.3 8.3V22H6z"/></svg>',

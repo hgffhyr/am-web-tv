@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apple TV</title>
+<link rel="icon" href="/favicon.ico?v=1" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=1">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
+<link rel="stylesheet" href="/appletv.css">
+<script>
+/* 全屏壳里挡一道 F11，和影视页同一处理 */
+addEventListener('keydown', function (e) {
+  if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+</script>
+</head>
+<body>
+
+<!-- 启动屏：tv 标志 + 一条细进度线，首屏就绪后淡出 -->
+<div id="splash">
+  <div class="sp-logo"><span class="tvmark">tv</span></div>
+  <div class="sp-name">Apple TV</div>
+  <div class="sp-bar"><i></i></div>
+</div>
+
+<div id="app">
+  <!-- ================= 顶栏 ================= -->
+  <header id="nav">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 6.1c1.1-.8 2.1-1.9 2.1-3.3 0-.2 0-.4-.1-.6-1 .1-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9.1.1.3.1.4.1.5 0 1-.2 1.4-.6zm1.4 1.1c-1.1 0-2.4.7-3.1.7-.8 0-1.9-.7-3-.7-1.6 0-3 1-3.8 2.5-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 3 2.3 1.2 0 1.6-.8 3.1-.8s1.9.8 3.1.8c1.3 0 2.1-1.1 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.5-1-2.5-3.7 0-2.3 1.9-3.4 2-3.5-1.2-1.7-2.9-1.8-3.2-1.8z" transform="translate(1.2,0)"/></svg>
+      <span>tv</span>
+    </div>
+    <nav id="tabs">
+      <div class="tab on" data-tab="watch">立即观看</div>
+      <div class="tab" data-tab="library">资料库</div>
+      <div class="tab" data-tab="store">商店</div>
+      <div class="tab" data-tab="search">搜索</div>
+    </nav>
+    <div class="spacer"></div>
+    <div class="avatar"></div>
+  </header>
+
+  <!-- ================= 内容 ================= -->
+  <main id="scroll">
+    <section id="hero">
+      <div class="art" id="heroArt"></div>
+      <div class="keyart" id="heroKey">夜色将明</div>
+      <div class="shade"></div>
+      <div class="info">
+        <div class="eyebrow">
+          <svg class="logo-tv" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 6.1c1.1-.8 2.1-1.9 2.1-3.3 0-.2 0-.4-.1-.6-1 .1-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9.1.1.3.1.4.1.5 0 1-.2 1.4-.6zm1.4 1.1c-1.1 0-2.4.7-3.1.7-.8 0-1.9-.7-3-.7-1.6 0-3 1-3.8 2.5-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 3 2.3 1.2 0 1.6-.8 3.1-.8s1.9.8 3.1.8c1.3 0 2.1-1.1 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.5-1-2.5-3.7 0-2.3 1.9-3.4 2-3.5-1.2-1.7-2.9-1.8-3.2-1.8z" transform="translate(1.2,0)"/></svg>
+          APPLE TV+ 原创剧集
+        </div>
+        <h1 id="heroTitle">夜色将明</h1>
+        <div class="meta" id="heroMeta">
+          <span class="badge">4K</span><span class="badge">杜比视界</span>
+          <span>2026</span><span>·</span><span>悬疑 · 8 集</span>
+        </div>
+        <p id="heroDesc">一座沿海小城在台风夜停电，三条互不相干的线索在同一小时内交汇。天亮之前，有人要做出选择。</p>
+        <div class="hero-btns">
+          <button class="btn primary" data-hero="play">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放
+          </button>
+          <button class="btn secondary" data-hero="more">
+            <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>更多信息
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div id="rails"></div>
+    <footer id="foot">
+      界面演示 · 内容为占位数据，播放源接入后替换为真实剧集
+    </footer>
+  </main>
+
+  <!-- ================= 详情 ================= -->
+  <section id="detail">
+    <div class="dwrap" id="dWrap">
+      <div class="dhero">
+        <div class="dart" id="dArt"></div>
+        <div class="dshade"></div>
+        <div class="dinfo">
+          <h1 id="dTitle">—</h1>
+          <div class="meta" id="dMeta"></div>
+          <p class="desc" id="dDesc"></p>
+          <div class="dbtns">
+            <button class="btn primary" data-d="play">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放
+            </button>
+            <button class="btn secondary" data-d="add">
+              <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z"/></svg>加入待播
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="section" id="dEpsWrap">
+        <h3 id="dEpsTitle">剧集</h3>
+        <div id="dEps"></div>
+      </div>
+    </div>
+    <button class="close" data-d="close" aria-label="返回">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </section>
+
+  <!-- ================= 播放器 ================= -->
+  <section id="player">
+    <div class="mock" id="mock">
+      <div class="frame" id="mockFrame"></div>
+      <div class="grain"></div>
+      <div class="placeholder">画面占位 · 接入播放源后替换为真实视频</div>
+    </div>
+    <video id="pv" playsinline hidden></video>
+
+    <div id="pstate">
+      <svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
+      <span>已暂停</span>
+    </div>
+    <div id="pskip">
+      <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 11-6 6H4a8 8 0 108-8z"/></svg>
+      <span>+10 秒</span>
+    </div>
+
+    <div class="p-top" id="pTop">
+      <div class="back" data-p="back" aria-label="退出播放">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </div>
+      <div>
+        <div class="t" id="pTitle">夜色将明</div>
+        <div class="s" id="pSub">第 1 集 · 台风夜</div>
+      </div>
+    </div>
+
+    <div class="p-bottom hide" id="pBottom">
+      <div class="pbar" id="pbar">
+        <div class="track">
+          <div class="buf" id="pBuf"></div>
+          <div class="cur" id="pCur"></div>
+          <div class="knob" id="pKnob"></div>
+        </div>
+        <div class="bubble" id="pBubble">00:00</div>
+      </div>
+      <div class="ptime">
+        <span id="pElapsed">0:00</span>
+        <span id="pRemain">-1:26:00</span>
+      </div>
+
+      <div class="pctl" id="pCtl">
+        <div class="k main" data-p="toggle">
+          <svg id="pToggleIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <span id="pToggleText">播放</span>
+        </div>
+        <div class="k" data-p="back10">
+          <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 11-6 6H4a8 8 0 108-8z"/></svg>
+          <span>10 秒</span>
+        </div>
+        <div class="k" data-p="fwd10">
+          <svg viewBox="0 0 24 24"><path d="M12 5V1l5 5-5 5V7a6 6 0 106 6h2a8 8 0 11-8-8z"/></svg>
+          <span>10 秒</span>
+        </div>
+        <div class="spacer"></div>
+        <div class="k" data-p="subs">
+          <svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm2 9h7v2H5v-2zm9 0h5v2h-5v-2zM5 9h9v2H5V9zm11 0h3v2h-3V9z"/></svg>
+          <span>字幕</span>
+        </div>
+        <div class="k" data-p="audio">
+          <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z"/></svg>
+          <span>音频</span>
+        </div>
+        <div class="k" data-p="pip">
+          <svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm1 2v10h16V7H4zm9 5h5v4h-5v-4z"/></svg>
+          <span>画中画</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 下拉信息层：tvOS 播放中下滑出来的那层 -->
+    <div id="psheet">
+      <h2 id="psTitle">夜色将明</h2>
+      <div class="sub" id="psSub">第 1 集 · 台风夜 · 52 分钟</div>
+      <div class="rows" id="psRows">
+        <div class="psrow" data-ps="subs"><div class="l">字幕<span class="v" id="psSubsVal">中文（简体）</span></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="/tvkey.js"></script>
+<script src="/appletv.js"></script>
+</body>
+</html>
