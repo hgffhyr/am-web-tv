@@ -82,7 +82,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - 持久化 1：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于电影进度与「继续观看」的整片百分比。
 - 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
 - 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
-- 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t} }`，用于首页「继续观看」冷启动；`p` 是整片比例，不依赖详情接口的时长。
+- 持久化 4：`localStorage['atv.resume']`，结构 `{ [itemId]: {p,dur,eps,no,t,u} }`，用于首页「继续观看」冷启动；`p` 是整片比例，`u` 是最近退出播放器的毫秒时间戳（旧数据无 `u` 时按目录顺序）。
 - 持久化 5：`localStorage['atv.sound']`，值为音效预设 id（`surround|bass`），默认 `surround`；旧值 `movie` 自动迁移为 `surround`，其他旧值回退 `surround`；只归本模块。
 - 以上五个 key 只归本模块，其他模块不要读写。
 - 依赖 `window.TVKey`（按键归一）、`public/vendor/hls.min.js`（真实 m3u8 播放）与 `public/vendor/xsound.min.js`（音效；MIT，非 Dolby 授权解码）。
@@ -118,7 +118,8 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 5. 音效：XSound 音频图 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；只保留 2 个预设：`杜比 · 环绕`（默认，沿用原电影参数）与 `杜比 · 低音`。这是 EQ/动态/增益处理，不是 Dolby Atmos 解码，UI 的“杜比”只是产品命名。
 6. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
-8. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
+8. 「继续观看」排序：`buildRails()` 按 `atv.resume[id].u` 倒序，最近退出播放器的一部排最左；旧数据没有 `u` 的排在后面并保持目录顺序。
+9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 
 ### 6.3 主视觉轮播
 1. `HEROES` 取 category/77 前 5 部电影，服务端已补齐真实简介/评分；9s 自动换一次，播放器或详情打开时暂停轮换。
@@ -126,6 +127,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十一版：继续观看最近观看排最左）
+  - `atv.resume[id]` 新增 `u: Date.now()`，退出播放器时写入
+  - `buildRails()` 的 `watching` 按 `u` 倒序，最新看的内容固定在第一张；旧数据无 `u` 时排在后面并保持目录顺序
+  - 首页「继续观看」与资料库「继续观看」共用同一排序
 - 2026-12-05（第十版：音效精简为环绕 / 低音）
   - 音效预设从 7 个收敛为 2 个：`杜比 · 环绕`（沿用原“电影”EQ/压缩/增益参数，仅改名）与 `杜比 · 低音`（参数不变）
   - 删除 `关闭 / 标准 / 电影 / 对白 / 夜间 / 音乐`；默认改为 `surround`，旧 `atv.sound=movie` 自动迁移，其他旧值回退 `surround`

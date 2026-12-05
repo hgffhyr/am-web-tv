@@ -53,7 +53,10 @@
 | 17:29 | 本地提交 | `git add public/appletv.html public/appletv.js public/vendor/xsound.* test-script/atv-check.js module_appletv_contract.md OPERATION_LOG.md`；`git commit` | 本地提交（`git log -1` 可查），未 push，等待本地验收 |
 | 17:35 | 精简音效 | `SOUND_OPTS` 只留 `surround`（原电影参数，改名为「杜比 · 环绕」）与 `bass`（参数/名称不变） | 删除关闭/标准/电影/对白/夜间/音乐；默认 `surround`；旧 `movie` 自动迁移，其他旧值回退 |
 | 17:36 | 实机复验 | WebView2 内播放真实片源，切「环绕」「低音」 | 两档 EQ/压缩参数正确；`ATV.sound()` 均为 `engine=true/context=running`，视频正常播放 |
-| 17:40 | 提交精简 | `git add public/appletv.js module_appletv_contract.md OPERATION_LOG.md`；`git commit -m "feat(appletv): 音效精简为环绕和低音"` | 本地提交 `794bb71`，未 push |
+| 17:38 | 定位继续观看排序 | 检查 `buildRails()` 的 `watching` | 只做 `filter`，保持目录顺序；`atv.resume` 无最近观看时间字段 |
+| 17:39 | 实现最近观看最左 | `atv.resume[id]` 新增 `u: Date.now()`；`buildRails()` 按 `u` 倒序 | 实测 seed 两条进度：u 较大的「主厨的餐桌：名厨云集」排在「女佣」左边；旧数据无 u 保持目录顺序 |
+| 17:39 | 收尾清理 | 删除测试产生的 `soundtest` 记录，恢复原 `atv.resume` | 用户已有继续观看数据未动 |
+| 17:39 | 提交精简 | `git add public/appletv.js module_appletv_contract.md OPERATION_LOG.md`；`git commit -m "feat(appletv): 音效精简为环绕和低音"` | 本地提交 `794bb71`，未 push |
 
 ## 失败记录
 

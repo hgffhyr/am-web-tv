@@ -154,7 +154,14 @@
 
   function buildRails(tab) {
     const all = CATALOG.items;
-    const watching = all.filter((i) => i.progress > 0 && i.progress < .98);
+    /* 继续观看按最近一次退出播放器的时间倒序；旧数据没有 u 时保持目录顺序 */
+    const watchedAt = (it) => {
+      const r = RESUME[it.id];
+      return r && Number(r.u) || 0;
+    };
+    const watching = all
+      .filter((i) => i.progress > 0 && i.progress < .98)
+      .sort((a, b) => watchedAt(b) - watchedAt(a));
     const listItems = LIST.map((id) => ITEMS[id]).filter(Boolean);
     const homeRows = HOME.watch || [];
 
@@ -744,7 +751,8 @@
           dur: Math.round(it.dur || P.dur || 0),
           eps: it.eps || 0,
           no: P.ep ? P.ep.no : 0,
-          t: Math.round(P.t)
+          t: Math.round(P.t),
+          u: Date.now()
         };
         saveResume(RESUME);
       } else {
