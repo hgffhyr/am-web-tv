@@ -86,7 +86,17 @@
 - 版本：`app.js?v=72`、`style.css?v=58`。
 - 证据：`test-script/shots/music-card-confirm-1080.png`、`music-card-removed-1080.png`。
 
+## 6.6 鼠标恢复与主页滚轮（2026-12-05 21:50 补）
+- 不再主动给 `html/body` 加 `nocursor`：`embed=1` 启动、进入播放页、进入音乐主页均保持系统指针可见（`cursor:auto`）。
+- `#inner` 货架仍由 `ScrollEngine` 做 transform 滚动，原生 `overflow` 不生效；新增 `wheel` 监听，将 `deltaY` 映射到同一套 `ScrollEngine` 目标值，仅在 `state.mode === "grid"` 时接管。
+- 滚轮向下内容上移，范围 `0..-(inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM)`；与键盘 `keepVisible` 共用滚动器，不新增第二套动画。
+- 版本：`app.js?v=73`；`style.css?v=58` 不变。
+- 证据：`test-script/music-wheel-check.js`、`test-script/shell-mouse-check.js`。
+
 ## 7. 版本记录
+- 2026-12-05 21:50
+  - 取消音乐页鼠标禁用：移除 `embed=1`/播放页 `hideCursor(true)`，保留指针可见；主页新增滚轮滚动
+  - 实测：`cursor=auto`，36 张卡片，wheel 600 后 `#inner` 平移 `-600`；外壳进入音乐后父页/iframe 均 `auto`
 - 2026-12-05
   - 新增鼠标右键长按磁贴取消：`#cardConfirm` 确认层、`amHiddenCards` 本地持久化、渲染过滤与同排 `data-col`/后续 `data-row` 重排
   - 左键普通点击、键盘 Enter 长按操作菜单不受影响；只隐藏磁贴，不删除服务端歌单

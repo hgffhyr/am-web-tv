@@ -855,7 +855,6 @@
       state.qFocus = false;
       state.collapsed = false; state.zone = "ctrl";
       panelIn("player", srcTile);
-      hideCursor(true);     /* 播歌即进播放页：鼠标跟着一起收掉 */
       paint();
       fsmAlign();           /* 视图已进播放页，状态机当场切层，别等下一次按键 */
       armIdle();
@@ -1226,7 +1225,6 @@
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
     panelIn("player");
-    hideCursor(true);       /* 进播放页：鼠标隐藏并停用，只认遥控器/键盘 */
     paint();
     fsmAlign();
     armIdle();
@@ -2888,10 +2886,8 @@
      指针留在屏幕上既挡画面，又会因为手碰到鼠标把焦点抢走。
      用一个 body class 同时管两件事：CSS 里 cursor:none，下面三个监听器直接 return。 */
   var NO_CURSOR = "nocursor";
-  /* embed=1 是"从 Aerial 桌面双击进应用"的形态。以前这里把整页鼠标都关了，
-     结果 PC 上根本点不动（点 tab、点歌都没反应）。现在只做"指针隐形"：
-     进播放页才藏，鼠标一动就回来；点击事件始终有效。 */
-  var EMBED = /[?&]embed=1/.test(location.search);
+  /* 鼠标不再整页禁用：指针默认可见，点击/滚轮/悬停都正常。
+     NO_CURSOR 仅保留给旧的隐藏逻辑兜底，不再主动开启。 */
   function mouseOff() { return document.body.classList.contains(NO_CURSOR); }
   function hideCursor(on) {
     /* html 和 body 都要挂：body 不满屏时，指针落在 html 的空白区就会漏出一个箭头 */
@@ -2930,6 +2926,22 @@
       paint();
     }
   });
+
+  /* 鼠标滚轮：音乐主页货架是 transform 滚动的，原生 overflow 不参与，
+     所以单独把 wheel 映射到同一套 ScrollEngine，保持 Apple 的连续阻尼手感。
+     只接管 grid（首页/搜索结果）；详情、播放页和资料库保持各自的按键模型。 */
+  document.addEventListener("wheel", function (e) {
+    if (state.mode !== "grid" || e.ctrlKey) return;
+    var s = getInnerScroll();
+    if (!s) return;
+    var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? scroller.clientHeight : 1);
+    var delta = (e.deltaY || 0) * unit;
+    if (!delta) return;
+    e.preventDefault();
+    var maxUp = Math.max(0, inner.scrollHeight - scroller.clientHeight + PAD_BOTTOM);
+    var next = Math.max(-maxUp, Math.min(0, s.target() - delta));
+    s.setTarget(next);
+  }, { passive: false });
 
   /* 鼠标右键长按卡片：只认 #inner 里的推荐/首页磁贴。
      和普通左键点击共存：右键按住 600ms 弹确认框；左键仍是原来的打开/播放。 */
@@ -3589,7 +3601,6 @@
   /* 启动 */
   (async function boot() {
     fit();
-    if (EMBED) hideCursor(true);   /* 嵌在 Aerial 桌面里：从第一帧起就没有鼠标指针 */
 
     /* 按键音设置跟主页共用一套（sound / keyVol），AudioContext 先建好挂起 */
     try {
@@ -3667,7 +3678,6 @@
         state.mode = "player";
         setPlayerUI({ name: $(".info .t", first).textContent, artistName: $(".info .s", first).textContent, artwork: { url: artUrl } });
         panelIn("player");
-        hideCursor(true);
         paint();
       }
     } else if (view === "queue" && listShelf) {

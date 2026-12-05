@@ -170,3 +170,11 @@
 - 分发包排除 `.nm-cookie`、`data/phone-token`、`data/now-playing.json`；保留 `video-catalog.json`、`video-sources.json`。
 - 实测：payload 3000 文件 / 119.7 MB；安装器 51.5 MB；静默安装退出码 0；安装目录 `AM-TV.exe`、`node.exe`、`public`、`netease` 完整；无登录态文件；安装副本 `node server.js` 以 8791 启动，`/appletv.html` 与 `/json/appletv/detail` 均 200。
 - 已知：未内置 WebView2 固定运行时，目标机器依赖系统 WebView2（Windows 11 通常自带）；安装器未做数字签名，首次运行可能有 SmartScreen 提示。
+
+## 2026-12-05 21:50 取消鼠标锁定 / 恢复音乐主页滚轮
+
+- 原生 `tools/launcher.cs`：移除启动时 `HideSystemCursor()`、`StartCursorGuard()` 和 `InstallMouseHook()` 调用；`ShowSystemCursor()` 在启动时确保指针可见；`RaiseWindow()` 不再把光标压回右下角；仅保留 Win/F11 键拦截。
+- 网页 `public/app.js`：移除 `embed=1`、播放页的 `hideCursor(true)`；新增 `wheel` 监听，把滚轮映射到音乐主页 `#inner` 的 `ScrollEngine`，范围 `0..-(scrollHeight - clientHeight + PAD_BOTTOM)`。
+- `public/home.html`：`openMusic()` / `openTool()` 不再加 `nocursor`；返回桌面仍清理旧 class。
+- `public/index.html`：`app.js?v=73`。
+- 实测：原生 Aerial 前台 `SetCursorPos(900,500)` 后 `visible=True`、位置保持 `900,500`；音乐页 `cursor=auto`、36 张卡片、wheel 600 后 `#inner` 平移 `-600`；外壳进入音乐后父页/iframe 均 `auto`。

@@ -370,8 +370,6 @@ class AMTV
                 Log("raise: fallback alt");
             }
             Log("raise window done, fg_ok=" + (GetForegroundWindow() == h));
-            // 非调试模式下把光标压到左上角，全屏里看不到
-            if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } }
         }
         catch (Exception ex) { Log("raise fail: " + ex.Message); }
     }
@@ -503,10 +501,7 @@ class AMTV
     {
         debugMode = !debugMode;
         Log("debug mode " + (debugMode ? "ON" : "OFF"));
-        // 回默认模式时把光标挪到角落再藏起来，Aerial 里看不见
-        if (!debugMode) { try { SetCursorPos(homeX, homeY); } catch { } HideSystemCursor(); }
-        else ShowSystemCursor();
-        DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标与 Win 键已锁定");
+        DebugToast(debugMode ? "调试模式已开 · 鼠标与 Win 键可用" : "调试模式已关 · 鼠标可用，Win 键已锁定");
     }
 
     static void InstallKeyHook()
@@ -842,10 +837,8 @@ class AMTV
         bool webAlready = PortOpen(PortWeb);
         if (webAlready) Log("web :8787 already running (old instance?), reusing");
 
-        // 整个进程树绑进 job：关掉窗口，node 子进程一起结束
-        // 光标在过渡层出现之前就藏掉，不然会看到指针在 Aerial 上停一秒才没
-        HideSystemCursor();
-        StartCursorGuard();
+        // 鼠标不再锁定：启动时确保系统指针可见，滚轮/点击直接交给 WebView2
+        ShowSystemCursor();
         ShowSplash();
 
         job = CreateJobObject(IntPtr.Zero, null);
@@ -879,7 +872,6 @@ class AMTV
         // Win 键 / Ctrl+Alt+Tab 锁死（F11 等浏览器快捷键已由 WebView2 设置关掉）
         StartControlServer();
         InstallKeyHook();
-        InstallMouseHook();
 
         Application.Run(aerialForm);
         Log("launcher exit");

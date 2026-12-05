@@ -2724,7 +2724,6 @@ function openMusic(){
   } else {
     appHostShow(host);
   }
-  document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   syncHeroVis();          /* 应用盖上来，Top Shelf 当场让位 */
   lastApp = 'Apple Music';
   showHint('返回键回桌面 · 音乐在后台继续播放');
@@ -2867,7 +2866,6 @@ function openTool(url, name){
   f.addEventListener('load', () => setTimeout(go, 0), { once: true });
   f.src = url;
   setTimeout(go, 900);
-  document.body.classList.add('nocursor'); document.documentElement.classList.add('nocursor');
   showHint(name + ' · 返回键回桌面');
   setTimeout(() => { try { f.focus(); } catch (e) {} }, 120);
 }
