@@ -53,6 +53,7 @@
 | 17:29 | 本地提交 | `git add public/appletv.html public/appletv.js public/vendor/xsound.* test-script/atv-check.js module_appletv_contract.md OPERATION_LOG.md`；`git commit` | 本地提交（`git log -1` 可查），未 push，等待本地验收 |
 | 17:35 | 精简音效 | `SOUND_OPTS` 只留 `surround`（原电影参数，改名为「杜比 · 环绕」）与 `bass`（参数/名称不变） | 删除关闭/标准/电影/对白/夜间/音乐；默认 `surround`；旧 `movie` 自动迁移，其他旧值回退 |
 | 17:36 | 实机复验 | WebView2 内播放真实片源，切「环绕」「低音」 | 两档 EQ/压缩参数正确；`ATV.sound()` 均为 `engine=true/context=running`，视频正常播放 |
+| 17:40 | 提交精简 | `git add public/appletv.js module_appletv_contract.md OPERATION_LOG.md`；`git commit -m "feat(appletv): 音效精简为环绕和低音"` | 本地提交 `794bb71`，未 push |
 
 ## 失败记录
 
