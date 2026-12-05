@@ -230,3 +230,4 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 版本记录
 - 2026-12-05 13:20 进入/退出过渡重做：推入 0.46s（缩放 5.6、前 62% 不透明、亮度 1.1）、应用壳 0.44s 淡入并在 240ms 接上；退出 0.42s 收回 + WAAPI 0.26s 淡出壳（修掉动画 fill 抢 transition 导致的一跳）；退场锁 440ms。`test-script/stress.py` 等待同步 0.7s。
 - 2026-12-05 18:07 修复长按「移动」不生效/不落盘：`menuAct()` 先置 `moveMode` 再关菜单，保持编辑抖动；`moveSwap()`、Enter 放下、返回保存统一 `POST /json/layout`，响应 `v` 回写 `layoutV`；刷新后顺序保持。主页 6 磁贴实机/无头验证换位、保存、重载恢复；控件中心、个性化、菜单、图标库、二维码、网络/遥控器视图、音乐、Apple TV、影视、手机控制台逐页 smoke，0 未捕获异常；Apple TV 自测 17/20（3 项为既有真实片源播放环境问题）。
+- 2026-12-05 19:05 修复 Apple TV 主页返回不回桌面：应用 iframe 在顶栏按返回改为调用父页 `amHome()`（跨域回落 `postMessage('am-home')`），不再只做 iframe 内 `history.back()`；外壳 `backHome()` 的 `message` 监听沿用。WebView2 实测 `appHost on` → 按 Esc → `off`，回 Aerial 桌面。

@@ -1384,7 +1384,19 @@
     if (F.zone === "sgrid") { focusSearchInput(); return; }
     if (F.zone === "rail") { F.zone = "nav"; paint(); return; }
     if (F.zone === "hero") { F.zone = "nav"; paint(); return; }
-    if (F.zone === "nav") { try { history.back(); } catch (err) {} }
+    if (F.zone === "nav") {
+      /* 已在应用主页顶栏：返回语义 = 退出 Apple TV 回桌面。
+         不能只 history.back()——iframe 的历史只有自己，退不到外壳主页。 */
+      if (window.parent && window.parent !== window) {
+        let asked = false;
+        try {
+          if (typeof window.parent.amHome === "function") { window.parent.amHome(); asked = true; }
+        } catch (err) {}
+        if (!asked) { try { window.parent.postMessage("am-home", "*"); asked = true; } catch (err) {} }
+        if (asked) return;
+      }
+      try { history.back(); } catch (err) {}
+    }
   }
 
   function blurSearchInput() { const i = $("#sInput"); if (i) i.blur(); }

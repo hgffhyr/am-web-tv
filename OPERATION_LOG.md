@@ -74,6 +74,7 @@
 | 18:35 | 搜索确定提交 | `input` 只走 `searchDraft()`，不再发请求；`submitSearch()` 仅在 OK/Enter 触发，先本地过滤再全站搜索并合并去重；请求序号丢弃旧响应 | `大明王朝`/`大明王朝1566` 输入中均 0 卡、提示按确定；确定完整片名 40 卡、首张「大明王朝1566」；专项 4/4、全量 20/20、WebView2 实机通过 |
 | 18:48 | 主页去豆瓣前缀 | `home.watch` 标题改为「电影」「剧集」；`appletv.js` 加 `railTitle()` 兼容旧缓存；Hero 类型/来源改为「电影/剧集」「推荐」 | WebView2 货架 `["继续观看","电影","剧集"]`，Hero/货架均无「豆瓣」；全量 20/20 |
 | 18:58 | 搜索页去掉全部片目 | `searchDraft()` 空查询只渲染「搜索电影和剧集」空态，不再铺 `CATALOG.items`；`.sgrid .nores` 跨满六列 | WebView2 搜索页 0 卡片、无「全部片目」；专项 5/5、全量 20/20、边界 7/7 |
+| 19:05 | 修复 Apple TV 主页返回不回桌面 | `pressBack()` 在顶栏调用 `parent.amHome()`；跨域回落 `postMessage('am-home')`；独立打开才 `history.back()` | WebView2 实测 `appHost on` → Esc → `off`，回 Aerial 桌面；全量 20/20、边界 7/7、搜索 5/5 |
 
 ## 失败记录
 

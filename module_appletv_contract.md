@@ -128,7 +128,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
 4. 无 DRM、无字幕轨、无音轨切换：字幕与画中画入口已删除；当前片源只有单轨，不提供假多音轨选项。
 5. 音效：XSound 音频图 `MediaElementSource → Equalizer → Compressor → Booster → Gain → Limiter → destination`；只保留 2 个预设：`杜比 · 环绕`（默认，沿用原电影参数）与 `杜比 · 低音`。这是 EQ/动态/增益处理，不是 Dolby Atmos 解码，UI 的“杜比”只是产品命名。
-6. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
+6. `Escape/Backspace` 退出播放；应用壳返回：详情/货架/主视觉逐级退回，停在顶栏（主页）再按返回调用外壳 `parent.amHome()` 回桌面，不再只做 iframe 内 `history.back()`。
 7. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
 8. 「继续观看」排序：`buildRails()` 按 `atv.resume[id].u` 倒序，最近退出播放器的一部排最左；旧数据没有 `u` 的排在后面并保持目录顺序。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
@@ -142,6 +142,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第十九版：修复主页返回不回桌面）
+  - `pressBack()` 在 `F.zone === "nav"` 时优先调用同源父页 `window.parent.amHome()` 退出 iframe；跨域时回落 `postMessage("am-home")`，只有独立打开（无父页）才用 `history.back()`
+  - 原因：原实现只做 iframe 内 `history.back()`，历史里只有应用自己，退不回外壳桌面，表现为主页按返回无反应或黑屏
+  - 实测（WebView2/CDP）：Apple TV 主页焦点在顶栏「立即观看」时按 Esc，`appHost` 由 `on` 变 `false`，回到 Aerial 桌面；全量 20/20、边界 7/7、搜索 5/5
 - 2026-12-05（第十八版：搜索页去掉全部片目）
   - `searchDraft()` 空查询不再 `paintSearch(CATALOG.items,"")`，改为只渲染「搜索电影和剧集」空态，不展示全部 204 部片目
   - 搜索提示固定为「输入关键词后按「确定」搜索」；输入后仍只提示等待确定，不发请求
