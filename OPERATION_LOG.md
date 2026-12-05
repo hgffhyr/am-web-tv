@@ -397,3 +397,13 @@
   - 滚轮向下一次 → focus=`8`，transform=`matrix(..., -62.9671)`（列表只由滚轮滚）
   - 滚轮后再 hover 第 12 行 → focus=`11`，transform 仍 `matrix(...,-64)`，没有追鼠标
 - 证据：`test-script/shots/detail-wheel-after.png`
+## 2026-12-06 当前 歌单详情滚轮改为资料库式连续滑动
+- 用户补充：上下移动不要跟随鼠标，焦点跟随即可；上下只能滚轮；要像资料库内容一样滑。
+- `public/app.js`：删除上一版 `detailWheelStep` 逐行跳焦点/`detailWheelLock`；detail 分支的滚轮直接调 `detailScroller().setTarget(...)`，把 `delta` 连续交给 `#d-inner` 的 ScrollEngine，范围夹在 `-(#d-tracks.scrollHeight - clientHeight)..0`，和资料库内容滚轮完全同一种手感。
+- 鼠标悬停仍只改 `state.tr` 并加 `.focus`，`noDetailScroll` 继续屏蔽 `scrollTrackList()`；指针不动时滚轮只滑列表，不跳焦点。
+- `public/index.html`：`app.js?v=84 → 85`。
+- 自测（headless Edge + CDP，`/music?embed=1&view=detail`）：
+  - 初始 transform `matrix(...,0)`、focus=null
+  - 滚轮向下 120 → 700ms 后 transform `matrix(..., -119.672)`，focus 仍 `null`（连续平移，不逐行跳）
+  - 滚完 hover 第 10 行 → focus=`9`，transform 仍 `matrix(..., -120)`；列表没有追鼠标
+- 证据：`test-script/shots/detail-wheel-scroll.png`

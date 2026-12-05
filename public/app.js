@@ -3094,23 +3094,6 @@
   var gridWheelLock = 0;
   var gridHoverHoldUntil = 0;   // 滚轮换行时短暂屏蔽磁铁焦点
   var gridWheelIdle = null;
-  var detailWheelLock = 0;
-  var detailWheelIdle = null;
-  function detailWheelStep(dir) {
-    var trs = $$("#d-tracks .tr");
-    if (!trs.length) return false;
-    var next;
-    if (state.tr < 0) {
-      if (dir < 0) return false;
-      next = 0;
-    } else {
-      next = Math.max(0, Math.min(trs.length - 1, state.tr + dir));
-    }
-    if (next === state.tr) return false;
-    state.tr = next;
-    paint();
-    return true;
-  }
   function gridRowY(rowIndex) {
     if (rowIndex <= 0) return 0;
     var row = rows[rowIndex];
@@ -3160,13 +3143,15 @@
     }
 
     if (state.mode === "detail") {
-      /* 详情曲目：滚轮一格走一行，列表跟着焦点弹；鼠标悬停只改焦点、不滚列表 */
+      /* 详情曲目：和资料库内容一样，滚轮只平移列表，不逐行跳焦点；
+         鼠标悬停只改焦点，列表保持当前位置 */
       e.preventDefault();
-      clearTimeout(detailWheelIdle);
-      detailWheelIdle = setTimeout(function () { detailWheelLock = 0; }, 160);
-      if (detailWheelLock) return;
-      detailWheelLock = 1;
-      detailWheelStep(delta > 0 ? 1 : -1);
+      var dbox = $("#d-tracks"), dinner = $("#d-inner");
+      var ds = detailScroller();
+      if (!dbox || !dinner || !ds) return;
+      var dmax = Math.max(0, dbox.scrollHeight - dbox.clientHeight);
+      if (!dmax) return;
+      ds.setTarget(Math.max(-dmax, Math.min(0, ds.target() - delta)));
       return;
     }
 

@@ -163,15 +163,15 @@
 
 ## 6.16 歌单详情曲目：鼠标只跟焦点，上下只走滚轮（2026-12-06 补）
 - `#d-tracks .tr` 的 `mouseover` 只把 `state.tr` 落到指针下的行并重画白框；新增 `noDetailScroll` 标志，让 `paintFocus()` 跳过 `scrollTrackList()`，列表保持当前 `#d-inner` 位移，不再追着鼠标上下跑。
-- 详情页滚轮接管：`state.mode === "detail"` 时 `e.preventDefault()`，一格滚轮走一行，`state.tr` 加减后调用 `paint()`，由 `scrollTrackList()` 用原有 Apple 临界阻尼弹簧把焦点行送到倒数第三行；`detailWheelLock` 160ms 防一次手势连跳多行。
-- 曲目行用 `data-i` 映射；滚轮在第一行向上不跳回动作按钮，在最后一行向下停住。
-- 版本：`app.js?v=84`；证据：`test-script/shots/detail-wheel-after.png`。
+- 详情页滚轮接管：`state.mode === "detail"` 时 `e.preventDefault()`，不逐行改焦点，而是和资料库内容一样把 `delta` 交给 `ScrollEngine`，直接调 `detailScroller().setTarget(...)` 平移 `#d-inner`；范围夹在 `-(#d-tracks.scrollHeight - clientHeight)..0`。
+- 曲目行用 `data-i` 映射；焦点仍由鼠标悬停或键盘决定，滚轮只负责列表位移，所以指针不动时滚轮只滑内容、不跳焦点。
+- 版本：`app.js?v=85`；证据：`test-script/shots/detail-wheel-scroll.png`。
 
 ## 7. 版本记录
 - 2026-12-06 当前（详情曲目滚轮）
   - 歌单详情 `#d-tracks` 鼠标悬停只换焦点，不再把列表滚到指针行；`noDetailScroll` 屏蔽 `scrollTrackList()`
-  - 详情页滚轮改为按行移动焦点，一格一行，列表由 `ScrollEngine` 弹簧跟随；160ms 锁防连跳
-  - 版本 `app.js?v=84`；证据见 §6.16
+  - 详情页滚轮改为和资料库内容一样的连续阻尼平移：`detailScroller().setTarget()`，不逐行跳焦点；范围 `min(0, d-tracks.clientHeight - scrollHeight)..0`
+  - 版本 `app.js?v=85`；证据见 §6.16
 - 2026-12-06 00:40
   - 资料库右侧专辑卡 / 歌曲行启用鼠标磁铁焦点，悬停不改内容滚动位置
   - hover 后同步 `music.lib.content` 状态机，方向键可从鼠标落点继续导航
