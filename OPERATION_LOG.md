@@ -351,3 +351,11 @@
 - 桌面 `Aerial TV.lnk` 已从安装版 `%LOCALAPPDATA%\Programs\AM-TV\AM-TV.exe` 改为 `wscript.exe "...\am-web-tv\launch-aerial.vbs"`，工作目录项目根，图标 `app.ico`；双击直接跑本地代码。
 - 未做：未重打安装包；安装目录仍是旧版，验证时需注意不要误开旧快捷方式。
 - Git：已提交 `f9b4971 feat(shell): 清理影视与手机遥控器并切换本地调试入口`（feature/apple-tv）；`origin` 是本机 bundle 不能 push，GitHub `https://github.com/hgffhyr/am-web-tv.git` 连接被重置，云端未推送。
+## 2026-12-06 当前 控制中心改为网络/蓝牙，详情限制在右上角面板
+- 需求：右键状态区打开控制中心；删除顶部 wifi/电池图标与设置功能，设置位置改蓝牙；删除遥控器内容；点 wifi/蓝牙只在右上角控制中心红框范围内显示，不铺满全屏。
+- `public/home.html`：删除 `.ccStat` 两个状态 SVG；圆钮改「网络」「蓝牙」两个（`data-act=net/bt`，FSM `cc` 节点 `net/bt/vol/wide`）；`body.ccOn` 控制中心打开时隐藏桌面右上角常驻状态图标，避免漏边。
+- `openCCNet(sec)`：保持控制中心打开，记录 `#cc` 屏幕矩形，`openView('network')` 后给 `#view` 加 `ccMode`，面板 `left/top/width/height` 与控制中心完全一致；点击面板外空白只关详情，返回箭头/Esc 回控制中心。
+- `public/views/network.js`：新增 `#ccBack` 返回按钮、`V.openSection('wifi'|'bt')`；Esc 优先走 `window.amCcBack`；蓝牙列表过滤 HID 遥控器（MI RC 等）不再显示；`/^connected\b/i` 修正 `disconnected` 被误判成已连接。
+- `public/views/network.css`：新增 ccMode 紧凑布局（顶部返回、横向 Wi-Fi/蓝牙分段、紧凑卡片、密码键盘适配 612×680），全屏 `/network.html` 行为不变。
+- 自测 1920×1080 本地 8787：控制中心 612×680；网络面板与 CC 矩形完全一致 `[1220,56,612,680]`；网络头“未连接”、蓝牙头“还没有已配对设备”；返回箭头 60×60，点外/返回/Esc 均回控制中心；键盘 → 可切蓝牙并 Enter 打开；密码弹层 463×582 在面板内。
+- 证据：`test-script/shots/cc-before-net.png`、`cc-net-final.png`、`cc-bt-direct.png`、`cc-net-pw.png`。

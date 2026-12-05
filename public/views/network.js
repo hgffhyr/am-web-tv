@@ -17,6 +17,10 @@
   <div id="vbody">
     <div class="scrim"></div>
 
+    <div id="ccBack" role="button" aria-label="返回控制中心">
+      <svg viewBox="0 0 24 24"><path d="M15.4 4.6 8 12l7.4 7.4 1.6-1.6L11.2 12 17 5.8z"/></svg>
+    </div>
+
     <div id="head">
       <div class="t">网络</div>
       <div class="s" id="headSub">正在读取适配器…</div>
@@ -108,7 +112,7 @@
     const out = [];
     if (SEC === 'wifi'){
       const cur = WIFI.status || {};
-      const conn = /connected/i.test(cur.state || '') && cur.ssid;
+      const conn = /^connected\b/i.test(cur.state || '') && cur.ssid;
       if (conn){
         const hit = WIFI.nets.find(n => n.ssid === cur.ssid);
         out.push({ t: 'pin', n: hit || { ssid: cur.ssid, signal: cur.signal, auth: cur.auth,
@@ -184,7 +188,7 @@
     const row = (k, v) => '<b>' + k + '</b><span>' + esc(v == null || v === '' ? '—' : v) + '</span>';
     return '<div class="kv">'
       + row('无线网卡', w.desc || '未检测到')
-      + row('连接状态', /connected/i.test(w.state || '') ? '已连接' : (w.state || '未连接'))
+      + row('连接状态', /^connected\b/i.test(w.state || '') ? '已连接' : (w.state || '未连接'))
       + row('当前网络', w.ssid || '—')
       + row('接入点', w.bssid || '—')
       + row('加密方式', w.auth || '—')
@@ -302,7 +306,7 @@
     keepFocusInView();
     onListScroll();
     const w = WIFI.status || {};
-    const conn = /connected/i.test(w.state || '');
+    const conn = /^connected\b/i.test(w.state || '');
     /* 标题跟着分区走：进蓝牙还挂着"网络"会让人以为没切过去 */
     const headT = $('#head .t');
     if (headT) headT.textContent = SEC === 'bt' ? '蓝牙' : SEC === 'info' ? '详情' : '网络';
@@ -356,7 +360,10 @@
     BT.loading = true;
     const r = await api('/json/bt/devices');
     BT.loading = false;
-    if (r && r.ok) BT.devices = r.devices || [];
+    if (r && r.ok) {
+      /* 遥控器已从控制中心移除：蓝牙列表里不再显示 HID 遥控器本身 */
+      BT.devices = (r.devices || []).filter(d => !/(remote|\bRC\b|遥控)/i.test(String(d.name || '')));
+    }
     render();
   }
 
@@ -535,7 +542,9 @@
     if ($('#pw').classList.contains('on')) { pwKey(k); e.preventDefault(); return; }
 
     if (k === 'Escape' || k === 'Backspace') {
-      if (window.amHome) window.amHome(); else location.href = '/home.html';
+      if (window.amCcBack) window.amCcBack();
+      else if (window.amHome) window.amHome();
+      else location.href = '/home.html';
       e.preventDefault(); return;
     }
 
@@ -572,6 +581,11 @@
 
   function onClick(e) {
     if (!ACTIVE) return;
+    if (e.target.closest('#ccBack')) {
+      if (window.amCcBack) window.amCcBack();
+      else if (window.amHome) window.amHome();
+      return;
+    }
     const card = e.target.closest('.card');
     if (card && SEC !== 'info') { zone = 'list'; listIdx = +card.dataset.i; render(); activate(); }
     const r = e.target.closest('.railItem');
@@ -579,6 +593,15 @@
   }
 
   /* ================= 挂载 / 卸载 ================= */
+  /* 控制中心的两个圆钮分别直接落到 Wi-Fi / 蓝牙分区 */
+  V.openSection = function (sec) {
+    if (!ACTIVE || (sec !== 'wifi' && sec !== 'bt')) return;
+    switchSec(sec);
+    zone = 'list';
+    listIdx = 0;
+    render();
+  };
+
   V.mount = function (root) {
     ROOT = root;
     ROOT.innerHTML = HTML;

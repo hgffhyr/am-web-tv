@@ -148,3 +148,61 @@
 /* 关键帧不能嵌在选择器里，提到外层；名字加前缀免得和主页撞 */
 @keyframes nwSpin{ to{ transform:rotate(360deg); } }
 @keyframes nwBlink{ 50%{ opacity:0; } }
+
+
+#view[data-v="network"] #ccBack{ display:none; }
+
+/* ===== 控制中心内嵌模式：只占右上角那块玻璃（红框），不铺满全屏 ===== */
+#view[data-v="network"].ccMode{ pointer-events:auto; }
+#view[data-v="network"].ccMode #ccBack{
+  display:flex; position:absolute; left:calc(14 * var(--u)); top:calc(14 * var(--u));
+  width:calc(30 * var(--u)); height:calc(30 * var(--u)); border-radius:50%;
+  align-items:center; justify-content:center; z-index:20;
+  background:rgba(255,255,255,.14); border:calc(1 * var(--u)) solid rgba(255,255,255,.16);
+  transition:background .16s ease, transform .16s ease;
+}
+#view[data-v="network"].ccMode #ccBack:hover{ background:rgba(255,255,255,.26); transform:scale(1.06); }
+#view[data-v="network"].ccMode #ccBack svg{ width:calc(18 * var(--u)); height:calc(18 * var(--u)); fill:#fff; }
+#view[data-v="network"].ccMode #head{ left:calc(54 * var(--u)); right:calc(14 * var(--u)); top:calc(15 * var(--u)); }
+#view[data-v="network"].ccMode #head .t{ font-size:calc(22 * var(--u)); }
+#view[data-v="network"].ccMode #head .s{ margin-top:calc(3 * var(--u)); font-size:calc(9.5 * var(--u)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#view[data-v="network"].ccMode #rail{
+  left:calc(14 * var(--u)); right:calc(14 * var(--u)); top:calc(76 * var(--u)); width:auto;
+  flex-direction:row; gap:calc(6 * var(--u));
+}
+#view[data-v="network"].ccMode .railItem{
+  flex:1; justify-content:center; padding:calc(7 * var(--u)) calc(8 * var(--u));
+  border-radius:calc(10 * var(--u)); font-size:calc(11 * var(--u)); gap:calc(6 * var(--u));
+}
+#view[data-v="network"].ccMode .railItem svg{ width:calc(14 * var(--u)); height:calc(14 * var(--u)); }
+#view[data-v="network"].ccMode .railItem.on{ color:#fff; background:rgba(255,255,255,.15); box-shadow:inset 0 0 0 calc(1 * var(--u)) rgba(255,255,255,.22); }
+
+#view[data-v="network"].ccMode .railItem .badge{ display:none; }
+#view[data-v="network"].ccMode .railItem[data-sec="info"]{ display:none; }
+#view[data-v="network"].ccMode #pane{ left:calc(14 * var(--u)); right:calc(14 * var(--u)); top:calc(110 * var(--u)); bottom:calc(34 * var(--u)); }
+#view[data-v="network"].ccMode .list{ padding:calc(4 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u)); gap:calc(6 * var(--u)); }
+#view[data-v="network"].ccMode .card{ padding:calc(8 * var(--u)) calc(10 * var(--u)); gap:calc(8 * var(--u)); border-radius:calc(12 * var(--u)); }
+#view[data-v="network"].ccMode .card.focused{ box-shadow:0 0 0 calc(1.8 * var(--u)) rgba(255,255,255,.85), 0 calc(8 * var(--u)) calc(22 * var(--u)) rgba(0,0,0,.42); }
+#view[data-v="network"].ccMode .card .nm{ font-size:calc(13 * var(--u)); }
+#view[data-v="network"].ccMode .card .sub{ margin-top:calc(2 * var(--u)); font-size:calc(9 * var(--u)); gap:calc(4 * var(--u)); }
+#view[data-v="network"].ccMode .card.scan .nm{ font-size:calc(11 * var(--u)); }
+#view[data-v="network"].ccMode .card.add .plus{ width:calc(14 * var(--u)); height:calc(14 * var(--u)); }
+#view[data-v="network"].ccMode .pill{ padding:calc(1 * var(--u)) calc(5 * var(--u)); font-size:calc(8 * var(--u)); }
+#view[data-v="network"].ccMode .lock{ width:calc(9 * var(--u)); height:calc(9 * var(--u)); }
+#view[data-v="network"].ccMode .sig{ height:calc(17 * var(--u)); width:calc(22 * var(--u)); gap:calc(2 * var(--u)); }
+#view[data-v="network"].ccMode .sig i{ width:calc(4 * var(--u)); }
+#view[data-v="network"].ccMode #foot{ left:calc(14 * var(--u)); right:calc(14 * var(--u)); bottom:calc(6 * var(--u)); font-size:calc(8 * var(--u)); justify-content:center; }
+#view[data-v="network"].ccMode #footHint{ display:none; }
+#view[data-v="network"].ccMode #foot .st{ margin:0 auto; }
+#view[data-v="network"].ccMode #pwBox{ width:auto; left:calc(8 * var(--u)); right:calc(8 * var(--u)); padding:calc(14 * var(--u)); }
+#view[data-v="network"].ccMode #pwBox h3{ font-size:calc(14 * var(--u)); }
+#view[data-v="network"].ccMode #pwBox .hint{ font-size:calc(9 * var(--u)); margin-top:calc(3 * var(--u)); }
+#view[data-v="network"].ccMode #pwField{ height:calc(34 * var(--u)); margin:calc(10 * var(--u)) 0 calc(8 * var(--u)); }
+#view[data-v="network"].ccMode #pwField .ph{ font-size:calc(10 * var(--u)); }
+#view[data-v="network"].ccMode #keys{ gap:calc(4 * var(--u)); }
+#view[data-v="network"].ccMode .krow{ gap:calc(4 * var(--u)); }
+#view[data-v="network"].ccMode .key{ height:calc(26 * var(--u)); max-width:calc(32 * var(--u)); border-radius:calc(7 * var(--u)); font-size:calc(11 * var(--u)); }
+#view[data-v="network"].ccMode .key.wide{ font-size:calc(9 * var(--u)); }
+#view[data-v="network"].ccMode #pwMsg{ margin-top:calc(6 * var(--u)); font-size:calc(9 * var(--u)); min-height:calc(10 * var(--u)); }
+#view[data-v="network"].ccMode #pwBox .pwFoot{ margin-top:calc(5 * var(--u)); font-size:calc(8 * var(--u)); }
+#view[data-v="network"].ccMode #toast{ bottom:calc(70 * var(--u)); padding:calc(7 * var(--u)) calc(12 * var(--u)); font-size:calc(9 * var(--u)); }

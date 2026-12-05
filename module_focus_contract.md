@@ -108,7 +108,7 @@ onBlocked: function (a, cur) {
 | 状态 | 来源 | 说明 |
 |---|---|---|
 | `home` | home.html | 桌面磁贴，元素来自 `#plateRow .tile` / `#grid .tile`，第一排再按上 → 开控制中心 |
-| `cc` | home.html | 控制中心 4 个点（net/set/vol/wide），音量条左右是调值 |
+| `cc` | home.html | 控制中心 4 个点（net/bt/vol/wide），网络/蓝牙两个圆钮，音量条左右是调值 |
 | `pers` | home.html | 个性化 5 行，左右改值 |
 | `menu` | home.html | 长按菜单 6 项，上下循环 |
 | `folder` | home.html | 文件夹网格，4 列不越界 |
@@ -129,7 +129,7 @@ onBlocked: function (a, cur) {
 - 桌面根态：`mousemove` 命中 `#plateRow .tile / #grid .tile` 时调用 `setFocus(i, true)`，焦点白框/放大态立即跟随指针；不触发 `openApp()`，必须左键点击才打开。
 - 面板打开时按层级处理，不抢到面板背后的磁贴：切换器 `.swCard`、图标库 `.cand`、文件夹 `#fGrid .tile`、长按菜单 `.mItem`、个性化 `.pRow`、控制中心 `.ccBtn/.ccWide/.ccSlider` 都支持指针悬停改焦点。
 - 每次指针改面板焦点后调用 `FSM.sync(id, scope)`，scope 分别是 `cc/pers/menu/folder/icons`；桌面磁贴仍由 `setFocus` 内部 `FSM.sync(name,'home')` 对齐，保证下一次方向键从鼠标停留的节点算起。
-- 控制中心入口：点击右上角状态图标区 `#status` 打开；打开后只有「网络」圆钮、音量条和「个性化」入口，点「网络」进网络视图，点「个性化」开个性化面板；点控制中心外仍按原逻辑收起。遥控器视图已移除。
+- 控制中心入口：点击右上角状态图标区 `#status` 打开；打开后是「网络」「蓝牙」两个圆钮、音量条和「个性化」入口。点任一圆钮，网络视图只覆盖控制中心同一块玻璃（右上角面板范围），面板内左上角返回箭头回控制中心，点面板外空白关详情；点控制中心外仍按原逻辑收起。设置与遥控器视图均已移除。
 - 其他鼠标操作：桌面磁贴左键打开、右键长按菜单；个性化行左键选中并向前改一档；菜单项左键执行；图标库缩略图左键应用；文件夹项左键沿用原确认行为。
 - 应用 iframe、视图页、屏保、移动模式、确认/关闭动画期间不启用桌面磁铁，避免和这些层级抢焦点。
 
@@ -161,6 +161,11 @@ node build/fsm-music-test.js <调试端口> /music       # 音乐页
 每个脚本最后会打印 `FSM.trace(n)`，用来核对"从哪个元素、按了什么、跳到哪个元素"。
 
 ## 10. 版本记录
+- 2026-12-06 当前
+  - 控制中心圆钮改为「网络」「蓝牙」两个，`cc` FSM 节点为 `net/bt/vol/wide`；设置入口与遥控器相关内容保持删除
+  - 网络视图新增 `ccMode`：面板矩形由 `#cc.getBoundingClientRect()` 对齐，只占右上角控制中心范围；`V.openSection('wifi'|'bt')` 直接落到对应分区
+  - 面板内左上角返回箭头 + Esc 回控制中心；点面板外空白只关详情、不关控制中心
+  - 蓝牙列表过滤 HID 遥控器（`MI RC` 等不再显示）；修正 `disconnected` 被 `/connected/` 误判成已连接的问题
 - 2026-12-06 01:05
   - 控制中心删除「设置 / 遥控器」圆钮，只保留「网络」、音量条、个性化；`cc` FSM 删除 `set` 节点
   - Aerial 桌面删除「影视」「遥控器」两个磁贴；遥控器视图从 `views/index.json` 移除并删除 `remote.js/css`

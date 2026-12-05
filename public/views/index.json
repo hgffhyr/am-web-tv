@@ -1,7 +1,7 @@
 {
   "network": {
     "title": "网络",
-    "css": "/views/network.css",
-    "js": "/views/network.js"
+    "css": "/views/network.css?v=3",
+    "js": "/views/network.js?v=3"
   }
 }

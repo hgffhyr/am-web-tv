@@ -134,6 +134,8 @@
     cursor:pointer; transition:opacity .16s ease;
   }
   #status:hover{ opacity:1; }
+  /* 控制中心打开时，桌面右上角那组常驻状态图标会从面板边缘露出一截；直接藏起来 */
+  body.ccOn #status{ opacity:0; pointer-events:none; }
   /* 状态图标只有 20dp，鼠标很难点中；补一圈透明命中区 */
   #status::after{ content:""; position:absolute; inset:calc(-14 * var(--u)) calc(-16 * var(--u)); }
   #status svg{ height:calc(20 * var(--u)); width:auto; fill:#fff; }
@@ -244,6 +246,8 @@
   }
   #cc.open{ display:flex; animation:ccIn .34s cubic-bezier(.22,.61,.36,1); }
   #cc.out{ display:flex; animation:ccOut .24s cubic-bezier(.4,0,.6,1) forwards; }
+  /* 网络/蓝牙详情打开时，控制中心原地变成详情壳：外层玻璃和圆角都不动，只把原来的内容藏掉 */
+  #cc.sheet > *{ visibility:hidden; }
   /* 动画只做位移和缩放，不动 opacity：透明度变化会重建合成层，滤镜那一帧就失效 */
   @keyframes ccIn{ from{ transform:translate3d(calc(30 * var(--u)),calc(-16 * var(--u)),0) scale(.95); } }
   @keyframes ccOut{ to{ transform:translate3d(calc(34 * var(--u)),calc(-26 * var(--u)),0) scale(.9); } }
@@ -251,10 +255,8 @@
   #cc .ccTop{ display:flex; align-items:flex-start; margin-bottom:calc(8 * var(--u)); }
   #cc .ccTime{ font-size:calc(46 * var(--u)); font-weight:600; letter-spacing:-.025em; line-height:1; font-variant-numeric:tabular-nums; }
   #cc .ccDate{ font-size:calc(13 * var(--u)); opacity:.75; margin-top:calc(6 * var(--u)); }
-  #cc .ccStat{ margin-left:auto; display:flex; gap:calc(9 * var(--u)); opacity:.92; }
-  #cc .ccStat svg{ width:calc(16 * var(--u)); height:calc(16 * var(--u)); fill:#fff; }
 
-  #cc .ccBtns{ display:flex; justify-content:center; gap:calc(26 * var(--u)); margin:calc(6 * var(--u)) 0 calc(12 * var(--u)); }
+  #cc .ccBtns{ display:flex; justify-content:center; gap:calc(20 * var(--u)); margin:calc(6 * var(--u)) 0 calc(12 * var(--u)); }
   #cc .ccBtn{ width:calc(70 * var(--u)); display:flex; flex-direction:column; align-items:center; gap:calc(6 * var(--u));
     padding:calc(6 * var(--u)) 0 calc(7 * var(--u)); border-radius:calc(18 * var(--u));
     transition:background .16s ease, transform .16s ease; }
@@ -581,6 +583,19 @@
     from{ transform:scale(.985) translateY(calc(10 * var(--u))); }
   }
 
+  /* 控制中心里的网络/蓝牙详情：不铺满全屏，位置由 JS 对齐控制中心那块玻璃 */
+  #view.ccMode .panel{
+    inset:auto;
+    border-radius:calc(30 * var(--u));
+    background:rgba(24,28,36,.32);
+    backdrop-filter:blur(calc(19 * var(--u))) saturate(1.5);
+    -webkit-backdrop-filter:blur(calc(19 * var(--u))) saturate(1.5);
+    box-shadow:
+      0 calc(26 * var(--u)) calc(70 * var(--u)) rgba(0,0,0,.45),
+      inset 0 calc(1 * var(--u)) 0 rgba(255,255,255,.15);
+  }
+  #view.ccMode .panel .glass{ display:none; }
+
   /* ===== Top Shelf：当前聚焦 App 的大标题区（tvOS 主屏上方那一块） =====
      不是自造的提示条：tvOS 主屏在图标上方永远有一块"当前选中内容"的区域，
      焦点移动它就换内容。这里用它承载 App 名称，图标下面就不再重复写小字。 */
@@ -827,16 +842,16 @@ addEventListener('keydown', function (e) {
         <div class="ccTime" id="ccTime">12:52</div>
         <div class="ccDate" id="ccDate">11月4日 星期三</div>
       </div>
-      <div class="ccStat">
-        <svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg>
-        <svg viewBox="0 0 24 24"><path d="M10.2 1.7h3.6v2.6h-3.6z"/><path d="M8.1 4.2h7.8c1.6 0 2.9 1.3 2.9 2.9v12.1c0 1.6-1.3 2.9-2.9 2.9H8.1c-1.6 0-2.9-1.3-2.9-2.9V7.1c0-1.6 1.3-2.9 2.9-2.9z"/></svg>
-      </div>
     </div>
 
     <div class="ccBtns">
       <div class="ccBtn" data-act="net" data-focus="net">
         <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 19.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm0-6.1c1.6 0 3.1.6 4.2 1.7l1.5-1.6A9.2 9.2 0 0 0 12 11.1c-2.2 0-4.2.8-5.7 2.4l1.5 1.6a6 6 0 0 1 4.2-1.7zm0-5.3c2.9 0 5.5 1.1 7.5 3l1.5-1.6A13 13 0 0 0 12 5.8 13 13 0 0 0 3 9.5l1.5 1.6c2-1.9 4.6-3 7.5-3z"/></svg></div>
         <span>网络</span>
+      </div>
+      <div class="ccBtn" data-act="bt" data-focus="bt">
+        <div class="disc"><svg viewBox="0 0 24 24"><path d="M12 2l6 5-4.6 3.6L18 15l-6 5V13.6L7 17.4 5.6 16l5-3.8L5.6 8 7 6.6l5 3.8V2zm2 4.5v3.2l2-1.5-2-1.7zm0 7.1v3.2l2-1.7-2-1.5z"/></svg></div>
+        <span>蓝牙</span>
       </div>
     </div>
 
@@ -1474,7 +1489,7 @@ fetch('/json/net/status').then(r => r.json()).then(d => {
 let ccOpen = false, ccIdx = 0, ccClosing = false;
 let ccVol = 14, ccVolMute = false, ccVolTimer = null;
 const CC_ROWS = [
-  { type:'btnRow' },                      // 圆钮：网络
+  { type:'btnRow' },                      // 圆钮：网络 / 蓝牙
   { type:'slider', key:'vol' },           // 系统音量（真改电脑音量）
   { type:'wide' }
 ];
@@ -1528,10 +1543,18 @@ cc.addEventListener('click', e => {
 addEventListener('click', e => {
   if (!ccOpen) return;
   if (e.target.closest && e.target.closest('#cc')) return;
+  if (e.target.closest && e.target.closest('#view')) return;   /* 网络/蓝牙详情自己处理关闭 */
   if (e.target.closest && e.target.closest('#status')) return;   /* 点状态图标是切换控制中心，不是点外面关闭 */
   if (e.target.closest && e.target.closest('.tile')) return;   /* 桌面磁贴自己会开应用，别抢 */
   closeCC();
 }, true);
+/* 网络/蓝牙详情只占控制中心那块；点面板外的空白 = 关掉详情，控制中心还在 */
+document.getElementById('view').addEventListener('click', e => {
+  const box = e.currentTarget;
+  if (!box.classList.contains('ccMode')) return;
+  if (e.target.closest && e.target.closest('.panel')) return;
+  closeView();
+});
 
 function ccPaint(){
   const row = CC_ROWS[ccIdx];
@@ -1553,6 +1576,7 @@ function paintSliders(){
 function openCC(){
   if (ccOpen) return;
   ccOpen = true; ccIdx = 0; ccBtnIdx = 0;
+  document.body.classList.add('ccOn');
   cc.classList.remove('out'); cc.classList.add('open');
   ccPaint();
   ccVolumeGet();
@@ -1562,18 +1586,43 @@ function openCC(){
 function closeCC(){
   if (!ccOpen) return;
   ccOpen = false; ccClosing = true;
+  document.body.classList.remove('ccOn');
   fsmLeave('cc');
-  cc.classList.remove('open'); cc.classList.add('out');
+  cc.classList.remove('open', 'sheet'); cc.classList.add('out');
   setTimeout(()=>{ cc.classList.remove('out'); ccClosing = false; }, 240);
   sndBack();
 }
 function ccAct(){
   const row = CC_ROWS[ccIdx];
   if (row.type === 'btnRow'){
-    if (ccBtnIdx === 0){ sndSelect(); closeCC(); openView('network', '网络'); return; }   // 网络
+    if (ccBtnIdx === 0){ sndSelect(); openCCNet('wifi'); return; }
+    if (ccBtnIdx === 1){ sndSelect(); openCCNet('bt'); return; }
   } else if (row.type === 'wide'){
     sndSelect(); openPers();
   }
+}
+/* 网络/蓝牙详情开在控制中心同一块玻璃里：先记下当前 CC 的屏幕矩形，
+   面板只占这块红框范围，不再铺满全屏。 */
+function openCCNet(sec){
+  if (!ccOpen) openCC();
+  const rect = cc.getBoundingClientRect();
+  cc.classList.add('sheet');
+  openView('network', sec === 'bt' ? '蓝牙' : '网络').then(ok => {
+    if (!ok){ cc.classList.remove('sheet'); return; }
+    const box = document.getElementById('view');
+    const panel = box && box.querySelector('.panel');
+    if (box) box.classList.add('ccMode');
+    if (panel){
+      panel.style.inset = 'auto';
+      panel.style.left = rect.left + 'px';
+      panel.style.top = rect.top + 'px';
+      panel.style.width = rect.width + 'px';
+      panel.style.height = rect.height + 'px';
+    }
+    const mod = window.VIEWS && window.VIEWS.network;
+    if (mod && mod.openSection) mod.openSection(sec);
+    window.amCcBack = function(){ closeView(); openCC(); };
+  }).catch(()=>{ cc.classList.remove('sheet'); });
 }
 /* 控制中心的方向键处理已整体搬到「焦点状态机」的 cc 状态里，这里不再保留按键分支 */
 
@@ -2184,6 +2233,7 @@ FSM.define('cc', {
   axis: 'value',           // 左右先问 onKey：音量条上是调值，不是移动
   onEnter: (n, prev) => {
     if (n.id === 'net'){ ccIdx = 0; ccBtnIdx = 0; }
+    else if (n.id === 'bt'){ ccIdx = 0; ccBtnIdx = 1; }
     else if (n.id === 'vol'){ ccIdx = 1; }
     else { ccIdx = 2; }
     ccPaint();
@@ -2950,10 +3000,15 @@ function closeView(){
   const mod = window.VIEWS && window.VIEWS[viewName];
   try { if (mod && mod.unmount) mod.unmount(); } catch (e) {}
   const box = document.getElementById('view');
-  box.classList.remove('on');
+  const wasCc = box && box.classList.contains('ccMode');
+  box.classList.remove('on', 'ccMode');
   box.removeAttribute('data-v');
   box.innerHTML = '';
   viewName = '';
+  if (wasCc){
+    cc.classList.remove('sheet');
+    window.amCcBack = null;
+  }
 }
 
 /* 进入 Apple TV 前先停掉驻留音乐：音乐 iframe 不销毁，声源还活着 */

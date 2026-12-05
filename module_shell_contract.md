@@ -87,7 +87,12 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
 
 ## 7. 版本记录
-- 2026-12-06 当前
+- 2026-12-06 当前（控制中心）
+  - 控制中心删除顶部 wifi/电池状态图标，圆钮改为「网络」「蓝牙」两个；设置入口不再存在
+  - 点击网络/蓝牙不再开全屏视图：`#view` 加 `ccMode`，面板矩形动态对齐 `#cc`，只占右上角那块玻璃
+  - 网络视图新增 `ccBack` 返回箭头与 `V.openSection('wifi'|'bt')`；Esc 回控制中心，点面板外空白只关详情
+  - `body.ccOn` 隐藏桌面右上角常驻状态图标，避免从面板右侧漏出一截
+  - 蓝牙列表过滤 HID 遥控器；`/^connected\b/i` 修正 disconnected 误判
   - 彻底删除遗留「影视」App：`public/netflix.html`、`video.js`、`public/video-img/` 全部移除，`server.js` 不再挂载影视路由；`tools/*installer*.ps1` 打包清单同步移除 `video.js`
   - 彻底删除手机遥控器控制台：`public/remote.html`、`public/remote-control.html` 删除；`/json/remote/keys`、`/json/remote/devices` 及文件存储/蓝牙 HID 探测代码移除
   - `PHONE_PREFIX` 改指向轻量整理页 `public/arrange.html`；`/arrange` 仍 302 到手机入口，扫码后只做排序/改名/隐藏，不再加载遥控器
