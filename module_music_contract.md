@@ -180,12 +180,12 @@
 - `syncShelfNav()` 根据当前 target 设置左右禁用态；`syncShelfNavs()` 在 `paint()` 与首帧渲染后执行；行不溢出时整组 `hidden`。
 - 点击胶囊 `preventDefault()` + `stopPropagation()`，不改 `state.row/col`、不移动白色焦点，键盘/遥控器原路径不变。
 - 初始 `推荐歌单/新歌速递/官方榜单/我的歌单/每日推荐` 都显示胶囊；左键初始禁用，点右键后左键启用。实测首行右移 `-1459px`，焦点仍是原卡片。
-- 版本：`app.js?v=86`、`style.css?v=64`；证据：`test-script/shots/shelf-capsules.png`、`test-script/shots/shelf-capsules-scrolled.png`。
+- 版本：`app.js?v=86`、`style.css?v=65`；证据：`test-script/shots/shelf-capsules.png`、`test-script/shots/shelf-capsules-scrolled.png`。
 
 ## 7. 版本记录
 - 2026-12-06 当前（横向货架胶囊）
   - 每个横向货架标题右侧新增左右两颗 44×30 胶囊，用左/右 chevron 图标；点击按 80% 视口平滑滚动当前行，边界禁用，不移动焦点
-  - `app.js?v=86`、`style.css?v=64`；证据：`shelf-capsules.png`、`shelf-capsules-scrolled.png`
+  - `app.js?v=86`、`style.css?v=65`；证据：`shelf-capsules.png`、`shelf-capsules-scrolled.png`
 - 2026-12-06（返回按钮胶囊）
   - 右上角 `#backBtn` 从 52px 圆钮改成 88×60 胶囊，悬停变成主页键同款白底黑图标；点击仍按 `goBack()` 层级回退；`style.css?v=63`
   - 证据：`back-pill-recent.png`、`back-pill-hover.png`
