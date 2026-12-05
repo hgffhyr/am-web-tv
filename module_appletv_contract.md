@@ -34,7 +34,7 @@ ATV.tab('search');        // watch | library | store | search
 ATV.hero(1);              // 切主视觉到第 2 部
 ATV.search('海');         // 切到搜索并填词出结果（不抢焦点）
 ATV.list();               // 当前待播 id 数组（副本）
-ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep}
+ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep, epT, subs, audio}
 ```
 - 不传 `src` 时播放器用模拟时钟 + 渐变占位画面，界面可完整验证。
 - 传 `src` 时隐藏占位层、显示 `#pv`，播放器控件仍由本模块接管（进度读 `video.currentTime` 的对接工作留到后端阶段）。
@@ -53,15 +53,16 @@ ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep}
 
 ## 4. 全局变量
 - 无跨模块全局变量。
-- 持久化 1：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于「继续观看」和退出续播。
-- 持久化 2：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
-- 以上两个 key 只归本模块，其他模块不要读写。
+- 持久化 1：`localStorage['atv.progress']`，结构 `{ [itemId]: 秒 }`，用于电影进度与「继续观看」的整片百分比。
+- 持久化 2：`localStorage['atv.episode']`，结构 `{ [itemId]: { no, t } }`，剧集按「集」记进度；进入详情/播放时优先回到这一集这一秒。
+- 持久化 3：`localStorage['atv.watchlist']`，结构 `["itemId", ...]`，用于「我的待播」（详情页加入/移除）。
+- 以上三个 key 只归本模块，其他模块不要读写。
 - 依赖 `window.TVKey`（按键归一）与 `public/vendor/hls.min.js`（接真源时用）。
 
 ## 5. 依赖清单
 - `module_shell_contract.md`：应用壳、iframe 承载、`openTool(url,name)` 入口
 - `module_focus_contract.md`：按键归一后的动作名（up/down/left/right/ok/back/playpause）
-- 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
+- 说明：本页**没有接入 `FSM`**，与 `public/netflix.html` 同一做法——单页内用 `F.zone` 分区模型（nav / hero / rail / search / sgrid / detail / deps / player / psheet / popt）。原因是货架是横向滚动容器，FSM 的几何扫描拿不到屏外卡片位置；如需统一，后续单开任务迁移。
 - 搜索分区是整页布局：`body.naked` 隐藏 hero（资源库同理），输入框由物理键盘输入，`↑/↓/OK/返回` 仍走统一按键归一；`Backspace` 在输入框内被 TVKey 映射成 `back`，本模块拦截为删字。
 
 ## 6. 修改范围与风险
@@ -83,7 +84,8 @@ ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep}
 3. 控件 3.2s 自动隐藏；暂停时常驻；下拉信息层打开时上下控制层整体让位。
 4. 无 DRM、无字幕轨、无音轨切换，相关入口只出提示条。
 5. `Escape/Backspace` 退出播放；应用壳返回由外壳负责。
-6. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；电影播完停在片尾出提示。当前进度按「片」存，不按「集」存，接后端后改为按集存。
+6. 剧集播完自动接下一集（1.6s 后），信息层首行为「下一集」；进度按集存在 `atv.episode`，退出再进回到该集该秒。
+7. 信息层行可用 ↑↓ 走位；字幕/音频行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值并 toast；`←`/返回关闭二级层。播放器内加 `#pScrim` 遮罩，信息层打开时压暗画面。
 
 ### 6.3 主视觉轮播
 1. `HEROES` 为 3 部重点片，9s 自动换一次；播放器或详情打开时暂停轮换。
@@ -91,6 +93,12 @@ ATV.state(); // {open, playing, t, dur, zone, tab, hero, ep}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 
 ## 7. 版本记录
+- 2026-12-05（第三版：按集进度 + 播放器选项层）
+  - 剧集按「集」记进度：新增 `localStorage['atv.episode'] = { id:{no,t} }`，退出再进回到该集该秒；整片百分比由 `overall()` 折算，`atv.progress` 继续承载整片秒数（电影）
+  - 详情层：「继续播放 · 第 N 集」按钮、剧集列表当前集高亮 + 缩略图底部进度条 + 「观看中」标签；从播放器返回时重画详情
+  - 继续观看宽卡副标题改为「第 N 集 · 还剩 M 分钟」，按当前集剩余计算
+  - 播放器信息层：↑↓ 在行间走位；字幕/音频行打开右侧二级选项（关闭/中文/English、全景声/立体声/原声），选中回写并 toast；`#pOpt` 打开时底部信息层让出 27vw，新增 `#pScrim` 压暗画面
+  - 自测：`test-script/atv-check.js` 扩到 24 项，**24/24 通过**（新增按集回写、字幕二级选项）
 - 2026-12-05（第二版：前端功能完善）
   - 主视觉：`HEROES` 三部片 9s 自动轮播 + 底部圆点；播放器/详情打开时暂停轮换；`?hero=N` 调试
   - 搜索：整页布局（隐藏 hero）、输入框实时过滤（片名/简介/年份/「剧集」「电影」）、结果网格按视觉行支持方向键走位、回车进详情；`Backspace` 删字；`?tab=search&q=` 调试

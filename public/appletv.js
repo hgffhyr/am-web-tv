@@ -52,9 +52,26 @@
 
   const LS_PROG = "atv.progress";
   const LS_LIST = "atv.watchlist";
+  const LS_EP = "atv.episode";
   const loadProg = () => { try { return JSON.parse(localStorage.getItem(LS_PROG)) || {}; } catch (e) { return {}; } };
   const saveProg = (o) => { try { localStorage.setItem(LS_PROG, JSON.stringify(o)); } catch (e) {} };
   const PROG = loadProg();
+
+  /* 剧集按「集」记：{ [itemId]: { no, t } }；电影仍只用 atv.progress */
+  const loadEp = () => {
+    try { const o = JSON.parse(localStorage.getItem(LS_EP)) || {}; return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+  };
+  const saveEp = (o) => { try { localStorage.setItem(LS_EP, JSON.stringify(o)); } catch (e) {} };
+  const EP = loadEp();
+  const epDur = (no) => (CATALOG.episodeTpl.find((e) => e.no === no) || {}).dur || 3000;
+
+  /* 整片进度：第 no 集看过的比例摊到总集数上 */
+  function overall(it) {
+    if (it.kind !== "series") return Math.max(0, Math.min(1, (PROG[it.id] || 0) / it.dur));
+    const s = EP[it.id];
+    if (!s) return 0;
+    return Math.max(0, Math.min(1, ((s.no - 1) + s.t / epDur(s.no)) / it.eps));
+  }
 
   /* 待播（资料库）：只存 id，顺序按加入先后 */
   const loadList = () => {
@@ -67,7 +84,10 @@
   const saveList = () => { try { localStorage.setItem(LS_LIST, JSON.stringify(LIST)); } catch (e) {} };
 
   /* 用 localStorage 覆盖一次进度，让「继续观看」是真的接着上次 */
-  CATALOG.items.forEach((it) => { if (PROG[it.id] != null) it.progress = PROG[it.id] / it.dur; });
+  CATALOG.items.forEach((it) => {
+    if (it.kind === "series" && EP[it.id]) it.progress = overall(it);
+    else if (PROG[it.id] != null) it.progress = Math.max(0, Math.min(1, PROG[it.id] / it.dur));
+  });
 
   /* 主视觉轮播：tvOS 顶部会轮流播几部重点片 */
   const HEROES = [CATALOG.items[0], CATALOG.items[2], CATALOG.items[1]];
@@ -89,10 +109,14 @@
     const started = !plain && p > 0 && p < .98;
     let sub = "";
     if (wide) {
+      const s = it.kind === "series" ? EP[it.id] : null;
+      const remain = s
+        ? Math.max(1, Math.round((epDur(s.no) - s.t) / 60))
+        : Math.max(1, Math.round((it.dur * (1 - p)) / 60));
       const tail = started
-        ? "还剩 " + Math.max(1, Math.round((it.dur * (1 - p)) / 60)) + " 分钟"
+        ? "还剩 " + remain + " 分钟"
         : (it.kind === "series" ? it.eps + " 集" : Math.round(it.dur / 60) + " 分钟");
-      sub = (!plain && it.kind === "series") ? "第 1 集 · " + tail : tail;
+      sub = (!plain && it.kind === "series") ? `第 ${s ? s.no : 1} 集 · ` + tail : tail;
     }
     return `<div class="card ${wide ? "wide" : "poster"}" data-id="${it.id}" tabindex="-1">
       <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}"></div>
@@ -231,7 +255,7 @@
   let currentTab = "watch";
 
   function clearFocus() {
-    $$(".tab.f,.btn.f,.card.f,.ep.f,.k.f,.psrow.f").forEach((e) => e.classList.remove("f"));
+    $$(".tab.f,.btn.f,.card.f,.ep.f,.k.f,.psrow.f,.optrow.f").forEach((e) => e.classList.remove("f"));
     $("#pbar").classList.remove("f");
   }
 
@@ -262,6 +286,9 @@
     } else if (F.zone === "psheet") {
       const rows = $$("#psRows .psrow");
       rows[F.ps] && rows[F.ps].classList.add("f");
+    } else if (F.zone === "popt") {
+      const rows = $$("#pOptList .optrow");
+      rows[F.opt] && rows[F.opt].classList.add("f");
     } else if (F.zone === "search") {
       const bar = $("#sBar");
       bar && bar.classList.add("f");
@@ -340,17 +367,28 @@
       <span>${it.kind === "series" ? it.eps + " 集" : Math.round(it.dur / 60) + " 分钟"}</span>`;
     $("#dDesc").textContent = it.desc || "";
     const pg = PROG[it.id] || 0;
-    $("#dPlayText").textContent = pg > 0 && pg < (it.dur || 1) - 5 ? "继续播放" : "播放";
+    const sg = it.kind === "series" ? EP[it.id] : null;
+    $("#dPlayText").textContent = it.kind === "series"
+      ? (sg ? `继续播放 · 第 ${sg.no} 集` : "播放")
+      : (pg > 0 && pg < (it.dur || 1) - 5 ? "继续播放" : "播放");
     $("#dAddText").textContent = LIST.indexOf(it.id) >= 0 ? "已在待播" : "加入待播";
 
     const eps = it.kind === "series" ? CATALOG.episodeTpl.slice(0, it.eps) : [];
     $("#dEpsWrap").style.display = eps.length ? "" : "none";
-    $("#dEps").innerHTML = eps.map((e) => `<div class="ep" data-ep="${e.no}">
+    const cur = EP[it.id];
+    $("#dEps").innerHTML = eps.map((e) => {
+      const isCur = cur && cur.no === e.no;
+      const pc = isCur ? Math.max(2, Math.min(100, (cur.t / e.dur) * 100)) : 0;
+      return `<div class="ep${isCur ? " cur" : ""}" data-ep="${e.no}">
         <div class="no">${e.no}</div>
-        <div class="thumb" style="--b1:${it.colors[0]};--b2:${it.colors[1]}"></div>
+        <div class="thumb" style="--b1:${it.colors[0]};--b2:${it.colors[1]}">
+          ${isCur ? `<div class="epbar"><i style="width:${pc.toFixed(1)}%"></i></div>` : ""}
+        </div>
         <div class="einfo"><div class="ename">${e.name}</div><div class="edesc">${e.desc}</div></div>
+        ${isCur ? `<div class="etag">观看中</div>` : ""}
         <div class="edur">${Math.round(e.dur / 60)} 分钟</div>
-      </div>`).join("");
+      </div>`;
+    }).join("");
 
     $("#dEps").querySelectorAll(".ep").forEach((el, i) =>
       el.addEventListener("click", () => { F.zone = "deps"; F.dep = i; paint(); playItem(it, eps[i]); }));
@@ -369,9 +407,16 @@
 
   dbtns.forEach((b, i) => b.addEventListener("click", () => {
     F.zone = "detail"; F.det = i; paint();
-    if (b.dataset.d === "play") playItem(detailItem, detailItem && detailItem.kind === "series" ? CATALOG.episodeTpl[0] : null);
+    if (b.dataset.d === "play") playItem(detailItem, resumeEp(detailItem));
     else toggleList(detailItem);
   }));
+
+  /* 播放时优先回到上次那一集 */
+  function resumeEp(it) {
+    if (!it || it.kind !== "series") return null;
+    const s = EP[it.id];
+    return CATALOG.episodeTpl[(s ? s.no : 1) - 1] || CATALOG.episodeTpl[0];
+  }
 
   /* 待播：写 localStorage，资料库与详情按钮同步 */
   function toggleList(it) {
@@ -396,7 +441,7 @@
   heroBtns.forEach((b, i) => b.addEventListener("click", () => {
     F.zone = "hero"; F.hero = i; paint();
     const it = HEROES[heroIndex];
-    if (b.dataset.hero === "play") playItem(it, it.kind === "series" ? CATALOG.episodeTpl[0] : null);
+    if (b.dataset.hero === "play") playItem(it, resumeEp(it));
     else openDetail(it);
   }));
   heroDotsEl.addEventListener("click", (e) => {
@@ -415,8 +460,14 @@
   function openPlayer(it, ep) {
     clearTimeout(P.endTimer);
     P.item = it; P.ep = ep;
-    P.t = ep && ep.no > 1 ? 0 : (PROG[it.id] || 0);
-    if (P.t >= (ep ? ep.dur : (it.dur || 3120)) - 5) P.t = 0;
+    const saved = it.kind === "series" ? EP[it.id] : null;
+    if (ep) {
+      P.t = saved && saved.no === ep.no ? saved.t : 0;
+      if (P.t >= ep.dur - 3) P.t = 0;      // 上一轮已看到片尾，重看从头
+    } else {
+      P.t = PROG[it.id] || 0;
+      if (P.t >= (it.dur || 3120) - 5) P.t = 0;
+    }
     P.dur = ep ? ep.dur : (it.dur || 3120);
     P.playing = true;
     buildSheetRows(it, ep);
@@ -438,20 +489,36 @@
 
   function closePlayer() {
     player.classList.remove("on");
+    psheet.classList.remove("on");
+    $("#pOpt").classList.remove("on");
+    player.classList.remove("opting");
+    $("#pScrim").classList.remove("on");
     P.open = false;
     cancelAnimationFrame(P.raf);
     clearTimeout(P.hideTimer);
     clearTimeout(P.endTimer);
     if (P.item) {
-      PROG[P.item.id] = Math.round(P.t);
-      saveProg(PROG);
-      const src = CATALOG.items.find((x) => x.id === P.item.id);
-      if (src) src.progress = Math.min(1, P.t / P.dur);
+      const it = P.item;
+      if (it.kind === "series" && P.ep) {
+        EP[it.id] = { no: P.ep.no, t: Math.round(P.t) };
+        saveEp(EP);
+        PROG[it.id] = Math.round(overall(it) * it.dur);
+        saveProg(PROG);
+        const src = CATALOG.items.find((x) => x.id === it.id);
+        if (src) src.progress = overall(it);
+      } else {
+        PROG[it.id] = Math.round(P.t);
+        saveProg(PROG);
+        const src = CATALOG.items.find((x) => x.id === it.id);
+        if (src) src.progress = Math.min(1, P.t / P.dur);
+      }
     }
     F.zone = P.from === "detail" || detail.classList.contains("on") ? "detail" : P.from;
     if (F.zone === "detail") F.det = 0; else if (F.zone === "deps") F.zone = "detail";
     if (F.zone === "nav" || F.zone === "hero") { /* 保持原位 */ }
-    paint();
+    /* 回到详情时重画一次：继续播放按钮、剧集「观看中」与进度要跟着变 */
+    if (detail.classList.contains("on") && detailItem) openDetail(detailItem);
+    else paint();
   }
 
   function tickStart() {
@@ -479,8 +546,8 @@
     paintTime();
     const nx = nextOf(P.item, P.ep);
     if (!nx) { toast("已播放完毕"); return; }
-    PROG[P.item.id] = 0;
-    saveProg(PROG);
+    EP[P.item.id] = { no: nx.no, t: 0 };
+    saveEp(EP);
     toast(`即将播放 第 ${nx.no} 集`);
     clearTimeout(P.endTimer);
     P.endTimer = setTimeout(() => { if (P.open) openPlayer(P.item, nx); }, 1600);
@@ -561,9 +628,12 @@
 
   /* ======================= 播放器下拉信息层 ======================= */
   const psheet = $("#psheet");
+  const SUB_OPTS = ["关闭", "中文（简体）", "English"];
+  const AUDIO_OPTS = ["国语 · 杜比全景声", "国语 · 立体声", "原声"];
+  const psState = { subs: SUB_OPTS[1], audio: AUDIO_OPTS[0] };
   const PS_BASE = [
-    { id: "subs", icon: "M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm2 9h7v2H5v-2z", label: "字幕", val: "中文（简体）" },
-    { id: "audio", icon: "M4 9v6h4l5 4V5L8 9H4z", label: "音频", val: "国语 · 杜比全景声" },
+    { id: "subs", icon: "M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm2 9h7v2H5v-2z", label: "字幕", get val() { return psState.subs; } },
+    { id: "audio", icon: "M4 9v6h4l5 4V5L8 9H4z", label: "音频", get val() { return psState.audio; } },
     { id: "info", icon: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z", label: "信息", val: "4K · 杜比视界 · 25fps" }
   ];
   let psRows = PS_BASE.slice();
@@ -588,6 +658,7 @@
 
   function openSheet() {
     psheet.classList.add("on");
+    $("#pScrim").classList.add("on");
     $("#pTop").classList.add("hide");
     $("#pBottom").classList.add("hide");
     F.zone = "psheet"; F.ps = 0;
@@ -596,9 +667,53 @@
   }
   function closeSheet() {
     psheet.classList.remove("on");
+    $("#pScrim").classList.remove("on");
     F.zone = "player"; F.pc = 0;
     paint();
     showCtl(true);
+  }
+
+  /* --------- 二级选项（字幕 / 音频）：右侧滑出列表，OK 选中 --------- */
+  const OPT = { kind: "subs", cur: "", items: [] };
+  const optLabel = () => (OPT.kind === "subs" ? "字幕" : "音频");
+
+  function openOpt(kind) {
+    OPT.kind = kind;
+    OPT.items = kind === "subs" ? SUB_OPTS : AUDIO_OPTS;
+    OPT.cur = kind === "subs" ? psState.subs : psState.audio;
+    $("#pOptTitle").textContent = optLabel();
+    $("#pOptList").innerHTML = OPT.items.map((v) => `<div class="optrow${v === OPT.cur ? " sel" : ""}" data-v="${esc(v)}">
+        <span>${v}</span>
+        <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+      </div>`).join("");
+    $$("#pOptList .optrow").forEach((el, i) => el.addEventListener("click", () => { F.zone = "popt"; F.opt = i; paint(); pickOpt(i); }));
+    $("#pOpt").classList.add("on");
+    player.classList.add("opting");
+    F.zone = "popt";
+    F.opt = Math.max(0, OPT.items.indexOf(OPT.cur));
+    paint();
+  }
+
+  function pickOpt(i) {
+    const v = OPT.items[i];
+    if (!v) return;
+    if (OPT.kind === "subs") psState.subs = v; else psState.audio = v;
+    buildSheetRows(P.item, P.ep);
+    const kind = OPT.kind;
+    $("#pOpt").classList.remove("on");
+    player.classList.remove("opting");
+    F.zone = "psheet";
+    F.ps = Math.max(0, psRows.findIndex((r) => r.id === kind));
+    paint();
+    toast(optLabel() + "：" + v);
+  }
+
+  function closeOpt() {
+    $("#pOpt").classList.remove("on");
+    player.classList.remove("opting");
+    F.zone = "psheet";
+    F.ps = Math.max(0, psRows.findIndex((r) => r.id === OPT.kind));
+    paint();
   }
 
   /* 控件动作：键盘 OK 与鼠标点击共用 */
@@ -606,7 +721,7 @@
     if (act === "toggle") togglePlay();
     else if (act === "back10") seek(-10);
     else if (act === "fwd10") seek(10);
-    else if (act === "subs" || act === "audio") { openSheet(); F.ps = act === "subs" ? 0 : 1; paint(); }
+    else if (act === "subs" || act === "audio") { openSheet(); openOpt(act); }
     else if (act === "pip") toast("画中画待接入");
     else if (act === "back") closePlayer();
   }
@@ -636,6 +751,11 @@
         return;
       }
       if (F.zone === "search") { blurSearchInput(); F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); paint(); return; }
+      return;
+    }
+    if (F.zone === "popt") { if (F.opt > 0) { F.opt--; paint(); } return; }
+    if (F.zone === "psheet") {
+      if (F.ps > 0) { F.ps--; paint(); } else closeSheet();
       return;
     }
     if (F.zone === "player") { openSheet(); return; }
@@ -673,7 +793,8 @@
       }
       return;
     }
-    if (F.zone === "psheet") { closeSheet(); return; }
+    if (F.zone === "popt") { if (F.opt < OPT.items.length - 1) { F.opt++; paint(); } return; }
+    if (F.zone === "psheet") { if (F.ps < psRows.length - 1) { F.ps++; paint(); } return; }
     if (F.zone === "player") { showCtl(); return; }
   }
 
@@ -692,6 +813,7 @@
       else seek(-10);
       return;
     }
+    if (F.zone === "popt") { closeOpt(); return; }
     if (F.zone === "psheet") { /* 单列，无横向 */ }
   }
 
@@ -722,6 +844,7 @@
       else seek(10);
       return;
     }
+    if (F.zone === "popt") { return; }
     if (F.zone === "psheet") { closeSheet(); return; }
   }
 
@@ -744,7 +867,7 @@
       }
       if (F.zone === "hero") {
         const it = HEROES[heroIndex];
-        if (F.hero === 0) playItem(it, it.kind === "series" ? CATALOG.episodeTpl[0] : null);
+        if (F.hero === 0) playItem(it, resumeEp(it));
         else openDetail(it);
         return;
       }
@@ -781,10 +904,12 @@
       if (r.id === "next") {
         const nx = nextOf(P.item, P.ep);
         closeSheet(); openPlayer(P.item, nx);
-      } else if (r.id === "info") toast("播放信息面板待接入");
-      else toast(r.label + "：切换待接入");
+      } else if (r.id === "subs" || r.id === "audio") {
+        openOpt(r.id);
+      } else toast("播放信息面板待接入");
       return;
     }
+    if (F.zone === "popt") { pickOpt(F.opt); return; }
   }
 
   function pressBack(e) {
@@ -801,6 +926,7 @@
       return;
     }
     if (P.open) {
+      if (F.zone === "popt") { closeOpt(); return; }
       if (F.zone === "psheet") { closeSheet(); return; }
       closePlayer();
       return;
@@ -885,7 +1011,8 @@
     /** 搜索并出结果（不抢焦点） */
     search(q) { F.zone = "nav"; F.nav = Math.max(0, tabIndexOf("search")); setTab("search"); searchState.q = q || ""; const inp = $("#sInput"); if (inp) inp.value = searchState.q; renderSearch(); },
     list: () => LIST.slice(),
-    state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, zone: F.zone, tab: currentTab, hero: heroIndex, ep: P.ep && P.ep.no })
+    state: () => ({ open: P.open, playing: P.playing, t: P.t, dur: P.dur, zone: F.zone, tab: currentTab, hero: heroIndex,
+      ep: P.ep && P.ep.no, epT: P.ep ? Math.round(P.t) : null, subs: psState.subs, audio: psState.audio })
   };
 
   /* ======================= 启动 ======================= */
