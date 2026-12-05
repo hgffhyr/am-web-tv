@@ -12,6 +12,11 @@
 | 16:29 | 本地下载 | `Invoke-WebRequest <临时地址> -OutFile %TEMP%\am-web-tv-full2.bundle` | 176.4MB |
 | 16:29 | 本地拉 main | `git clone -b main --no-hardlinks <bundle> C:\Users\24368\Doubao\chats\2026-12-05\am-web-tv` | 成功，HEAD `2292a05`；确认 `public/appletv.html` 不存在 |
 | 16:30 | 配置本地身份 | `git config user.name/user.email` | 使用仓库原作者 `hgffhyr <2436822036@qq.com>` |
+| 16:31 | 提交操作日志 | `git add OPERATION_LOG.md; git commit` | 本地提交 `4cd6f2f` |
+| 16:32 | 建功能分支 | `git checkout -b feature/apple-tv main` | 从 `2292a05` 拉出本地分支 |
+| 16:32 | 添加 Apple TV | `git cherry-pick a3db34c^..dd469d2` | 5 个提交全部应用，HEAD `e59a1ff` |
+| 16:33 | 保持 main 只读 | `git branch -f main 2292a05` | 本地 main 回到 `2292a05`，不携带业务提交 |
+| 16:34 | 叠加本地修改 | 复制旧目录 `public/appletv.js` | 仅 3 处滚动复位差异，7 行新增 |
 
 ## 失败记录
 

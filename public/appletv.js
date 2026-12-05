@@ -9,6 +9,9 @@
 (function () {
   "use strict";
 
+  /* 电视应用不做浏览器式滚动恢复：每次进来都从主视觉第一屏开始 */
+  try { history.scrollRestoration = "manual"; } catch (e) {}
+
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
@@ -178,6 +181,9 @@
     railRows.forEach((row, ri) => row.nodes.forEach((el, ci) => {
       el.addEventListener("click", () => { F.zone = "rail"; F.row = ri; F.col = ci; paint(); openDetail(row.items[ci]); });
     }));
+
+    /* 新分区/新数据从最左一张开始，别沿用上一次的横向滚动位置 */
+    railsEl.querySelectorAll(".row").forEach((r) => { r.scrollLeft = 0; });
   }
 
   /* --------- 搜索：输入框 + 结果网格，键盘输入直接过滤 --------- */
@@ -1188,6 +1194,7 @@
     setHero(0);
     startHeroTimer();
     F.zone = "nav"; F.nav = 0;
+    $("#scroll").scrollTop = 0;      // 冷启动固定回第一屏
     paint();
     setTimeout(() => {
       const sp = $("#splash");
