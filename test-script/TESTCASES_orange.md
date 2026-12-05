@@ -1,9 +1,25 @@
-# 测试用例 · Aerial Windows Orange（`feature/aerial-for-windows-orange`）
+# 附录：Orange 实施记录与踩坑（**不是**用例依据）
 
-> 覆盖范围：Windows 原生交互模式、TV 模式回归、可可兔外部应用、屏保规则。
-> 自动化脚本都在本目录；`宿主(H)` 组必须在 Windows 机器上人工跑（云电脑没有 Win32 窗口/钩子/WebView2）。
+> **看用例请去这两份，它们才是唯一依据：**
+> - Windows 模式 → `test-script/win/TESTCASES.md`（W-01～W-47）+ `win/ENVIRONMENT.md`
+> - TV 模式 → `test-script/tv/TESTCASES.md`（T-01～T-21）+ `tv/ENVIRONMENT.md`
+>
+> 这个文件为什么降级成附录：下面 A–H 组的条目和上面两份**说的是同一批行为**，两边都当"依据"就会出现改了一边忘另一边、两边对不上的情况。所以这里只保留**实施细节、踩坑、缺口**，不再作为验收清单，也不再数条数。
 
-## 0. 环境与跑法
+## A–H 组现在归谁
+
+| 本文件旧分组 | 现在去哪 |
+| --- | --- |
+| A 模式判定与切换 | `win/TESTCASES.md` W-01～W-06 ／ `tv/TESTCASES.md` T-01、T-12 |
+| B 鼠标 | `win/TESTCASES.md` W-07～W-15 |
+| C 键盘 | `win/TESTCASES.md` W-16～W-27 |
+| D 滚轮与焦点接力 | `win/TESTCASES.md` W-28～W-31 |
+| E 屏保 | `win/TESTCASES.md` W-32～W-35 ／ `tv/TESTCASES.md` T-14～T-15 |
+| F 可可兔 | `win/TESTCASES.md` W-40～W-47 ／ `tv/TESTCASES.md` T-13 |
+| G TV 模式回归 | `tv/TESTCASES.md` T-01～T-20 |
+| H 宿主 | `win/TESTCASES.md` 里标 `MAN` 的那些 |
+
+## 0. 环境与跑法（已迁走，保留旧命令供对照）
 
 | 件 | 命令 | 端口 |
 | --- | --- | --- |
