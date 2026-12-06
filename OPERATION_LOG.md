@@ -571,3 +571,12 @@
 - 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`。
 - 提交：本轮待提交；云端推送继续等待网络恢复。
 - 提交结果：`e7f1f12 feat(music): 搜索与返回改为 push-pop 过渡`；`git push github feature/apple-tv` 90s 内无响应，被手动终止，仍仅本地。
+
+## 2026-12-06 当前 Apple TV 详情/播放器进出动画
+- 用户反馈：图三货架点《霸王别姬》这类电影/剧集，详情页瞬间出现；图一/图二详情点播放/继续播放，播放器瞬间盖满；两处返回也都没过渡。
+- `public/appletv.css`：`#detail` 从 `display:none/block` 改为常驻 `display:block`，`opacity 0→1` + `translateX(2.6%→0)` 进入；退出反向滑回右侧并淡出，`visibility` 延迟到 `--dur-page` 后隐藏。`#player` 同样常驻 `display:block`，`opacity 0→1` 淡入，关闭淡出后隐藏；隐藏时暂停 Ken Burns、`pointer-events:none`，`.on` 才恢复。
+- 详情/播放器均复用 `--dur-page .34s` / `--ease-focus cubic-bezier(.32,.72,0,1)`；未新增时长令牌，未改焦点和播放逻辑。
+- `public/appletv.html`：`appletv.css?v=3`、`appletv.js?v=2`，避免 WebView2 旧缓存。
+- 实测（9333 无头 Edge，1920×1080）：详情进入 opacity 0→1、transform 2.6%→0，退出 1→0 后 hidden；播放器进入/退出 opacity 0↔1、退出后 hidden 且 `pointer-events:none`；Ken Burns 隐藏时 paused。`atv-transition-check.py` 通过，无未捕获异常。
+- 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`；脚本 `test-script/atv-transition-check.py`。
+- 提交：待提交；云端推送仍受网络限制，后续一起重试。

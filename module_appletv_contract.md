@@ -145,6 +145,12 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 15. 剧集列表纵向导航：焦点在 `#dEps .ep` 时，`↓` 切到下一集（`F.dep++`），最后一集按 `↓` 只做边界回弹；从详情按钮首次按 `↓` 进入第 1 集。
 16. 详情背景：不直接把海报原图铺满；`.dart` 用渐变底 + `::before` 承载海报并 `filter: blur(54px) saturate(1.35) brightness(.82)`、`scale(1.08)`，`::after` 只加轻微径向/纵向压暗，左侧 `.dshade` 继续保证标题可读。效果对齐 tvOS 的环境模糊背景，不再是放大后发糊的清晰封面。
 17. 详情封面：`#dPoster` 放在 `.dhero` 右上侧，`top:14vh`、`right:9.5vw`、`width:16vw`、`aspect-ratio:2/3`，圆角 `.9vw`，带 1px 内描边和下方投影；窄于 1280px 时改为 `width:18vw`、`right:8vw`。封面只展示，不参与焦点；无 `poster` 时隐藏。
+18. 详情/播放器进出动画（2026-12-06 补）：
+   - `#detail` 从 `display:none/block` 改为常驻 `display:block`，用 `opacity 0→1`、`translateX(2.6%→0)`、`visibility` 延迟隐藏；`#detail.on` 立即可见/可点。打开详情（电影/剧集卡片、主视觉「更多信息」、搜索结果）从右侧 2.6% 推进；关闭时反向滑回右侧并淡出，再 `visibility:hidden`，不硬切、不挡下面货架。
+   - `#player` 同样改为常驻 `display:block`，用 `opacity 0→1` 淡入、关闭淡出后 `visibility:hidden`；播放/退出都走 `--dur-page` / `--ease-focus`，盖在详情/货架之上，关闭后回到原层。
+   - 隐藏时 `#player` 的 Ken Burns 动画 `animation-play-state:paused`，打开才 running；`pointer-events` 只在 `.on` 时开启，淡出期间不抢点击。
+   - `public/appletv.html` 资源加 `?v=3` 破除 WebView2 缓存；`module_appletv_contract.md` 同步本约定。实测详情进入 opacity 0→1、translate 2.6%→0，关闭 →hidden；播放器 0→1 / 1→0，约 340ms。
+   - 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`；脚本 `test-script/atv-transition-check.py`。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -171,6 +177,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-06 当前（详情 / 播放器进出动画）
+  - `#detail` 由 `display:none/block` 改为常驻 `display:block`，opacity + translateX 2.6% 进入、反向退出，visibility 延迟关闭；网格点电影/剧集、主视觉更多信息、搜索结果都走同一层
+  - `#player` 改为常驻 `display:block`，opacity 淡入淡出；详情垫底，退出播放回详情/货架；隐藏时暂停 Ken Burns，pointer-events 只在 `.on`
+  - 沿用 `--dur-page` / `--ease-focus`；`appletv.html` 资源加 `?v=3`；证据 `atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`，脚本 `atv-transition-check.py`
 - 2026-12-06 当前
   - 依赖清理：影视模块已整体删除，本节不再依赖 `video.js` / `public/netflix.html`；`server.js` 只保留 `appletv.handleAppletv` 一行挂载
   - 注释措辞改为“与其他全屏页同一做法”，功能与接口未变；本地 8787 实测 `/appletv.html` 正常，首页 3 个 tab、56 张卡片

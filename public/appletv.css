@@ -333,10 +333,19 @@ body.naked #foot{display:none}
 
 /* ===================== 详情层 ===================== */
 #detail{
-  position:absolute;inset:0;z-index:90;display:none;overflow:hidden;
+  position:absolute;inset:0;z-index:90;display:block;overflow:hidden;
   background:#000;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateX(2.6%);
+  transition:
+    opacity var(--dur-page) var(--ease-focus),
+    transform var(--dur-page) var(--ease-focus),
+    visibility 0s linear var(--dur-page);
 }
-#detail.on{display:block}
+#detail.on{
+  opacity:1;visibility:visible;pointer-events:auto;transform:none;
+  transition-delay:0s;
+}
 #detail .dwrap{position:absolute;inset:0;overflow-y:auto}
 #detail .dwrap::-webkit-scrollbar{width:0}
 #detail .dhero{position:relative;height:62vh;min-height:340px;overflow:hidden}
@@ -411,8 +420,18 @@ body.naked #foot{display:none}
 #detail .close svg{width:1.1vw;height:1.1vw;stroke:#fff;stroke-width:2;fill:none}
 
 /* ===================== 播放器 ===================== */
-#player{position:absolute;inset:0;z-index:140;background:#000;display:none}
-#player.on{display:block}
+#player{
+  position:absolute;inset:0;z-index:140;background:#000;display:block;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:
+    opacity var(--dur-page) var(--ease-focus),
+    visibility 0s linear var(--dur-page);
+}
+#player.on{
+  opacity:1;visibility:visible;pointer-events:auto;
+  transition-delay:0s;
+}
+/* 播放器隐藏时暂停底图 Ken Burns，避免后台空转 */
 #player video, #player .mock{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #player .mock .frame{
   position:absolute;inset:0;
@@ -420,7 +439,9 @@ body.naked #foot{display:none}
     radial-gradient(90% 70% at 30% 25%,rgba(255,255,255,.1),transparent 60%),
     linear-gradient(125deg,var(--a1),var(--a2) 55%,var(--a3));
   animation:kenburns 42s ease-in-out infinite alternate;
+  animation-play-state:paused;
 }
+#player.on .mock .frame{animation-play-state:running}
 @keyframes kenburns{from{transform:scale(1.02) translate3d(0,0,0)}to{transform:scale(1.09) translate3d(-1.2%,-1%,0)}}
 #player .mock .grain{
   position:absolute;inset:0;opacity:.05;
