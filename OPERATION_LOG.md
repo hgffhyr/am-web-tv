@@ -981,3 +981,9 @@
 - 手机页 `openWallSheet()`、`deleteWall()` 双重拦截最后一张：长按/✕ 都只 toast，不弹操作表；删除当前壁纸后自动接上剩下第一张，始终保留 1 张。
 - 实测（无头 Edge 9342，390×844，触摸模拟，隔离 8792）：5 张内置壁纸连续长按删除到 1 张，操作表松手保持；最后一张长按/✕ 只 toast；直接 API 删最后一张返回 400。截图 `test-script/shots/phone-all-longpress.png`、`phone-all-one-left.png`；脚本 `test-script/phone-wall-all-delete-check.py`。
 - 安装版 `server.js`、`public/phone-looks.html` 已同步；8787 服务已重启（PID 20212），页面 5 张内置壁纸均有删除按钮，长按操作表可开可取消，未删除用户壁纸。
+
+## 2026-12-06 18:18 本地安装包
+- 基于当前 `feature/phone-wallpaper-delete` 4cfc19d 运行 `tools/build-installer.ps1`：`build/AM-TV-Setup.exe` 50.3 MB，payload 2983 文件 / 118.6 MB。
+- 桌面副本更新为 `C:\Users\24368\Desktop\Aerial TV 安装包.exe`，与 build 产物哈希一致。
+- 静默安装到临时目录验证退出码 0；安装后 `server.js`、`public/phone-looks.html` 与源码哈希一致。
+- 未把 `build/` 产物提交 Git；安装器仍未签名，首次运行可能触发 SmartScreen。
