@@ -245,20 +245,26 @@
 - `openMusic()` 每次进入都重播，包括回 Aerial 桌面后再进；`/music` 的 `am-ready` 只决定应用壳何时露出，不再缩短或取消启动动画；音乐 iframe 驻留、播放不中断。
 - 跨模块依赖：本行为归 `module_shell_contract.md` §3.5/§7（外壳负责启动遮罩）；音乐模块只发 `am-ready`，不得另做启动遮罩；证据 `test-script/shots/music-boot-progress.png`、`music-boot-reenter.png`，脚本 `test-script/boot-animation-check.py`。
 
-## 6.28 搜索/返回内容区交叉淡化（2026-12-06 补）
-- 问题：主音乐页顶部搜索输入后点「搜索」，`runSearch()` 用 `renderShelves()` 直接替换 `#inner`；点右上角 U 形返回（`closeSearch()`）也直接重绘主页，两处内容瞬间切换。
-- `public/app.js` 新增 `swapInnerContent(apply, animate)`：把旧 `#inner` 克隆为 `.content-ghost > .inner-ghost` 残影，新内容在下面以 `--dur-page` / `--ease-page` 淡入，残影同时淡出；只动 `opacity`，不动 `#inner` 的 `transform`，不干扰纵向滚动引擎。380ms 后移除残影并清理内联样式；`prefers-reduced-motion` 时直接替换。
-- `renderShelves(shelves, opts)` 支持 `opts.animate` / `opts.after`；搜索结果非空、搜索空态、`closeSearch()` 回主页均走该过渡。`runSearch()` 增加 `searchSeq`，返回后丢弃未完成的旧搜索响应，避免过渡后被旧结果回填。
-- `public/style.css` 新增 `.content-ghost` / `.inner-ghost`：绝对定位铺满 `#scroller`、`overflow:hidden`、`pointer-events:none`，只负责视觉残影，不接收焦点/点击。
-- 版本：`app.js?v=93`、`style.css?v=73`；实测 1920×1080 下 `#inner` opacity 0→1、残影 380ms 内移除、结果首行焦点和返回后的主页正常。
+## 6.28 搜索/返回内容区 push-pop（2026-12-06 补）
+- 问题：主音乐页顶部搜索输入后点「搜索」，`runSearch()` 用 `renderShelves()` 直接替换 `#inner`；点右上角 U 形返回（`closeSearch()`）也直接重绘主页，两处内容瞬间切换。首版交叉淡化把两张长列表同时透明叠在一起，文字/卡片重影，观感仍像闪一下，用户验收不通过。
+- `public/app.js` 的 `swapInnerContent(apply, animate, dir)` 改为方向感知的 push-pop：旧 `#inner` 克隆为 `.content-ghost > .inner-ghost`，旧层先退（18% 内淡完，约 60ms，位移 ±1.4%）；新内容延迟 60ms，从 ±2.6% 处推进来，`38%` 时 opacity 到 1，时长/曲线沿用 `--dur-page` / `--ease-page`。旧层和新层不同时可见，不出现双列表透视。
+- 只动 `translate` / `opacity`，不碰 `#inner` 的 `transform`，纵向滚动引擎仍独占 transform；`dir=1` 用于搜索进入（新层从右、旧层向左），`dir=-1` 用于返回主页（新层从左、旧层向右）。`prefers-reduced-motion` 直接替换。
+- `renderShelves(shelves, opts)` 支持 `opts.animate` / `opts.dir` / `opts.after`；搜索结果非空、搜索空态、`closeSearch()` 回主页全部走同一套过渡。`runSearch()` 继续用 `searchSeq` 丢弃未完成的旧搜索响应。
+- `public/style.css` 新增 `contentInFwd/contentInBack/contentOutFwd/contentOutBack`，`.content-ghost` 绝对定位铺满 `#scroller`、`overflow:hidden`、`pointer-events:none`；480ms 后移除残影和 swap 类，不挡焦点/点击。
+- `syncHomeBack(on)` 在房子 ↔ U 形返回图标变化时复用 `.tab.handoff`（`tabHandoff .3s`），搜索进入/返回时图标在 64×60 槽位内缩放交接；首帧初始化不播。
+- 版本：`app.js?v=96`、`style.css?v=75`；实测 1920×1080：`#inner` 以 `translate 2.6% → 0` 推进、旧残影 60ms 后退净、480ms 清理，返回为 `-2.6% → 0`；结果首行焦点和返回后的主页正常。
 - 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`；脚本 `test-script/search-transition-check.py`。
 - 不改变独立搜索页 `#s-page` 的 `pushIn` / `pushOut`（§6.4）；本次只处理主音乐页内联搜索结果。
 
 ## 7. 版本记录
-- 2026-12-06 当前（搜索/返回内容区过渡）
-  - 搜索结果出现、返回主页都改为 `#inner` 交叉淡化，旧内容残影 380ms 后清除；沿用 `--dur-page` / `--ease-page`
-  - `runSearch()` 增加请求序号，返回后旧响应不再回填；版本 `app.js?v=93`、`style.css?v=73`
+- 2026-12-06 当前（搜索/返回改为 push-pop）
+  - 首版交叉淡化会在新旧列表间产生重影，改为旧层 60ms 退出、新层延迟 60ms 从 ±2.6% 推进；返回方向镜像
+  - 顶部房子 ↔ U 形返回图标复用 `.tab.handoff`；版本 `app.js?v=96`、`style.css?v=75`
   - 证据：`search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`
+
+- 2026-12-06（搜索/返回内容区过渡首版，已被 push-pop 取代）
+  - 搜索结果出现、返回主页先尝试 `#inner` 交叉淡化；实测两张长列表重影，用户验收不通过
+  - 版本 `app.js?v=93`、`style.css?v=73`
 
 - 2026-12-06 当前（每次进音乐启动动画）
   - 启动遮罩改为外壳 `#musicBoot` 每次重播；2s 进度条、2.2s 淡出、约 2.68s 移除，与 Apple TV 启动屏实测同档；音乐页只发 `am-ready`

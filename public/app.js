@@ -293,10 +293,14 @@
       '<div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
   }
 
-  /* 内容区交叉淡化：搜索/返回只换 #inner，不整页重绘。
-     旧内容先克隆成一层静态残影，新内容在下面淡入，视觉上就是 tvOS 的内容切换。 */
+  /* 内容区 push/pop：搜索/返回只换 #inner，不整页重绘。
+     tvOS 的换页不是两张长列表互相透视，而是旧层先退出、新层后推进：
+     旧内容克隆成残影向左（或向右）轻移并快速淡出，新内容从反方向 2.6% 处推进来。
+     位移量/曲线沿用 pushIn / pushOut；只动 translate/opacity，不碰 #inner 的 transform，
+     纵向滚动引擎仍然独占 transform。 */
   var contentSwapT = 0;
-  function swapInnerContent(apply, animate) {
+  var SWAP_IN = ["swap-in-fwd", "swap-in-back"];
+  function swapInnerContent(apply, animate, dir) {
     if (!animate || !inner || !scroller ||
         (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       apply();
@@ -304,35 +308,29 @@
     }
     $$(".content-ghost", scroller).forEach(function (el) { el.remove(); });
     clearTimeout(contentSwapT);
-    var ghost = null;
+    SWAP_IN.forEach(function (c) { inner.classList.remove(c); });
+    var fwd = dir !== -1;
     if (inner.firstElementChild) {
-      ghost = inner.cloneNode(true);
+      var ghost = inner.cloneNode(true);
       ghost.removeAttribute("id");
       ghost.classList.add("inner-ghost");
+      ghost.classList.remove.apply(ghost.classList, SWAP_IN);
       ghost.style.width = "100%";
       ghost.style.transform = inner.style.transform || "translate3d(0,0,0)";
-      ghost.style.transition = "none";
       var wrap = document.createElement("div");
-      wrap.className = "content-ghost";
+      wrap.className = "content-ghost " + (fwd ? "swap-out-fwd" : "swap-out-back");
       wrap.setAttribute("aria-hidden", "true");
       wrap.appendChild(ghost);
       scroller.appendChild(wrap);
     }
-    inner.style.transition = "none";
-    inner.style.opacity = "0";
     apply();
+    SWAP_IN.forEach(function (c) { inner.classList.remove(c); });
     void inner.offsetWidth;
-    inner.style.transition = "opacity var(--dur-page) var(--ease-page)";
-    inner.style.opacity = "1";
-    if (ghost) {
-      ghost.parentNode.style.transition = "opacity var(--dur-page) var(--ease-page)";
-      ghost.parentNode.style.opacity = "0";
-    }
+    inner.classList.add(fwd ? "swap-in-fwd" : "swap-in-back");
     contentSwapT = setTimeout(function () {
       $$(".content-ghost", scroller).forEach(function (el) { el.remove(); });
-      inner.style.transition = "";
-      inner.style.opacity = "";
-    }, 380);
+      SWAP_IN.forEach(function (c) { inner.classList.remove(c); });
+    }, 480);
   }
 
   function renderShelves(shelves, opts) {
@@ -386,7 +384,7 @@
       requestAnimationFrame(syncShelfNavs);
       if (opts && opts.after) opts.after();
     };
-    swapInnerContent(apply, opts && opts.animate);
+    swapInnerContent(apply, opts && opts.animate, opts && opts.dir);
   }
 
   function buildRows() {
@@ -496,9 +494,19 @@
     if (!home) return;
     var key = on ? "1" : "0";
     if (home.dataset.back === key) return;
+    var changed = !!home.dataset.back;
     home.dataset.back = key;
     home.classList.toggle("is-back", !!on);
     home.innerHTML = on ? BACK_ICON : HOME_ICON;
+    /* 房子 ↔ 返回箭头沿用顶部 tab 的 handoff：同一个槽位里图标缩放交接，
+       不让 64×60 的胶囊在搜索进出时硬换图。首帧初始化不做，避免启动时闪一下。 */
+    if (changed) {
+      home.classList.remove("handoff");
+      void home.offsetWidth;
+      home.classList.add("handoff");
+      clearTimeout(home._handoffT);
+      home._handoffT = setTimeout(function () { home.classList.remove("handoff"); }, 320);
+    }
     home.setAttribute("aria-label", on ? "返回" : "返回 Aerial 主屏幕");
     home.title = on ? "返回" : "返回 Aerial 主屏幕";
   }
@@ -2931,6 +2939,7 @@
     tabs.forEach(function (t, i) { if (t.dataset && t.dataset.tab === "2") si = i; });
     renderShelves(shelvesForTab(0).filter(Boolean), {
       animate: true,
+      dir: -1,
       after: function () {
         state.row = 0;
         state.col = si >= 0 ? si : 0;
@@ -3126,7 +3135,7 @@
         state.row = 0; state.col = 0;
         searchActive = true;
         paint();
-      }, true);
+      }, true, 1);
       return;
     }
     renderShelves([{
@@ -3137,6 +3146,7 @@
       items: items
     }], {
       animate: true,
+      dir: 1,
       after: function () {
         state.row = 1; state.col = 0;
         searchActive = true;

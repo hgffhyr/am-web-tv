@@ -558,4 +558,15 @@
 - `public/index.html`：`app.js?v=92 → 93`、`style.css?v=72 → 73`（服务端仍会注入内容 hash）。
 - 实测 1920×1080：点搜索后 `#inner` opacity 0 → 1，`.content-ghost` 存在并在 380ms 后移除；点 U 形返回后主页同样淡入，残影清理完成；结果首行焦点与返回后的主页布局均正常。
 - 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`；脚本 `test-script/search-transition-check.py`。
-- 提交：待本轮 Git 提交；云端推送待重试。
+- 提交：`17eb671 feat(music): 搜索与返回内容区交叉淡化`；云端推送待重试。
+
+## 2026-12-06 当前 搜索/返回改为 push-pop（修正交叉淡化重影）
+- 用户复查首版：搜索/返回仍是“闪一下”，交叉淡化把主页货架和搜索结果两张大列表同时透明叠在一起，文字和卡片重影。
+- `public/app.js`：`swapInnerContent(apply, animate, dir)` 改为方向感知 push-pop。旧层克隆为残影，18%（约 60ms）内淡出并向左/右轻移 1.4%；新层延迟 60ms，从右/左 2.6% 推入，38% 到全不透明；480ms 清理残影和 `swap-in-*` 类。
+- `renderShelves()` 增加 `opts.dir`；`runSearch()` / 空结果传 `dir:1`，`closeSearch()` 传 `dir:-1`；只动 `translate`/`opacity`，不占用纵向滚动引擎的 `transform`。
+- `syncHomeBack()` 在房子 ↔ U 形返回图标切换时复用 `.tab.handoff`（`tabHandoff .3s`），首帧初始化不播。
+- `public/style.css`：新增 `contentInFwd/contentInBack/contentOutFwd/contentOutBack`；旧层 18% 退净，新层 60ms 后推进，禁止旧/新列表同时可见；`prefers-reduced-motion` 关闭动画。
+- `public/index.html`：`app.js?v=93 → 96`、`style.css?v=73 → 75`。
+- 实测 1920×1080：点搜索后 `#inner` translate `2.6% → 0`、旧残影 60ms 后退净、480ms 后移除；点 U 形返回 translate `-2.6% → 0`，图标 handoff 正常；`search-transition-check.py` 通过，`search-focus-check.py` 通过。
+- 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`。
+- 提交：本轮待提交；云端推送继续等待网络恢复。

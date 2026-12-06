@@ -111,14 +111,46 @@ body{
 #content{flex:1;position:relative;overflow:hidden;margin-top:12px}
 #scroller{position:absolute;inset:0;overflow:hidden}
 #inner{padding:0 0 360px 96px;will-change:transform}
-/* 内容区交叉淡化：旧内容留一层静态残影，新内容在下面淡入；只动 opacity，
-   不动 #inner 的 transform，避免和纵向滚动引擎抢位置。 */
+/* 内容区 push/pop：旧层先退出，新层后推进。
+   两张长列表不能直接互相透视叠化，否则文字和卡片会重影；
+   旧残影只做短促退场，新内容延迟 60ms 从反方向 2.6% 处推进来。
+   translate 是独立属性，不占用 #inner 的 transform（纵向滚动引擎使用）。 */
 .content-ghost{
   position:absolute;inset:0;overflow:hidden;pointer-events:none;
-  z-index:2;will-change:opacity;
+  z-index:2;will-change:opacity,translate;
 }
 .content-ghost > .inner-ghost{
   padding:0 0 360px 96px;will-change:transform;
+}
+.content-ghost.swap-out-fwd{animation:contentOutFwd var(--dur-page) var(--ease-page-out) both}
+.content-ghost.swap-out-back{animation:contentOutBack var(--dur-page) var(--ease-page-out) both}
+#inner.swap-in-fwd{animation:contentInFwd var(--dur-page) var(--ease-page) .06s both}
+#inner.swap-in-back{animation:contentInBack var(--dur-page) var(--ease-page) .06s both}
+@keyframes contentInFwd{
+  0%{opacity:0;translate:2.6% 0}
+  38%{opacity:1}
+  100%{opacity:1;translate:0 0}
+}
+@keyframes contentInBack{
+  0%{opacity:0;translate:-2.6% 0}
+  38%{opacity:1}
+  100%{opacity:1;translate:0 0}
+}
+/* 旧层在 18% 前退干净（约 60ms），新层同一时刻开始推进；
+   留一点位移交代方向，但不让两张长列表透视重叠。 */
+@keyframes contentOutFwd{
+  0%{opacity:1;translate:0 0}
+  18%{opacity:0}
+  100%{opacity:0;translate:-1.4% 0}
+}
+@keyframes contentOutBack{
+  0%{opacity:1;translate:0 0}
+  18%{opacity:0}
+  100%{opacity:0;translate:1.4% 0}
+}
+@media (prefers-reduced-motion: reduce){
+  .content-ghost.swap-out-fwd,.content-ghost.swap-out-back,
+  #inner.swap-in-fwd,#inner.swap-in-back{animation:none!important}
 }
 #inner.jump,#inner.jump .row{transition:none!important}
 h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}

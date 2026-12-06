@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""搜索结果 / 返回主页的内容区过渡回归。
+"""搜索结果 / 返回主页的内容区 push-pop 回归。
 
 断言：
-1. 点「搜索」后，旧主页先留在 .content-ghost，#inner 从 0 淡入；
-2. 点右上角 U 形返回后，旧结果先留在 .content-ghost，主页重新淡入；
-3. 动画结束后残影必须移除，不能挡焦点/点击。
+1. 点「搜索」后，旧主页作为 .content-ghost 快速退场；#inner 延迟 60ms，
+   从右侧 2.6% 处推进来，动画名为 contentInFwd；
+2. 点右上角 U 形返回后，旧搜索页向右退出；主页从左侧 -2.6% 推进来，
+   动画名为 contentInBack，返回键/房子图标走 handoff；
+3. 旧层 60ms 后必须退干净，不能和新列表同时可见；
+4. 动画结束后残影和 swap 类都移除，不能挡焦点/点击。
 """
 import os
 import time
@@ -31,46 +34,106 @@ def main():
         })
         return out.get("result", {}).get("result", {}).get("value")
 
-    # 资源由服务端注入内容 hash；只确认 app.js / style.css 已加载
+    def rv_async(expr):
+        out = c.cmd("Runtime.evaluate", {
+            "expression": "(async function(){var d=document.getElementById('appFrame').contentDocument;" + expr + "})()",
+            "awaitPromise": True,
+            "returnByValue": True,
+        })
+        return out.get("result", {}).get("result", {}).get("value")
+
     ver = rv("return {js:!!d.querySelector('script[src*=\"/app.js?v=\"]'),css:!!d.querySelector('link[href*=\"/style.css?v=\"]')};")
     assert ver["js"] and ver["css"], ver
 
-    # 打开搜索并执行
-    rv("d.querySelector('#tabs .tab[data-tab=\\\"2\\\"]').click();d.getElementById('q').value='李荣浩';d.getElementById('qgo').click();return 1;")
-    state = None
-    for _ in range(100):
-        state = rv("return {stack:!!d.querySelector('#inner .stack'),op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost')};")
-        if state and state["stack"]:
-            break
-        time.sleep(0.02)
-    assert state and state["stack"], state
-    assert state["ghost"] is True, state
-    assert state["op"] < 0.05, state
-    time.sleep(0.10)
-    mid = rv("return {op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost')};")
-    assert mid["ghost"] is True and 0.05 < mid["op"] < 1, mid
+    # 打开搜索并执行；结果进 DOM 后的下一帧取快照，保证动画刚开始
+    start = rv_async("""
+      d.querySelector('#tabs .tab[data-tab="2"]').click();
+      await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
+      var openHandoff=d.getElementById('tab-home').className;
+      d.getElementById('q').value='李荣浩';
+      d.getElementById('qgo').click();
+      await new Promise(function(res){
+        function poll(){
+          if (d.querySelector('#inner .stack')) return res();
+          requestAnimationFrame(poll);
+        }
+        requestAnimationFrame(poll);
+      });
+      await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
+      var i=d.getElementById('inner'), g=d.querySelector('#scroller .content-ghost');
+      return {
+        cls:i.className,
+        anim:getComputedStyle(i).animationName,
+        op:+getComputedStyle(i).opacity,
+        tr:getComputedStyle(i).translate,
+        ghost:!!g,
+        ghostAnim:g?getComputedStyle(g).animationName:null,
+        ghostOp:g?+getComputedStyle(g).opacity:null,
+        openHandoff:openHandoff
+      };
+    """)
+    assert start["ghost"] is True, start
+    assert start["ghostAnim"] == "contentOutFwd", start
+    assert start["anim"] == "contentInFwd", start
+    assert start["op"] < 0.08, start
+    assert start["tr"] != "none" and not start["tr"].startswith("-"), start
+    assert "handoff" in start["openHandoff"], start
     c.shot("search-transition-in")
 
-    time.sleep(0.45)
-    done = rv("return {op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost'),text:d.getElementById('inner').innerText.slice(0,20)};")
-    assert done["ghost"] is False and done["op"] > 0.99, done
-    assert "李荣浩" in done["text"], done
+    # 60ms 后旧层已经退干净，新层开始推进；不许再出现两张列表同时可见
+    mid = rv_async("""
+      await new Promise(function(res){ setTimeout(res, 120); });
+      var i=d.getElementById('inner'), g=d.querySelector('#scroller .content-ghost');
+      return {op:+getComputedStyle(i).opacity,tr:getComputedStyle(i).translate,
+              ghost:!!g,ghostOp:g?+getComputedStyle(g).opacity:null};
+    """)
+    assert mid["op"] > 0.08, mid
+    if mid["ghost"]:
+        assert mid["ghostOp"] < 0.03, mid
     c.shot("search-transition-result")
+    time.sleep(0.55)
 
-    # 点右上角 U 形返回
-    rv("d.getElementById('tab-home').click();return 1;")
-    time.sleep(0.05)
-    back = rv("return {op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost'),text:d.getElementById('inner').innerText.slice(0,20)};")
-    assert back["ghost"] is True and back["op"] < 1, back
+    done = rv("return {op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost'),cls:d.getElementById('inner').className,text:d.getElementById('inner').innerText.slice(0,20),handoff:d.getElementById('tab-home').className};")
+    assert done["ghost"] is False and done["op"] > 0.99, done
+    assert not any(x in done["cls"] for x in ("swap-in-fwd", "swap-in-back")), done
+    assert "李荣浩" in done["text"], done
+
+    # 点右上角 U 形返回：旧结果向右退出，主页从左侧推进
+    back = rv_async("""
+      d.getElementById('tab-home').click();
+      await new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); });
+      var i=d.getElementById('inner'), g=d.querySelector('#scroller .content-ghost');
+      return {cls:i.className,anim:getComputedStyle(i).animationName,
+              op:+getComputedStyle(i).opacity,tr:getComputedStyle(i).translate,
+              ghost:!!g,ghostAnim:g?getComputedStyle(g).animationName:null,
+              handoff:d.getElementById('tab-home').className};
+    """)
+    assert back["ghost"] is True, back
+    assert back["ghostAnim"] == "contentOutBack", back
+    assert back["anim"] == "contentInBack", back
+    assert back["op"] < 0.08, back
+    assert back["tr"].startswith("-"), back
+    assert "handoff" in back["handoff"], back
     c.shot("search-transition-back")
 
-    time.sleep(0.45)
-    back_done = rv("return {op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost'),text:d.getElementById('inner').innerText.slice(0,20),bar:d.getElementById('searchbar').className};")
+    back_mid = rv_async("""
+      await new Promise(function(res){ setTimeout(res, 120); });
+      var i=d.getElementById('inner'), g=d.querySelector('#scroller .content-ghost');
+      return {op:+getComputedStyle(i).opacity,ghost:!!g,ghostOp:g?+getComputedStyle(g).opacity:null};
+    """)
+    assert back_mid["op"] > 0.08, back_mid
+    if back_mid["ghost"]:
+        assert back_mid["ghostOp"] < 0.03, back_mid
+
+    time.sleep(0.4)
+    back_done = rv("return {op:+getComputedStyle(d.getElementById('inner')).opacity,ghost:!!d.querySelector('#scroller .content-ghost'),text:d.getElementById('inner').innerText.slice(0,20),bar:d.getElementById('searchbar').className,back:d.getElementById('tab-home').classList.contains('is-back'),handoff:d.getElementById('tab-home').className};")
     assert back_done["ghost"] is False and back_done["op"] > 0.99, back_done
     assert "推荐歌单" in back_done["text"], back_done
+    assert back_done["back"] is False, back_done
+    assert "handoff" not in back_done["handoff"], back_done
     c.shot("search-transition-home")
 
-    print("PASS search transition: in/out crossfade + cleanup")
+    print("PASS search transition: push in / pop back, no overlap, cleanup")
     print("shots: test-script/shots/search-transition-{in,result,back,home}.png")
 
 
