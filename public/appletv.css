@@ -380,7 +380,8 @@ body.naked #foot{display:none}
 
 /* ===================== 详情层 ===================== */
 #detail{
-  position:absolute;inset:0;z-index:90;display:block;overflow:hidden;
+  position:fixed;inset:0;z-index:90;display:block;overflow:hidden;isolation:isolate;
+  width:100vw;height:100vh;
   background:#000;
   opacity:0;visibility:hidden;pointer-events:none;
   transform:translateX(2.6%);
@@ -476,14 +477,16 @@ body.naked #foot{display:none}
 /* 返回键按 Apple Music 同一套标准：44×30dp 玻璃胶囊 + U 形回转箭头，
    不是 2.6vw 的 X 圆钮；右上角位置和音乐页 #backBtn 对齐。 */
 #detail .close{
-  position:absolute;top:calc(var(--u)*26);right:calc(var(--u)*47);
-  z-index:20;width:calc(var(--u)*44);height:calc(var(--u)*30);border-radius:calc(var(--u)*15);
+  position:fixed;top:calc(var(--u)*26);right:calc(var(--u)*47);
+  z-index:90;width:calc(var(--u)*44);height:calc(var(--u)*30);border-radius:calc(var(--u)*15);
   display:grid;place-items:center;color:#fff;cursor:pointer;
+  opacity:1;visibility:visible;pointer-events:auto;
   background:rgba(255,255,255,.11);
   border:1px solid rgba(255,255,255,.18);
   box-shadow:0 8px 24px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.16);
   -webkit-backdrop-filter:blur(22px) saturate(180%);
   backdrop-filter:blur(22px) saturate(180%);
+  transform:translateZ(0);
   transition:background var(--dur-focus),color var(--dur-focus),
     transform var(--dur-focus) var(--ease-focus);
 }

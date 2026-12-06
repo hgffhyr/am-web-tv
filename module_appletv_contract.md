@@ -214,6 +214,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-06 当前（资料库详情全屏定位 / 返回键不再消失）
+  - `#detail` 改 `position:fixed` + `100vw/100vh` + `isolation:isolate`，详情层始终按视口铺满，不再受进入分区/父级滚动影响。
+  - `#detail .close` 改 `position:fixed`、`z-index:90`，显式 `opacity/visibility/pointer-events` 与 `translateZ(0)`；从资料库货架进入详情时返回键也固定在右上角，和主页「更多信息」入口一致。
+  - `public/appletv.html` 资源升 `appletv.css?v=12`、`appletv.js?v=12`，避免 WebView2 继续命中旧样式。
+  - 1920×988 复现：主页货架与资料库货架的 `#detail` / `.dhero` / `.dtitle` / `.dposter` / `.close` 盒尺寸一致；资料库入口 `body.naked` 不再影响详情层定位。
 - 2026-12-06 当前（Hero 更多信息进出过渡）
   - 「更多信息」详情改为不透明整层从右 100% 滑入，返回滑出；不做交叉淡化，消除两套文字重影
   - 首页 `#scroll` 同步 -1.4% 视差让位，关闭回 0；只对 Hero 入口生效，货架/搜索入口仍走 2.6% 轻推

@@ -666,3 +666,22 @@
 - 实测（真实 8787 WebView2，强制 reload iframe）：5 排、76 图 73 成功；剩余 2 张空 src 占位 + 1 张未打开的详情封面，主页封面全部正常。
 - 证据：`test-script/shots/music-home-live.png`。
 - 提交：`feat(music): 修复隐藏 iframe 封面不加载`（本地分支 `feature/music-home-boot`）。
+
+## 2026-12-06 当前 启动进度对齐 TV / 资料库详情返回键
+- 用户要求：音乐启动屏像 TV 一样首次从半格、再进从九成起跑，主页同步淡入，不等进度走满；Aerial 回 Windows 同节奏；修 TV 返回主页闪一帧音乐；资料库详情布局与返回键对齐主页入口。
+- 先确认基线：`feature/music-home-boot` HEAD `ac52ce4`，父 `397a18b`，工作区已跟踪文件干净，未对 `appletv.*` 做启动节奏改动；本轮没有回退代码，只在该基线上继续。
+- `public/home.html`：
+  - `#musicBoot` 增加 `.first` / `.again`：首次 `mbFillFirst .62s` 从 50%，再次 `mbFillAgain .34s` 从 90%；启动屏直接盖满，不再从桌面透明度渐入；首次 0.36s、再次 0.28s 开始收尾，0.3s 后移除；`musicBootCancel()`、`musicBootFinish()` 同步清 `.first/.again`。
+  - `openMusic()` 用 `musicBootStart(!first)` 标记首次/驻留重进；重进时 `appHostShow()` 同时淡入主页，不再固定等 2.2s。
+  - `#winBoot` 同样增加 `.first/.again`：首次 50%/540ms，再次 90%/230ms 后调 `/json/minimize`；`prefers-reduced-motion` 300ms。
+  - `openTool()` 打开 TV 等工具页时把 `#appFrame` 设 `visibility:hidden`，`backHome()` 再兜一次，`openMusic()` 恢复；工具页 240ms 先拆时不会再露出音乐主页。
+- `public/appletv.css` / `appletv.html`：资料库详情 `#detail` 改 `position:fixed;100vw/100vh;isolation:isolate`；返回键 `.close` 改 `position:fixed;z-index:90` 并显式可见、`translateZ(0)`；资源升 `v=12`。
+- 自测（9333 无头 Edge，8787）：
+  - 音乐首次 30ms 宽 50.0%、580ms 已 `out`；再进 40ms 宽 92.5%、280ms 起淡出；`#appHost.on` 为 true。
+  - Windows 首次 90ms 宽 59.6%、再次 97.9%，mock `/json/minimize` 调用 1/2 次。
+  - TV 打开后与返回 260ms 时 `#appFrame` 均为 `hidden`；再开音乐恢复 `visible`；页面异常 0。
+  - 1920×988 复现主页货架 vs 资料库货架详情：`#detail`、`.dhero`、标题、海报、返回键盒尺寸一致；`#detail .close` SVG 正常绘制。
+- 证据：`test-script/shots/rhythm-music-first-50.png`、`rhythm-music-again-90.png`、`rhythm-win-first-50.png`、`rhythm-tv-return-260.png`、`lib1920-carddetail.png`。
+- 云端推送：`git push github feature/music-home-boot` 失败，`fatal: unable to access ... Empty reply from server`；`git ls-remote github` 同样失败，当前提交仅在本地，待网络/凭据恢复后重推。
+
+
