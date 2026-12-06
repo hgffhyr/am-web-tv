@@ -328,6 +328,10 @@
     row.scrollTo({ left: target, behavior: "smooth" });
     syncRailNav(row);
   }
+  railsEl.addEventListener("mousedown", (e) => {
+    /* 胶囊只负责滚动，不抢卡片焦点；否则点完再按 Enter 会误触按钮 */
+    if (e.target.closest && e.target.closest(".rail-nav .navCap")) e.preventDefault();
+  });
   railsEl.addEventListener("click", (e) => {
     const btn = e.target.closest && e.target.closest(".rail-nav .navCap");
     if (!btn) return;

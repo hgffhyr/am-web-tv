@@ -160,9 +160,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 20. 货架左右胶囊（2026-12-06 补）：
    - 每个有标题的货架（继续观看 / 电影 / 剧集 / 我的待播）标题行改为 `.rail-head`：左侧原有 `<h2>`，右侧 102×30px 的 `.rail-nav`；没有标题的第二排 `.rail.cont` 不重复放按钮，避免破坏两排连续布局。
    - `.rail-nav` 内两个 `.navCap` 完全复用 Music `44×30 / 圆角 15 / 18px chevron` 标准：默认 `rgba(255,255,255,.1)` + 1px 内描边，hover 白底 `#17171a` 并 `scale(1.06)`，active `scale(.94)`，`:disabled` 0.38 透明度；胶囊组右边缘对齐货架内容右缘（`padding-right:3.6vw`，1920 下 x≈1749–1851）。
-   - 点击只对**当前 `.row`** 执行 `scrollTo({behavior:"smooth"})`，步进 `max(320, clientWidth*0.8)`，不移动 `F` 焦点、不改变选中卡片、不触发卡片详情；首尾位置同步 disabled，滚动/窗口 resize 时重新计算。
+   - 点按 `mousedown` 会 `preventDefault`，按钮不抢卡片焦点；点击只对**当前 `.row`** 执行 `scrollTo({behavior:"smooth"})`，步进 `max(320, clientWidth*0.8)`，不移动 `F` 焦点、不改变选中卡片、不触发卡片详情；首尾位置同步 disabled，滚动/窗口 resize 时重新计算。
    - `buildRails()` 生成按钮；`railsEl` 上做一次点击/滚动事件代理；只有 `scrollWidth - clientWidth > 2` 的标题货架显示胶囊，不溢出时 `[hidden]` 完全收起。
-   - `public/appletv.html` 资源升到 `appletv.css?v=6` / `appletv.js?v=3`；证据 `test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`，脚本 `test-script/atv-rail-nav-check.py`。
+   - `public/appletv.html` 资源升到 `appletv.css?v=6` / `appletv.js?v=4`；证据 `test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`，脚本 `test-script/atv-rail-nav-check.py`。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -192,7 +192,8 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 - 2026-12-06 当前（货架左右胶囊）
   - 有标题货架右上角新增 Music 同款左右胶囊（44×30、15 圆角、18px chevron），右侧对齐货架内容右缘；1920 下组盒 `[1749,y,102,30]`
   - 点击只平滑滚动当前 `.row`，步进 80% 视口，首尾同步 disabled；滚动/窗口 resize 更新；不移动焦点、不触发卡片
-  - 无标题第二排不加按钮；不溢出时胶囊 `[hidden]` 收起；资源升 `appletv.css?v=6`、`appletv.js?v=3`
+  - `mousedown` 对胶囊 `preventDefault`，点完不抢卡片焦点；JS 查询升 `?v=4`
+  - 无标题第二排不加按钮；不溢出时胶囊 `[hidden]` 收起；资源升 `appletv.css?v=6`、`appletv.js?v=4`
   - 证据：`test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`；`atv-rail-nav-check.py` 通过 44×30/箭头 18px/右滚到 max/左滚回 0
 - 2026-12-06 当前（顶栏整体下移）
   - `#nav` 内容盒加 `padding-top:1.4vh`，品牌 / tab / 主页键整体下移约 7-8px；高度不变，背景仍从顶部铺满

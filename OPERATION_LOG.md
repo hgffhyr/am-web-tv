@@ -609,3 +609,4 @@
 - `public/appletv.html` 资源升 `appletv.css?v=6`、`appletv.js?v=3`；新增 `test-script/atv-rail-nav-check.py` 通过，`atv-transition-check.py` 继续通过。
 - 证据：`test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`。
 - 提交：`d6eb2da feat(appletv): 货架增加左右滚动胶囊`；`git push github feature/apple-tv` 70s 无响应，已停止，仍仅本地。
+- 追加：`mousedown` 对胶囊 `preventDefault`，点箭头不抢卡片焦点；`appletv.js?v=3 → 4`。测试继续通过。
