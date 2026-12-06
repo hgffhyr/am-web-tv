@@ -20,7 +20,7 @@ print("hero after hover:", c.ev("getComputedStyle(document.getElementById('hero'
 
 geo = c.ev("""(function(){
   function y(sel){var e=document.querySelector(sel);return e?+e.getBoundingClientRect().y.toFixed(1):null}
-  return JSON.stringify({clock:y('#clock'),status:y('#status'),time:y('#time')})
+  return JSON.stringify({clock:y('#clock'),weather:y('#weather'),status:y('#status'),time:y('#time')})
 })()""")
 print("top:", geo)
 time.sleep(0.3)

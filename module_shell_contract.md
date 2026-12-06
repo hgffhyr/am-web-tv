@@ -93,7 +93,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 ## 7. 版本记录
 - 2026-12-06 当前（主屏去掉 Top Shelf 弹出 + 顶部对齐）
   - `public/home.html` 的 `#hero` 改为 `display:none`，删除鼠标 hover / mouseleave / 初始化对 Top Shelf 的显示逻辑；鼠标移到磁贴不再弹图标、标题和「点击打开」，键盘焦点仍可正常切磁贴，但不再显示这块。
-  - `#clock` 从 `top:38u + padding:9u 0` 改为 `top:30u + padding:0`，与 `#status` 的 `top:30u` 对齐；1920×1080 实测 `#clock`/`#time`/`#status` 顶部均为 y=60。
+  - `#clock` 从 `top:38u + padding:9u 0` 改为 `top:30u + padding:0`，并将 `align-items` 改为 `flex-start`，让时钟、天气、右上状态图标一起顶部对齐；1920×1080 实测 `#clock`/`#time`/`#weather`/`#status` 顶部均为 y=60。
   - 实测：1920×1080 页面 `#hero display=none`；鼠标移到 Apple Music 磁贴后仍为 `none`；截图无红色框内元素。
   - 证据：`test-script/shots/home-topbar-clean.png`；回归脚本 `test-script/home-topbar-check.py`。
 - 2026-12-06 当前（手机壁纸长按删除）

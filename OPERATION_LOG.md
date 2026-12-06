@@ -971,6 +971,6 @@
 ## 2026-12-06 当前 主屏去掉 Top Shelf 弹出 + 顶部对齐
 - `public/home.html`：`#hero` 改为 `display:none`；删除鼠标 hover / mouseleave / 初始化对 Top Shelf 的显示调用，鼠标移到磁贴不再弹大图标、标题和“点击打开”。
 - 键盘焦点逻辑保留，磁贴仍可正常切换和打开；隐藏的 `#hero` 不再参与界面显示。
-- `#clock` 改为 `top:30u; padding:0`，与 `#status` 的 `top:30u` 对齐；1920×1080 实测 clock/time/status 顶部都是 60px。
+- `#clock` 改为 `top:30u; padding:0`，与 `#status` 的 `top:30u` 对齐；再设 `align-items:flex-start`，让时钟、天气、右上状态图标一起顶部对齐。1920×1080 实测 clock/time/weather/status 顶部都是 60px。
 - 测试：无头 Edge 1920×1080，`#hero display:none`；鼠标移到磁贴后仍 none；截图 `test-script/shots/home-topbar-clean.png`；脚本 `test-script/home-topbar-check.py`。
 - 安装版 `public/home.html` 已同步。
