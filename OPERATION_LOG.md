@@ -590,3 +590,12 @@
 - 实测（9333 无头 Edge，1920×1080）：返回键盒 `[1738,52,88,60]`、圆角 30px、两条 path、svg 34px；hover 背景纯白、图标 `#17171a`；`atv-transition-check.py` 通过。
 - 证据：`test-script/shots/atv-back-music-style.png`。
 - 提交：`e0a80af fix(appletv): 详情返回键改为 Music 标准`；云端推送仍受网络限制。
+
+## 2026-12-06 当前 Apple TV 顶栏整体下移
+- 用户圈出顶部品牌 + 三个 tab + 右侧主页键，要求最上层栏目整体向下移动一点。
+- `public/appletv.css` 的 `#nav` 高度保持 `7.4vh`，内边距从 `0 3.2vw` 改为 `1.4vh 3.2vw 0`；品牌、tab、主页键随 flex 居中整体下移约 7-8px，背景渐变仍从 y=0 铺满。
+- 不改 `#nav` 的 `transform`，避免和 `.dim` 的 `translateY(-8px)` 冲突；Hero 起点不变。
+- 实测（9333 无头 Edge，1920×1080）：`#nav` 80px、`padding-top=15.12px`、品牌 y=31、tab y=26、主页键 y=25。
+- `public/appletv.html`：`appletv.css?v=4 → 5`。
+- 证据：`test-script/shots/atv-nav-down.png`；`atv-transition-check.py` 增加顶栏偏移断言并通过。
+- 提交：待提交；云端推送仍受网络限制。

@@ -38,6 +38,16 @@ def main():
             pass
     assert ready, "Apple TV 首页未就绪"
 
+    # 顶栏整体下移：1920×1080 下 #nav 内容盒增加 1.4vh（15.12px）上内边距
+    nav = c.ev("""(()=>{const n=document.getElementById('nav'),b=n.querySelector('.brand'),
+      h=document.getElementById('navHome');return {
+        pad:getComputedStyle(n).paddingTop,
+        brand:Math.round(b.getBoundingClientRect().y),
+        home:Math.round(h.getBoundingClientRect().y)}})()""")
+    assert nav["pad"] == "15.12px", nav
+    assert nav["brand"] >= 30 and nav["home"] >= 24, nav
+    c.shot("atv-nav-down")
+
     def ev(expr):
         return c.ev(expr)
 
