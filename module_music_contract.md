@@ -5,11 +5,12 @@
 
 ## 1. 模块名称 / 分支 / 负责
 - 模块：音乐 App（Apple Music 风格播放器）
-- 分支：`feature/apple-tv`（当前集成分支；音乐改动来自 `feature/music-card-remove`，合并后回 `main`）
-- 负责：音乐页的播放、队列、歌词、上次播放记忆、网格磁贴交互
+- 分支：`feature/music-home-boot`（从当前集成分支 `feature/apple-tv` 拉出；本次只修音乐首页数据链路，验收后合并回 `main`）
+- 负责：音乐页的播放、队列、歌词、上次播放记忆、网格磁贴交互、**首页数据加载/缓存**
 
 ## 2. 职责范围
 - 负责文件：`public/app.js`、`public/index.html`（音乐页外壳）、`public/style.css` 中 `.m*` / `#p-*` 段
+- 本次跨模块改动：`server.js` 的网易云数据层（`getJSON` / `nm` / `nmHome` / `/json/home` 预热、登录/退出清理），登记为第 3.1 节
 - 只读：`server.js` 的其它路由、`public/home.html`（Aerial 桌面的音乐磁贴只做入口）
 - 跨模块改动：`server.js` 新增 `/json/now-playing` 两条路由 + `data/now-playing.json`，属于本模块的数据接口，已在第 3 节登记
 
@@ -23,6 +24,18 @@
 - 落盘：`data/now-playing.json`，进程重启自动读回
 - 调用方：`public/app.js` 的 `saveLast()` 每次切歌后写；`restoreLast()` 启动时读
 
+## 3.1 首页数据（`/json/home`，2026-12-06 补）
+| 方法 | 路径 | 入参 | 返回 |
+|---|---|---|---|
+| GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,shelves:[],failed?,stale?,error?,cachedAt}` |
+
+- 货架：`rec`（推荐歌单，必须有）、`fresh`（新歌）、`top`（榜单）、`mine`（我的歌单，需登录）、`daily`（每日推荐，需登录）。
+- 服务端来源：`/personalized`、`/personalized/newsong`、`/toplist/detail`、`/user/playlist`、`/recommend/songs`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
+- 可用性门槛：**至少 3 个货架且包含 `rec`**；低于此值返回 `error`，不把半成品按成功缓存。
+- 缓存：组合结果 20s；`nm()` 单接口缓存沿用原 TTL（默认 60s）。登录成功/退出会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
+- 调用方：`public/app.js` 的 `fetchHomeOnce()` / `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
+- 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
+
 ## 4. 页面内变量（`app.js` 作用域内，外部不要直接依赖）
 - `queue`：当前播放队列 `[{id, attributes, previewUrl?, stream?}]`
 - `qi`：当前索引
@@ -30,9 +43,12 @@
 - `saveLast(force)` / `applyLast(raw)` / `restoreLast()`：记录与恢复
 
 ## 5. 依赖
+- 依赖 `server.js` 的 `/json/home` 取首页货架（§3.1）
 - 依赖 `server.js` 的 `/json/preview?id=` 取音源
 - 依赖 `server.js` 的 `/json/nm/state` 判断登录
+- 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/personalized/newsong`、`/toplist/detail`、`/user/playlist`、`/recommend/songs`、`/top/playlist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -256,7 +272,35 @@
 - 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`；脚本 `test-script/search-transition-check.py`。
 - 不改变独立搜索页 `#s-page` 的 `pushIn` / `pushOut`（§6.4）；本次只处理主音乐页内联搜索结果。
 
+## 6.29 首页偶发空数据 / API 提速（2026-12-06 补）
+- 症状：概率进入音乐（网易云数据源）时主页空白；有时只出 1 排残货。
+- 根因（四处叠加）：
+  1. `nm()` 每次请求都拼 `timestamp=Date.now()`，`getJSON` 以完整 URL 做缓存键，60s 单接口缓存**从未命中**，首页每次进来都重新打 5 个上游接口；
+  2. 首页原实现先串行等 `/user/account`，再并发 4 个货架；API 3000 冷启动时前几秒全部 `fetch failed`；
+  3. 失败被 `catch(() => ({}))` 吞掉，返回 `shelves: []` 仍是 HTTP 200；前端把 `#loading` 隐藏并渲染 0 排，看起来就是「主页无数据」；
+  4. 没有超时、没有并发合并，接口卡住时请求会一直挂着；半成品（1 排）还会被当成成功缓存。
+- 服务端修复（`server.js`）：
+  - `getJSON()`：通用超时 15s，网易云 5s；同 `cacheKey` 的并发请求合并为一个 Promise；缓存上限 500 条；返回体不合法/超时不会写缓存。
+  - `nm()`：缓存键去掉 `timestamp` 和 `cookie`；实时接口（`ttl=0`）仍带时间戳绕服务端缓存；`ECONNREFUSED/ECONNRESET/timeout/5xx` 退避 260ms 重试 1 次。
+  - `nmHome()`：账号与公共货架并行；`Promise.allSettled` 保留成功货架；推荐失败用 `/top/playlist` 兜底；组合结果缓存 20s + singleflight；仅「≥3 排且含 rec」算成功；失败时回退 10 分钟内的上次成功结果；`shelves: []` 才返回 `error`。
+  - 预热：服务启动 800ms、4s 各预热一次首页（页面启动动画约 2.68s，进来时通常已命中缓存）。
+  - 登录成功/退出：清 `cache`、`nmUid`、首页缓存、上次成功结果，避免换号后串数据。
+- 前端修复（`public/app.js`）：
+  - `/json/nm/state` 与 `/json/home` 并行，不再先等登录态往返。
+  - `fetchHomeOnce()` 单次 12s 上限；首页不足 3 排或缺 `rec` 视为「不完整」，继续重试。
+  - `loadHomeStable()` 立即请求 + 2 次退避重试；仍失败保持「正在连接网易云…」并在后台每 4s 补拉，最多 15 次；后台成功后再隐藏 loading、渲染货架、发 `am-ready`，不再把空白当成功。
+- 实测（`AM_PORT=8799`，真实网易云 API）：冷请求约 400ms 量级；预热后 `/json/home` **2–16ms**；`music-home-api-check.js` 10 项全过（API 全挂快速失败、恢复出 5 排、缓存不再打上游、5 并发只构建 1 次、推荐失败兜底）。
+- 延迟恢复实测（`music-home-late-api-check.py`）：页面打开时 mock API 未启动，2s 后才起；页面先保持 loading，随后自动补拉到 5 排，约 1.6s 完成恢复，无未捕获异常。
+- 版本：`app.js?v=97`（`index.html`）；证据：`test-script/shots/music-home-boot.png`、`music-home-late-api.png`；脚本：`test-script/music-home-api-check.js`、`music-home-boot-check.py`、`music-home-late-api-check.py`。
+- 风险/边界：首页「我的歌单」最多延迟 20s 更新；登录/退出已主动清缓存。`getJSON` 的 15s 通用超时对 Apple 数据源生效，网易云单独 5s；若上游持续 5xx，首页会回退上次成功结果或保持 loading 并后台重试，不会渲染空货架。
+
 ## 7. 版本记录
+- 2026-12-06 当前（首页偶发空数据 / API 提速）
+  - `nm()` 缓存键去掉时间戳，单接口缓存真正命中；首页账号与货架并行、20s 组合缓存 + singleflight + 5s 超时 + 失败兜底
+  - 首页不足 3 排不再当成功；前端并行取登录态与首页，3 次重试后后台 4s 补拉，空白不再出现
+  - 版本 `app.js?v=97`；脚本 `music-home-api-check.js`、`music-home-boot-check.py`、`music-home-late-api-check.py`
+  - 证据：`music-home-boot.png`、`music-home-late-api.png`
+
 - 2026-12-06 当前（搜索/返回改为 push-pop）
   - 首版交叉淡化会在新旧列表间产生重影，改为旧层 60ms 退出、新层延迟 60ms 从 ±2.6% 推进；返回方向镜像
   - 顶部房子 ↔ U 形返回图标复用 `.tab.handoff`；版本 `app.js?v=96`、`style.css?v=75`

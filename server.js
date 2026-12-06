@@ -617,16 +617,57 @@ function lanAddress() {
 }
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36";
-const cache = new Map();                            // url -> {at, body}
+const cache = new Map();                            // cacheKey -> {at, body}
+const inflight = new Map();                         // cacheKey -> Promise，合并同一资源的并发请求
+const FETCH_TIMEOUT = 15 * 1000;                    // 通用上游请求上限（Apple / 歌词等）
+const NM_FETCH_TIMEOUT = 5000;                      // 本机网易云代理，正常应远低于 5s
 
-async function getJSON(url, ttl = 10 * 60 * 1000, extraHeaders) {
-  const hit = cache.get(url);
-  if (hit && Date.now() - hit.at < ttl) return hit.body;
-  const res = await fetch(url, { headers: Object.assign({ "user-agent": UA, accept: "application/json" }, extraHeaders || {}) });
-  if (!res.ok) throw new Error("HTTP " + res.status + " " + url);
-  const body = await res.json();
-  cache.set(url, { at: Date.now(), body });
-  return body;
+function cachePut(key, body) {
+  /* 简单上限：超过 500 条先清最旧的一半，防止长期运行内存只涨不降 */
+  if (cache.size >= 500) {
+    const drop = Math.ceil(cache.size / 2);
+    let n = 0;
+    for (const k of cache.keys()) { cache.delete(k); if (++n >= drop) break; }
+  }
+  cache.set(key, { at: Date.now(), body });
+}
+
+async function getJSON(url, ttl = 10 * 60 * 1000, extraHeaders, cacheKey, timeout = FETCH_TIMEOUT) {
+  const key = cacheKey || url;
+  if (ttl > 0) {
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < ttl) return hit.body;
+    const running = inflight.get(key);
+    if (running) return running;
+  }
+
+  const task = (async () => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeout);
+    try {
+      const res = await fetch(url, {
+        headers: Object.assign({ "user-agent": UA, accept: "application/json" }, extraHeaders || {}),
+        signal: ctl.signal
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status + " " + url);
+      return await res.json();
+    } catch (e) {
+      if (e && e.name === "AbortError") throw new Error("timeout after " + timeout + "ms " + url);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  if (ttl <= 0) return task;
+  inflight.set(key, task);
+  try {
+    const body = await task;
+    cachePut(key, body);
+    return body;
+  } finally {
+    inflight.delete(key);
+  }
 }
 
 /* ---------------- 归一化：统一成 Apple Music API 的 album/song 资源形状 ---------------- */
@@ -685,15 +726,35 @@ async function nm(p, params = {}, ttl = 60 * 1000) {
   const q = new URLSearchParams();
   Object.keys(params).forEach(k => { if (params[k] !== undefined && params[k] !== "") q.set(k, params[k]); });
   if (NM_COOKIE) q.set("cookie", NM_COOKIE);
-  // 时间戳绕过服务端缓存，登录态切换后立刻生效
-  q.set("timestamp", Date.now());
-  const body = await getJSON(`${NM_BASE}${p}?${q}`, ttl);
-  if (body && body.code && body.code !== 200) {
-    const e = new Error(body.message || body.msg || "netease " + body.code);
-    e.code = body.code;
-    throw e;
+  /* 时间戳只用于绕过网易服务端缓存（ttl=0 的实时接口）。
+     ttl>0 的接口以前也带时间戳，导致本机 cache 的 URL 每次都不同、
+     60s 缓存从未命中，首页每次进来都重新打 5 个上游接口。 */
+  if (ttl <= 0) q.set("timestamp", Date.now());
+  const keyQ = new URLSearchParams(q);
+  keyQ.delete("timestamp");
+  keyQ.delete("cookie");
+  const cacheKey = NM_BASE + p + "?" + keyQ.toString();
+
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const body = await getJSON(`${NM_BASE}${p}?${q}`, ttl, null, cacheKey, NM_FETCH_TIMEOUT);
+      if (body && body.code && body.code !== 200) {
+        const e = new Error(body.message || body.msg || "netease " + body.code);
+        e.code = body.code;
+        throw e;
+      }
+      return body;
+    } catch (e) {
+      lastErr = e;
+      const msg = String((e && e.message) || e);
+      const transient = /timeout|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|fetch failed|socket hang up|HTTP 5\d\d/i.test(msg);
+      if (!transient || attempt === 1) throw e;
+      /* API 3000 冷启动/短暂抖动：退避后重试，避免首页直接变成空货架 */
+      await new Promise(r => setTimeout(r, 260));
+    }
   }
-  return body;
+  throw lastErr;
 }
 
 const nmPic = u => (u || "").replace(/^http:/, "https:");
@@ -730,23 +791,51 @@ function nmSongCard(s0, i) {
   };
 }
 
-/* 首页：推荐歌单 / 新歌 / 榜单 / 我的歌单 / 每日推荐 */
-async function nmHome() {
-  let uid = 0;
-  if (NM_COOKIE) {
-    try { const acc = await nm("/user/account", {}, 30 * 1000); uid = (acc.profile || {}).userId || (acc.account || {}).id || 0; } catch (e) {}
-  }
+/* 首页：推荐歌单 / 新歌 / 榜单 / 我的歌单 / 每日推荐
+   1) 组合结果短缓存 20s，重复进入/并发请求不再重复打网易云；
+   2) 首次构建时账号与公共货架并行，只有「我的歌单」依赖 uid；
+   3) 任一货架失败不清空整页，保留其他货架，并用热歌榜兜底推荐；
+   4) 失败时回退到上一次成功结果，避免启动瞬间接口没就绪把主页刷成空白。 */
+const NM_HOME_TTL = 20 * 1000;
+let nmHomeCache = null;       // { at, data }
+let nmHomeLastGood = null;
+let nmHomeLastGoodAt = 0;
+let nmHomeInflight = null;
+
+async function buildNmHome() {
+  const uidP = NM_COOKIE ? nmSelf().catch(() => 0) : Promise.resolve(0);
   const jobs = [
-    nm("/personalized", { limit: 12 }).catch(() => ({})),
-    nm("/personalized/newsong", { limit: 12 }).catch(() => ({})),
-    nm("/toplist/detail").catch(() => ({})),
-    uid ? nm("/user/playlist", { uid, limit: 12 }).catch(() => ({})) : Promise.resolve({}),
-    NM_COOKIE ? nm("/recommend/songs").catch(() => ({})) : Promise.resolve({})
+    nm("/personalized", { limit: 12 }),
+    nm("/personalized/newsong", { limit: 12 }),
+    nm("/toplist/detail"),
+    NM_COOKIE ? nm("/recommend/songs") : Promise.resolve({})
   ];
-  const [rec, fresh, tops, mine, daily] = await Promise.all(jobs);
+  const [recS, freshS, topsS, dailyS, uidS] = await Promise.allSettled([...jobs, uidP]);
+  const val = r => (r.status === "fulfilled" ? (r.value || {}) : {});
+  const uid = val(uidS) || 0;
+  const rec = val(recS), fresh = val(freshS), tops = val(topsS), daily = val(dailyS);
+  const names = ["personalized", "newsong", "toplist", "daily"];
+  const fails = [recS, freshS, topsS, dailyS]
+    .map((r, i) => r.status === "rejected" ? names[i] + ": " + String(r.reason && r.reason.message || r.reason) : "")
+    .filter(Boolean);
+  let failed = fails.length;
+
+  let mine = {};
+  if (uid) {
+    try { mine = await nm("/user/playlist", { uid, limit: 12 }); }
+    catch (e) { failed++; fails.push("mine: " + String(e.message || e)); }
+  }
+
+  let recItems = (rec.result || []).map(p => nmCard("pl:" + p.id, p.name, "", p.picUrl, (p.playCount ? Math.round(p.playCount / 10000) + " 万次播放" : "")));
+  /* 推荐接口偶发失败时用公共热歌榜兜底，保证首屏至少有一排可点的内容 */
+  if (!recItems.length) {
+    try {
+      const hot = await nm("/top/playlist", { order: "hot", limit: 12, total: true }, 2 * 60 * 1000);
+      recItems = (hot.playlists || []).map(p => nmCard("pl:" + p.id, p.name, "", p.coverImgUrl, (p.playCount ? Math.round(p.playCount / 10000) + " 万次播放" : "")));
+    } catch (e) { failed++; fails.push("hot: " + String(e.message || e)); }
+  }
 
   const shelves = [];
-  const recItems = (rec.result || []).map(p => nmCard("pl:" + p.id, p.name, "", p.picUrl, (p.playCount ? Math.round(p.playCount / 10000) + " 万次播放" : "")));
   if (recItems.length) shelves.push({ id: "rec", title: "推荐歌单", note: "根据你的口味", style: "poster", items: recItems });
 
   const freshRows = (fresh.result || []).map(nmSongCard);
@@ -762,7 +851,35 @@ async function nmHome() {
   const dailyRows = ((daily.data || {}).dailySongs || []).map(nmSongCard);
   if (dailyRows.length) shelves.push({ id: "daily", title: "每日推荐", note: "今天适合听这些", style: "list", items: dailyRows });
 
-  return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, shelves };
+  if (failed) console.log("[nm/home] " + failed + " 个上游接口失败，已保留 " + shelves.length + " 个货架 · " + fails.join(" | "));
+  return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, shelves, failed, cachedAt: Date.now() };
+}
+
+async function nmHome() {
+  if (nmHomeCache && Date.now() - nmHomeCache.at < NM_HOME_TTL) return nmHomeCache.data;
+  if (nmHomeInflight) return nmHomeInflight;
+
+  const p = (async () => {
+    const data = await buildNmHome();
+    /* 只有 3 排以上且包含推荐才算可用；1 排大多是接口刚起时的半成品，
+       不能按成功缓存 20s，否则页面会一直停在残缺首页。 */
+    const usable = data.shelves.length >= 3 && data.shelves.some(s => s.id === "rec");
+    if (usable) {
+      nmHomeCache = { at: Date.now(), data };
+      nmHomeLastGood = data;
+      nmHomeLastGoodAt = Date.now();
+      return data;
+    }
+    if (nmHomeLastGood && Date.now() - nmHomeLastGoodAt < 10 * 60 * 1000) {
+      console.log("[nm/home] 本次仅 " + data.shelves.length + " 个货架，回退上次成功结果");
+      return Object.assign({}, nmHomeLastGood, { stale: true, cachedAt: Date.now() });
+    }
+    return Object.assign({}, data, { error: "网易云接口暂时不可用" });
+  })();
+
+  nmHomeInflight = p;
+  p.finally(() => { if (nmHomeInflight === p) nmHomeInflight = null; }).catch(() => {});
+  return p;
 }
 
 async function nmSearch(term, limit = 30) {
@@ -1233,6 +1350,10 @@ const server = http.createServer(async (req, res) => {
           NM_COOKIE = ck;
           try { fs.writeFileSync(NM_COOKIE_FILE, ck, "utf8"); } catch (e) {}
           cache.clear();
+          nmUid = 0;
+          nmHomeCache = null;
+          nmHomeLastGood = null;
+          nmHomeLastGoodAt = 0;
         }
         let nick = "";
         try { const d = await nm("/user/account", {}, 0); nick = (d.profile || {}).nickname || ""; } catch (e) {}
@@ -1257,6 +1378,10 @@ const server = http.createServer(async (req, res) => {
       NM_COOKIE = "";
       try { fs.writeFileSync(NM_COOKIE_FILE, "", "utf8"); } catch (e) {}
       cache.clear();
+      nmUid = 0;
+      nmHomeCache = null;
+      nmHomeLastGood = null;
+      nmHomeLastGoodAt = 0;
       return json(res, { ok: true });
     }
 
@@ -1614,6 +1739,7 @@ const server = http.createServer(async (req, res) => {
       res.end(data);
     });
   } catch (e) {
+    console.error("[http] " + (e && e.stack || e));
     json(res, { error: String(e && e.message || e) }, 500);
   }
 });
@@ -1631,4 +1757,13 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`storefront=${SF}  source=${TOKEN ? "api.music.apple.com" : "apple-public"}`);
   /* 预热常驻音量进程，第一次拖音量条也不用等 */
   volDaemonStart();
+  /* 网易云首页预热：页面要 2s 启动动画后才真正进来，先在后台把数据备好；
+     第一次失败（API 3000 还没起）4s 后再试一次，不阻塞网页服务。 */
+  if (SRC === "nm") {
+    const warm = tag => nmHome()
+      .then(d => { if (d.shelves && d.shelves.length) console.log("[nm/home] " + tag + " 预热完成 " + d.shelves.length + " 个货架"); })
+      .catch(e => console.log("[nm/home] " + tag + " 预热失败 " + String(e.message || e)));
+    setTimeout(() => warm("首次"), 800);
+    setTimeout(() => warm("补热"), 4000);
+  }
 });

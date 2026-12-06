@@ -4087,6 +4087,73 @@
     }, 0);
   }, false);
 
+  /* 启动取首页：网易云接口偶发没就绪时，不能把空白当成功。
+     单次 12s 上限 + 3 次重试；仍失败就保持加载态并在后台继续补拉，不渲染空货架。 */
+  function bootSleep(ms) {
+    return new Promise(function (r) { setTimeout(r, ms); });
+  }
+
+  async function fetchHomeOnce() {
+    var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 12000) : null;
+    try {
+      var r = await fetch("/json/home", { cache: "no-store", signal: ctl ? ctl.signal : undefined });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      var d = await r.json();
+      if (d && d.error) throw new Error(d.error);
+      var shelves = (d && d.shelves) || [];
+      /* 最少要 3 排且有推荐；1 排一般是上游刚起时的半成品，继续重试而不是把它当首页 */
+      if (shelves.length < 3 || !shelves.some(function (s) { return s.id === "rec"; })) {
+        throw new Error("首页数据不完整");
+      }
+      return d;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  var homePainted = false;
+  function paintHome(d) {
+    DATA = d;
+    if (homePainted) return;
+    homePainted = true;
+    var ld = $("#loading");
+    if (ld) ld.style.display = "none";
+    renderShelves(DATA.shelves);
+    state.row = 1; state.col = 0;
+    paint();
+    /* 首帧画完再告诉桌面"可以起入场动画了"：两帧 rAF 保证这一帧真的上了屏 */
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        try { if (parent !== window) parent.postMessage("am-ready", "*"); } catch (e) {}
+      });
+    });
+  }
+
+  async function loadHomeStable() {
+    var ld = $("#loading");
+    var lastErr;
+    for (var i = 0; i < 3; i++) {
+      if (i) {
+        if (ld) ld.textContent = "正在连接网易云…";
+        await bootSleep(i * 700);
+      }
+      try {
+        var d = await fetchHomeOnce();
+        paintHome(d);
+        return d;
+      } catch (e) { lastErr = e; }
+    }
+    if (ld) ld.textContent = "网易云连接失败，正在后台重试…";
+    (async function retryLater() {
+      for (var n = 0; n < 15 && !homePainted; n++) {
+        await bootSleep(4000);
+        try { paintHome(await fetchHomeOnce()); return; } catch (e) {}
+      }
+    })();
+    return null;
+  }
+
   /* 启动 */
   (async function boot() {
     fit();
@@ -4114,29 +4181,15 @@
 
     bindPlayerMouse();
 
-    /* 首次进来先问一句有没有登录：没登录就只给扫码，别的一概不给用 */
+    /* 登录态与首页并行：进应用时不用先等一次 /json/nm/state 往返，
+       首页最多 3 次重试，避免 API 3000 刚启动时偶发空数据。 */
+    var homePromise = loadHomeStable();
     try {
       var nmst = await (await fetch("/json/nm/state")).json();
       if (!nmst.loggedIn) gateOpen();   /* 只盖一层门禁，不再 return：关掉门禁后仍能用未登录界面 */
     } catch (e) {}
-
-    try {
-      DATA = await (await fetch("/json/home")).json();
-      if (DATA.error) throw new Error(DATA.error);
-    } catch (err) {
-      $("#loading").textContent = "数据加载失败：" + err.message;
-      return;
-    }
-    $("#loading").style.display = "none";
-    renderShelves(DATA.shelves);
-    state.row = 1; state.col = 0;
-    paint();
-    /* 首帧画完再告诉桌面"可以起入场动画了"：两帧 rAF 保证这一帧真的上了屏 */
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        try { if (parent !== window) parent.postMessage("am-ready", "*"); } catch (e) {}
-      });
-    });
+    var homeData = await homePromise;
+    if (!homeData) return;
 
     // 上次听的那首还在本地就先摆出来（不自动出声），「播放中」按钮会变成「继续播放」
     if (!new URLSearchParams(location.search).get("view")) restoreLast();

@@ -644,3 +644,16 @@
 - 实测（9333 无头 Edge，1920×1080）：进入动画首帧 1920px 屏外、结束 transform none；底层 -1.4%（-26.88px）；返回动画末帧 1920px，结束 pointer-events none、scrollTop 0、focus 回「更多信息」。真实鼠标点按也通过。
 - 新增 `test-script/atv-moreinfo-transition-check.py` 通过；`atv-transition-check.py`、`atv-card-hover-check.py`、`atv-rail-nav-check.py`、`atv-tab-transition-check.py`、`atv-search-transition-check.py` 继续通过；`atv-check.js` 仍 23/26（3 个无头 H.264 已知失败）。
 - `public/appletv.html` 资源升 `appletv.css?v=11`、`appletv.js?v=11`；证据 `test-script/shots/atv-moreinfo-open.png`、`atv-moreinfo-back.png`。
+
+## 2026-12-06 当前 音乐首页偶发空数据 / API 提速
+- 用户反馈：概率进入网易云（音乐）主页无数据，要求优化连接 API 的速率。
+- 复现与定位：`nm()` 每次请求都带 `timestamp=Date.now()`，而 `getJSON` 用完整 URL 当缓存键，60s 缓存永远命不中；首页又先串行等 `/user/account`，再并发 4 个货架；失败被吞成 `shelves: []` 仍返回 200，前端把 loading 隐藏后渲染空页。API 3000 冷启动的 2–3 秒内必然触发。
+- 服务端 `server.js`：`getJSON` 增加 15s 通用超时、网易云 5s、同 key 并发合并、缓存上限；`nm()` 缓存键去掉 `timestamp/cookie`，ECONNREFUSED/ECONNRESET/timeout/5xx 退避 260ms 重试一次；`nmHome()` 账号与货架并行、`Promise.allSettled`、推荐失败用 `/top/playlist` 兜底、20s 组合缓存 + singleflight、仅 ≥3 排且含 `rec` 算成功、10 分钟内上次成功结果兜底；启动 800ms/4s 预热；登录/退出清 `cache/nmUid/首页缓存`。
+- 前端 `public/app.js`：登录态与 `/json/home` 并行；`fetchHomeOnce()` 12s 上限；不足 3 排或缺 `rec` 视为不完整；立即请求 + 2 次退避重试，仍失败保持「正在连接网易云…」并后台每 4s 补拉 15 次，成功后再渲染并发 `am-ready`。
+- `public/index.html`：`app.js?v=96 → 97`。
+- 自测：
+  - `node test-script/music-home-api-check.js` 10/10：API 全挂 879ms 快速失败且返回 error；恢复后 5 排；缓存命中 14ms 且不再打上游；5 并发只构建一次；`personalized` 失败时热歌榜兜底。
+  - `python test-script/music-home-boot-check.py`（8799 真实 API）：首屏 5 排 36 卡、loading 隐藏；二次 `/json/home` 2ms。
+  - `python test-script/music-home-late-api-check.py`：页面先打开、mock API 2s 后才启动，页面保持 loading，随后 1.6s 内补到 5 排，无未捕获异常。
+- 证据：`test-script/shots/music-home-boot.png`、`music-home-late-api.png`。
+- 分支：`feature/music-home-boot`（从 `feature/apple-tv` 拉出，验收后合并回 `main`）。
