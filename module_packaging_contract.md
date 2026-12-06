@@ -83,3 +83,4 @@
 | --- | --- |
 | 2026-12-06 当前 | 打包清单移除已删除的 `video.js`：`build-installer.ps1` 根文件列表与 `pack-setup.ps1` 拷贝项同步删掉，避免以后重打安装包再带入影视模块；本次未执行打包 |
 | 2026-12-05 21:26 | 新建安装包构建模块：`tools/build-installer.ps1` + `build/setup.cs`，单文件 SFX，支持静默/自定义目录/跳过启动/跳过快捷方式 |
+| 2026-12-06 当前 | 重打 `build/AM-TV-Setup.exe`（2981 文件/118.6 MB payload，50.3 MB 单文件）；桌面副本 `Aerial TV 安装包.exe`；基于 main `d9e2cb1`，安装后 `app.js?v=110` / `style.css?v=81`；静默安装验证退出码 0，安装器未签名 |

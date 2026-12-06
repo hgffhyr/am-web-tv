@@ -930,3 +930,11 @@
 - 自测：`music-playlist-return-check.py` PASS；`music-detail-return-check.py` PASS；`node --check public/app.js` 通过。
 - 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
 - 云端：仍只做本地提交，GitHub 推送未成功。
+
+## 2026-12-06 当前 main 合并、云电脑推送与桌面安装包
+- Git：本地 feature/music-home-boot 提交 `d9e2cb1`，以 thin bundle 传到云电脑；云电脑拉取 origin/main 后 fast-forward 到 `d9e2cb1` 并推送成功，远端 main 已确认 `d9e2cb16851424660e91e0176cfe8aefa7794ae5`。
+- 范围：main 从 `2292a05` 前进 142 个提交，206 个文件变更（含本次音乐返回 push-pop、Cover Flow、安装脚本与文档）。
+- 本地 main 同步为 `d9e2cb1`；工作分支仍为 feature/music-home-boot。
+- 打包：执行 `tools/build-installer.ps1`，payload 2981 文件/118.6 MB，产物 `build/AM-TV-Setup.exe` 50.3 MB；复制到桌面 `C:\Users\24368\Desktop\Aerial TV 安装包.exe`。
+- 验证：桌面安装包静默安装到临时目录退出码 0，安装后 `public/index.html` 为 `app.js?v=110`、`style.css?v=81`；安装器未签名（NotSigned），首次运行可能触发 SmartScreen。
+- 云端：本次已成功推送，不同于此前凭据失败状态。
