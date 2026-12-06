@@ -403,7 +403,21 @@
 - 证据：`test-script/shots/music-coverflow-player.png`、`test-script/shots/music-coverflow-home.png`。
 - 风险/边界：鼠标拖出浏览器窗口后松手可能收不到 pointerup（未做 pointer capture 的取舍）；回到页面再按一次会重新开始。`prefers-reduced-motion` 下不做 rotateY，保留位移/缩放。
 
+## 6.40 播放页待播清单 Cover Flow（2026-12-06 补）
+- 需求：播放页右上角清单键打开的是 `#queue`（待播清单）；它原来是平面小卡，用户要求像主页「播放列表」一样做成 Cover Flow。
+- 视觉：`#queue` 设为不透明 `#0c0c0e` 并承载 `perspective:1500px`，`#queue .qrow` 保留 `preserve-3d`（perspective 不再放在被 ScrollEngine 平移的 qrow 上，否则消失点跟着整排跑，左侧卡会被压成一条线）。卡片尺寸/间距与 `#pl` 对齐为 480 + 96（`Q_PITCH=576`），按 `qCenterIndex()` 算每张卡到视口中心的距离，套用同一组 `rotateY(-d*46deg)`、`translateZ`、横向收拢、scale、opacity、z-index。
+- 拖动：`#queue` 任意位置 pointerdown，pointermove 直接 `queueScroller().jumpTo(startPos + dx)`；首尾用 `qBounds()` 做 0.32 橡皮筋，松手按最近卡吸附，速度超过 0.55px/ms 多走一张。`#queue .qrow` 设 `pointer-events:none`、`.qcard` 设 `auto`，3D 侧卡仍可点。
+- 点击：拖动超过 5px 置 `QF.suppressClick`，document click 先吞掉 `#queue` 内补发的 click，不误换歌；不拖动时点卡片仍走 `rePlay()` 正常播放。
+- 入口/返回：入口仍是 `#p-queue` 的 `focusQueueAndOpen()` → `openQueue()`；Esc / ↓ 只 `closeQueue()`，回到播放页。未改动 `#pl` 的主页/播放页入口。
+- 版本：`app.js?v=108`、`style.css?v=79`；`#queue` 焦点卡图片与 `#pl` 一样按 480 加载。
+- 实测：`test-script/music-queue-coverflow-check.py` PASS（播放页清单打开、空白/卡片起拖、吸附、不误播、Esc 回播放页、点击仍换歌）；`music-coverflow-check.py` PASS 回归主页/播放列表；`node --check public/app.js` 通过。
+- 证据：`test-script/shots/music-queue-coverflow-blank.png`、`music-queue-coverflow-card.png`。
+- 风险/边界：同样未用 pointer capture，鼠标拖出浏览器后松手可能收不到 pointerup；`prefers-reduced-motion` 下不做 rotateY，保留位移/缩放。
+
 ## 7. 版本记录
+- 2026-12-06 当前（播放页待播清单 Cover Flow）
+  - `#queue` 不透明全屏 + perspective 放到父层；待播卡片 480/96，与主页播放列表同一套 3D 参数；任意位置拖动、吸附、甩动、点击抑制
+  - `app.js?v=108`、`style.css?v=79`；脚本 `music-queue-coverflow-check.py`；证据 `music-queue-coverflow-blank.png`、`music-queue-coverflow-card.png`
 - 2026-12-06 当前（播放列表 Cover Flow 拖动）
   - `#pl` 加 perspective + 每卡 3D 变换；pointer 拖动直接驱动 ScrollEngine，松手吸附/甩动；点击卡片保留
   - `app.js?v=107`、`style.css?v=78`；脚本 `music-coverflow-check.py`；证据 `music-coverflow-player.png`、`music-coverflow-home.png`

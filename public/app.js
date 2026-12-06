@@ -659,6 +659,7 @@
     if (state.mode === "queue") {
       var qs = $$("#q-row .qcard");
       if (qs[state.qi]) { qs[state.qi].classList.add("focus"); keepQueueVisible(qs[state.qi]); }
+      kickQFlow();
       return;
     }
     if (state.mode === "detail") {
@@ -882,12 +883,18 @@
     }
     return qScroll;
   }
+  function queueCenterPos(el) {
+    var rowEl = $("#q-row");
+    if (!rowEl || !el) return 0;
+    /* 以卡片中心对齐视口中心；原来用 offsetLeft 会在第一张卡时偏出半屏 */
+    return -(el.offsetLeft + el.offsetWidth / 2 - rowEl.clientWidth / 2);
+  }
   function keepQueueVisible(el) {
     var rowEl = $("#q-row");
-    var target = el.offsetLeft - (rowEl.clientWidth - el.offsetWidth) / 2;
+    var target = queueCenterPos(el);
     var s = queueScroller();
-    if (s) { s.setTarget(-target); return; }
-    rowEl.style.transform = "translateX(" + (-target) + "px)";
+    if (s) { s.setTarget(target); return; }
+    rowEl.style.transform = "translateX(" + target + "px)";
   }
 
   /* ---------------- 顶部导航 ---------------- */
@@ -1830,13 +1837,13 @@
     paint();
     /* 刚打开直接落在正在播的那张，不要从第一张横着刷过去 */
     var qs0 = queueScroller(), qc0 = $$("#q-row .qcard")[state.qi];
-    if (qs0 && qc0) {
-      var row0 = $("#q-row");
-      qs0.jumpTo(-(qc0.offsetLeft - (row0.clientWidth - qc0.offsetWidth) / 2));
-    }
+    if (qs0 && qc0) qs0.jumpTo(queueCenterPos(qc0));
+    /* 等卡片上屏后再铺 3D；openQueue 是待播清单的唯一入口 */
+    kickQFlow();
   }
   function closeQueue() {
     if (queueClosing) return;
+    stopQFlow();
     queueClosing = true;
     var q = $("#queue");
     q.classList.add("out");                     // 先播弹出收回动画
@@ -1852,6 +1859,155 @@
       fsmAlign();                               // 清单关了，栈当场退回播放页
       armIdle();
     }, 360);   /* 退场用 --dur-page 340ms，摘 .on 必须等它演完 */
+  }
+
+  /* ---------------- Cover Flow（待播清单） ----------------
+     播放页的清单入口原来是一排平面小卡；这里和主页播放列表共用同一套
+     iPod Cover Flow 视觉：中间正面、两侧朝中间转并后退，横向仍交给
+     ScrollEngine。拖动从 #queue 任意位置开始，松手吸附最近一张。 */
+  var QF = { drag: null, suppressClick: false, clickTimer: 0 };
+  var qFlowRAF = 0, qFlowQuiet = 0;
+  var Q_PITCH = 576;   // 480 卡片 + 96 间距，跟 CSS 对齐
+  function qFlowActive() {
+    var q = $("#queue");
+    return !!(state.mode === "queue" && !queueClosing && q &&
+      q.classList.contains("on") && !q.classList.contains("out"));
+  }
+  function qCards() { return $$("#q-row .qcard"); }
+  function qCenterIndex(pos) {
+    var row = $("#q-row"), cards = qCards();
+    if (!row || !cards.length) return 0;
+    var firstCenter = cards[0].offsetLeft + cards[0].offsetWidth / 2;
+    return (row.clientWidth / 2 - pos - firstCenter) / Q_PITCH;
+  }
+  function qFocusAtPos(pos) {
+    var cards = qCards(), m = queue.length;
+    if (!cards.length || !m) return;
+    var idx = Math.max(0, Math.min(m - 1, Math.round(qCenterIndex(pos))));
+    if (idx !== state.qi) {
+      state.qi = idx;
+      for (var i = 0; i < cards.length; i++) cards[i].classList.toggle("focus", i === idx);
+    }
+  }
+  function layoutQCoverflow() {
+    var row = $("#q-row"), s = queueScroller();
+    if (!row || !s || !qFlowActive()) return;
+    var pos = s.pos();
+    var reduced = plFlowReduced();
+    var cards = qCards();
+    var mid = qCenterIndex(pos);
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      var d = i - mid;
+      var ad = Math.abs(d);
+      var dd = Math.max(-3.6, Math.min(3.6, d));
+      var ry = reduced ? 0 : -dd * 46;
+      var x = -dd * 150;
+      var z = -Math.min(ad, 1) * 170 - Math.max(0, ad - 1) * 110;
+      var sc = 1 - Math.min(ad, 1) * .10 - Math.max(0, ad - 1) * .05;
+      var op = Math.max(0, 1 - ad * .19);
+      if (i === state.qi) { sc += .02; op = 1; }
+      card.style.transform = "translate3d(" + x.toFixed(2) + "px,0," + z.toFixed(2) +
+        "px) rotateY(" + ry.toFixed(2) + "deg) scale(" + sc.toFixed(3) + ")";
+      card.style.opacity = op.toFixed(3);
+      card.style.zIndex = String(200 - Math.round(Math.min(ad, 4) * 20));
+    }
+  }
+  function kickQFlow() {
+    if (qFlowRAF) return;
+    if (!qFlowActive()) return;
+    qFlowQuiet = 0;
+    function tick() {
+      qFlowRAF = 0;
+      if (!qFlowActive()) return;
+      layoutQCoverflow();
+      var s = queueScroller();
+      var moving = !!(s && s.moving()) || !!(QF.drag && QF.drag.moved);
+      if (moving) { qFlowQuiet = 0; qFlowRAF = requestAnimationFrame(tick); return; }
+      /* 弹簧收敛后再多画两帧，保证最后一帧的 3D 落位也上屏 */
+      if (++qFlowQuiet < 2) qFlowRAF = requestAnimationFrame(tick);
+      else qFlowQuiet = 0;
+    }
+    qFlowRAF = requestAnimationFrame(tick);
+  }
+  function stopQFlow() {
+    if (qFlowRAF) cancelAnimationFrame(qFlowRAF);
+    qFlowRAF = 0; qFlowQuiet = 0;
+    clearTimeout(QF.clickTimer);
+    QF.drag = null; QF.suppressClick = false;
+    var q = $("#queue");
+    if (q) q.classList.remove("dragging");
+  }
+  function qBounds() {
+    var row = $("#q-row"), cards = qCards();
+    if (!row || !cards.length) return { min: 0, max: 0 };
+    var mid = row.clientWidth / 2, first = cards[0], last = cards[cards.length - 1];
+    return {
+      max: mid - (first.offsetLeft + first.offsetWidth / 2),
+      min: mid - (last.offsetLeft + last.offsetWidth / 2)
+    };
+  }
+  function qDragStart(e) {
+    if (!qFlowActive() || e.button !== 0 || QF.drag) return;
+    var s = queueScroller();
+    if (!s) return;
+    s.stop();
+    QF.drag = {
+      id: e.pointerId, sx: e.clientX, sy: e.clientY,
+      pos: s.pos(), x: e.clientX, t: performance.now(), vx: 0,
+      moved: false, target: e.target
+    };
+    $("#queue").classList.add("dragging");
+  }
+  function qDragMove(e) {
+    var d = QF.drag;
+    if (!d || d.id !== e.pointerId) return;
+    var dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+    if (!d.moved) { d.moved = true; QF.suppressClick = true; }
+    var now = performance.now(), dt = now - d.t;
+    if (dt > 0) d.vx = d.vx * .55 + ((e.clientX - d.x) / dt) * .45;
+    d.x = e.clientX; d.t = now;
+    var s = queueScroller();
+    if (!s) return;
+    var b = qBounds();
+    var want = d.pos + dx;
+    /* 两端橡皮筋：首尾卡片停在中心，不把整排拖出屏幕 */
+    if (want > b.max) want = b.max + (want - b.max) * .32;
+    else if (want < b.min) want = b.min + (want - b.min) * .32;
+    s.jumpTo(want);
+    qFocusAtPos(want);
+    layoutQCoverflow();
+    e.preventDefault();
+  }
+  function qDragEnd(e) {
+    var d = QF.drag;
+    if (!d || d.id !== e.pointerId) return;
+    QF.drag = null;
+    var q = $("#queue");
+    if (q) q.classList.remove("dragging");
+    if (!d.moved) return;
+    var s = queueScroller();
+    if (!s) return;
+    var m = queue.length;
+    var idx = Math.round(qCenterIndex(s.pos()));
+    /* 甩动：向左拖，下一张从右边滑进来 */
+    if (Math.abs(d.vx) > .55) idx += d.vx < 0 ? 1 : -1;
+    state.qi = Math.max(0, Math.min(Math.max(0, m - 1), idx));
+    paint();
+    /* 拖完松手浏览器会补一次 click，不能让它误播 */
+    clearTimeout(QF.clickTimer);
+    QF.clickTimer = setTimeout(function () { QF.suppressClick = false; }, 320);
+  }
+  function initQDrag() {
+    var q = $("#queue");
+    if (!q || q._qDragBound) return;
+    q._qDragBound = true;
+    q.addEventListener("pointerdown", qDragStart);
+    window.addEventListener("pointermove", qDragMove, { passive: false });
+    window.addEventListener("pointerup", qDragEnd);
+    window.addEventListener("pointercancel", qDragEnd);
+    window.addEventListener("resize", kickQFlow);
   }
 
   /* ---------------- 元素 -> 数据 ---------------- */
@@ -3703,6 +3859,12 @@
   });
 
   document.addEventListener("click", function (e) {
+    /* 待播清单拖动结束后，浏览器仍会补一次 click；有位移就只收卡片，不换歌 */
+    if (QF.suppressClick && e.target.closest("#queue")) {
+      e.preventDefault(); e.stopPropagation();
+      QF.suppressClick = false;
+      return;
+    }
     /* Cover Flow 拖动结束后浏览器仍会补一次 click；有位移就只收卡片，不播歌 */
     if (PL.suppressClick && e.target.closest("#pl")) {
       e.preventDefault(); e.stopPropagation();
@@ -4452,6 +4614,7 @@
 
     bindPlayerMouse();
     initPLDrag();
+    initQDrag();
 
     /* 登录态与首页并行：进应用时不用先等一次 /json/nm/state 往返，
        首页最多 3 次重试，避免 API 3000 刚启动时偶发空数据。 */

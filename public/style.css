@@ -592,7 +592,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #menu .mi.danger.focus{background:#fa2d48;color:#fff}
 
 /* ---------- 待播清单 ---------- */
-#queue{position:absolute;inset:0;z-index:35;display:none;overflow:hidden}
+#queue{position:absolute;inset:0;z-index:35;display:none;overflow:hidden;background:#0c0c0e;cursor:grab;
+  perspective:1500px;perspective-origin:50% 46%}
+#queue.dragging{cursor:grabbing}
 /* 待播清单：和播放页同一套交叉淡化令牌，不再缩放+模糊（用户明确否决过那种换页） */
 #queue.on{display:block;animation:panelIn var(--dur-page) var(--ease-page) both}
 #queue.out{animation:panelOut var(--dur-page) var(--ease-page-out) forwards;pointer-events:none}
@@ -602,7 +604,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #queue.on .qcard{animation:qTileIn .22s var(--ease-page) both}
 #queue.on .qfoot{animation:qRiseSm .44s var(--ease-page) .06s both}
 #queue.out .qcard{animation:qTileOut .26s var(--ease-page-out) forwards}
-@keyframes qTileIn{from{opacity:0;scale:.93;translate:0 16px}to{opacity:1;scale:1;translate:0 0}}
+@keyframes qTileIn{from{scale:.93;translate:0 16px}to{scale:1;translate:0 0}}
 @keyframes qTileOut{from{opacity:1;scale:1}to{opacity:0;scale:.94}}
 @keyframes qRiseSm{from{opacity:0;translate:0 14px}to{opacity:1;translate:0 0}}
 @keyframes qCardIn{
@@ -616,17 +618,20 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   color:rgba(255,255,255,.45);text-transform:uppercase}
 #queue .qrow{
   position:absolute;left:0;right:0;top:0;bottom:0;
-  display:flex;gap:56px;align-items:center;padding:0 140px;
+  display:flex;gap:96px;align-items:center;padding:0 140px;
   will-change:transform;   /* 横向位移由 ScrollEngine 写，竖向居中交给 flex，两不相干 */
+  transform-style:preserve-3d;
+  pointer-events:none;
 }
-#queue .qcard{flex:0 0 auto;width:330px;text-align:center;
-  transition:transform var(--dur-focus) var(--ease-focus),opacity var(--dur-focus) var(--ease-focus)}
-#queue .qcard .a{width:330px;height:330px;border-radius:18px;overflow:hidden;background:#232327;
-  box-shadow:0 24px 60px rgba(0,0,0,.55)}
-#queue .qcard .a img{width:100%;height:100%;object-fit:cover;display:block}
-#queue .qcard .t{font-size:22px;font-weight:600;margin-top:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#queue .qcard .s{font-size:17px;color:rgba(255,255,255,.5);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#queue .qcard.focus{transform:scale(1.06)}
+#queue .qcard{flex:0 0 auto;width:480px;text-align:center;
+  transform-origin:50% 50%;backface-visibility:hidden;will-change:transform,opacity;
+  pointer-events:auto;cursor:grab}
+#queue .qcard .a{width:480px;height:480px;border-radius:16px;overflow:hidden;background:#232327;
+  box-shadow:0 26px 60px rgba(0,0,0,.55)}
+#queue .qcard .a img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none;user-select:none}
+#queue .qcard .t{font-size:27px;font-weight:700;margin-top:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#queue .qcard .s{font-size:19px;color:rgba(255,255,255,.62);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#queue .qcard.focus{opacity:1}
 #queue .qcard.focus .a{box-shadow:0 0 0 4px #fff,0 30px 70px rgba(0,0,0,.65)}
 #queue .qfoot{position:absolute;left:0;right:0;bottom:60px;text-align:center;font-size:14px;color:rgba(255,255,255,.32)}
 

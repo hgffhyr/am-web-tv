@@ -900,3 +900,14 @@
 - 自测：PASS；`python -m py_compile` 通过。
 - 证据：`test-script/shots/music-plist-from-player-fixed.png`。
 - 云端：仍只做本地提交，GitHub 连接未恢复。
+
+## 2026-12-06 当前 播放页待播清单 Cover Flow
+- 用户反馈：播放页的列表（右上角清单键打开的 `#queue`）还是平面小卡，要像主页播放列表一样 Cover Flow。
+- 定位：`#pl` 已经 Cover Flow，但播放页唯一可见清单入口是 `#p-queue` → `openQueue()`，它使用独立的 `#queue`/`.qcard`，没有 3D 和拖动。
+- 实现：`#queue` 加不透明背景和父级 perspective，`.qrow` preserve-3d；待播卡片改为与 `#pl` 一致的 480/96（`Q_PITCH=576`）；按卡片到视口中心距离实时算 rotateY/translateZ/scale/opacity/z-index。
+- 拖动：`#queue` 任意位置 pointerdown，pointermove 直接 `queueScroller().jumpTo()`；首尾橡皮筋，松手吸附，>0.55px/ms 多走一张；拖动超过 5px 后 QF.suppressClick 吞掉 click，不误换歌。
+- 关键修正：perspective 不能放在被 ScrollEngine 平移的 `.qrow` 上，否则消失点随整排移动，左侧卡会被压成细条；改放到父级 `#queue`。
+- 版本：`app.js?v=108`、`style.css?v=79`。
+- 自测：`music-queue-coverflow-check.py` PASS（空白/卡片起拖、吸附、不误播、Esc 回播放页、点击仍换歌）；`music-coverflow-check.py` PASS；`node --check` 通过。
+- 证据：`test-script/shots/music-queue-coverflow-blank.png`、`music-queue-coverflow-card.png`。
+- 云端：仍只做本地提交，GitHub 推送未成功。
