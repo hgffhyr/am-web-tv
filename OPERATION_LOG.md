@@ -598,4 +598,4 @@
 - 实测（9333 无头 Edge，1920×1080）：`#nav` 80px、`padding-top=15.12px`、品牌 y=31、tab y=26、主页键 y=25。
 - `public/appletv.html`：`appletv.css?v=4 → 5`。
 - 证据：`test-script/shots/atv-nav-down.png`；`atv-transition-check.py` 增加顶栏偏移断言并通过。
-- 提交：待提交；云端推送仍受网络限制。
+- 提交：`ca53eca fix(appletv): 顶栏整体下移 1.4vh`；云端推送仍受网络限制。
