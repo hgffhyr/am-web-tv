@@ -628,4 +628,4 @@
 - 实测（9333 无头 Edge，1920×1080）：搜索「电影」98 张卡，首卡 opacity 动画到 1、translate 归零；`atv-search-transition-check.py` 通过。
 - `public/appletv.html` 资源升 `appletv.css?v=9`、`appletv.js?v=10`；`atv-check.js` 搜索用例继续通过（完整回归 23/26，仍是 3 个无头 H.264 已知失败）。
 - 证据：`test-script/shots/atv-search-results-mid.png`、`atv-search-results.png`。
-- 提交：本轮待提交；云端推送仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。
+- 提交：`ae30dda feat(appletv): 搜索结果增加入场过渡`；云端仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。
