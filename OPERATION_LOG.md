@@ -945,3 +945,4 @@
 - 定位权限已授权时用浏览器坐标；未授权不弹权限框，直接用 IP 城市级；前端 localStorage 缓存 30 分钟。
 - 自测：IP 路径返回“武汉 16.1℃”；上海坐标返回“上海 22℃”；无头 Edge 页面 IP 显示“武汉 16℃”，授权坐标后显示“上海 22℃”，`#weather` 仍为 2 个子节点，无页面异常。
 - 证据：`test-script/shots/weather-home.png`；脚本 `test-script/weather-check.py`。
+- 实机：安装版 `C:\Users\24368\AppData\Local\Programs\AM-TV` 已同步 `server.js`、`home.html`、`weather.js` 并重启；WebView2 CDP 9222 读取 `#weatherText = 武汉 16℃`，`#weather` 仍 2 个子节点，`weather.js` 已加载。截图 `test-script/shots/weather-live.png`。
