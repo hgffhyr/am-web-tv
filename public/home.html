@@ -2641,6 +2641,14 @@ function pointerIdle(){
     && !phoneOpen && !swOpen && !moveMode && !saverOpen && !closingApp && !anyAppOn();
 }
 document.addEventListener('mousemove', e => {
+  /* 屏保/休眠壁纸铺满时，真实鼠标移动先退出屏保；消费掉这一下，
+     避免醒来同一帧又把指针吸到某一格磁贴上。 */
+  if (saverOpen){
+    closeSaver();
+    noteActivity();
+    saverDismissAt = performance.now();
+    return;
+  }
   const t = e.target;
   if (!t || !t.closest) return;
   const tileNow = t.closest('.tile');

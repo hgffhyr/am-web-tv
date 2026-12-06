@@ -87,8 +87,14 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 8. 不安装全局鼠标钩子；`ShowSystemCursor()` 在启动时确保系统指针可见，`StartCursorGuard()`/`InstallMouseHook()` 仅保留历史实现，不再调用
 9. 跨应用音频：`openTool()` 识别 `Apple TV` / `/appletv.html` 时对驻留音乐 `#appFrame` 的同源 `<audio id="au">` 调用 `pause()`；不销毁音乐实例，回桌面后可手动继续播放。若 iframe 未加载或跨域访问失败则静默跳过，不影响 Apple TV 打开。
 10. 音乐驻留槽自愈：`openMusic()` 不再只看 `appFrame` 有没有 `src`，而是校验当前地址必须是 `/music`；若被 Apple TV/异常页面占住则重新载入 `/music?embed=1`，避免从 TV 回桌面后点音乐又进 TV。
+11. 屏保鼠标唤醒：`document` 的 `mousemove` 监听最前面判断 `saverOpen`，真实鼠标移动先 `closeSaver()` + `noteActivity()`，并写 `saverDismissAt` 吞掉唤醒余波，然后 `return`，避免醒来同一帧又把指针吸到磁贴上。键盘唤醒路径不变（`keydown` 里的 `saverOpen` 分支）。
 
 ## 7. 版本记录
+- 2026-12-06 当前（Aerial 屏保鼠标唤醒）
+  - 症状：屏保/休眠壁纸铺满时，移动鼠标只让指针在壁纸上走，屏保不退出。
+  - `public/home.html` 的 `document mousemove` 最前面加 `saverOpen` 分支：真实鼠标移动立即 `closeSaver()`、`noteActivity()`、记录 `saverDismissAt`，并 `return` 消费这一下；键盘唤醒路径保持原样。
+  - 实测 1920×1080：`openSaver()` 后 `#saver.open`、display block、壁纸 `sPhoto.show`；派发 `mouseMoved(960,540)` 后 class 空、display none。
+  - 证据：`test-script/shots/saver-mouse-wake-before.png`、`saver-mouse-wake-after.png`；脚本 `test-script/saver-mouse-wake-check.py`。
 - 2026-12-06 当前（启动进度对齐 TV / TV 返回不闪音乐）
   - `#musicBoot` 首次 `.first` 从 50% 起跑（`mbFillFirst .62s`），再次 `.again` 从 90% 起跑（`mbFillAgain .34s`）；不再固定等 2.2s。首次首帧就绪后最多 0.36s 开始收尾，再次进入 0.28s 开始收尾，收尾 0.3s 后移除；`#musicBoot` 启动时直接盖满，不再从桌面透明度慢慢变黑。
   - `#winBoot` 首次 `.first` 50%、540ms 后收窗；再次 `.again` 90%、230ms 后收窗；`prefers-reduced-motion` 下 300ms。

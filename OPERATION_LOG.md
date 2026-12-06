@@ -793,3 +793,12 @@
 - `test-script/music-search-player-back-check.py`：真实搜索「李荣浩」→ 点第一行进播放页，断言 `#backBtn` class 含 `on`、opacity 1、aria-hidden false，并点击返回关闭播放页。
 - 自测：`PASS search -> player back capsule visible`、`PASS back click closes player`；`search-transition-check.py` PASS；`node --check public/app.js` 通过。
 - 证据：`test-script/shots/music-search-player-back.png`。
+
+## 2026-12-06 当前 修复 Aerial 屏保鼠标移动不退出
+- 用户反馈：Aerial 休眠播放壁纸时，鼠标不能移动退出休眠。
+- 根因：`public/home.html` 的 `document mousemove` 只处理磁贴/面板悬停，没有判断 `saverOpen`；屏保层铺满后鼠标移动事件被忽略，只有键盘 `keydown` 才能 `closeSaver()`。
+- `public/home.html`：在 `document mousemove` 最前面加 `if (saverOpen)`：`closeSaver()` + `noteActivity()` + `saverDismissAt = performance.now()` + `return`。用 return 消费唤醒这一下，避免同一帧又把指针吸到磁贴上。
+- 键盘唤醒逻辑不变；屏保 3s/2min 计时、aerial/photos 壁纸切换不变。
+- `test-script/saver-mouse-wake-check.py`：打开发屏保，断言 `#saver.open` / display block，再派发 `mouseMoved(960,540)`，断言 class 移除 / display none。
+- 自测：`PASS saver mouse wake`。
+- 证据：`test-script/shots/saver-mouse-wake-before.png`、`saver-mouse-wake-after.png`。
