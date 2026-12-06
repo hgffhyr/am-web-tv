@@ -335,7 +335,18 @@
 - 脚本：`test-script/music-first-entry-perf.py`（3 轮，判定 p95≤20ms、max≤60ms、无 longtask、图片≥70 张解码、tint 已取色）；证据：`test-script/shots/music-first-entry-perf.png`。
 - 风险/边界：缩图参数由封面 CDN 解释，若某张图不支持会回退原图，不影响显示；`applyTint` 改为焦点触发后，焦点卡底色在封面加载完成时才落色，非焦点卡保持 `--tint` 默认灰 + `.wash` 模糊封面。单帧偶发 33.3ms 仍在 60Hz 两帧内，未再出现 33ms 以上长任务。
 
+## 6.34 搜索结果点击第 N 行播第 1 首（2026-12-06 补）
+- 症状：搜索「李荣浩」得到 30 行，点第 3 行「老街」，播放页仍显示/播放第 1 行「恋人」。
+- 根因：搜索结果用 `.stack` 竖排，每首 `.trow` 的 `data-row` 都是**货架序号** `sj+1`，不是 `rows` 焦点行；`data-col` 才是行内序号。点击处理直接 `state.row=+data-row`、`state.col=+data-col`，`paintFocus()` 取 `rows[1]` 永远是 stack 第一行，再把 col 夹回 0，于是播第 1 首。
+- 修复：新增 `gridRowIndex(el)`：`.stack` 内的 `.trow` 按元素在 `rows` 中反查真实行号；普通 `.card`/横向 `.trow` 仍用 `data-row`。点击与 `gridHoverAt()` 共用该函数，stack 行的 `col` 固定 0。
+- 实测：搜索「李荣浩」用受信任鼠标依次点第 1/2/3 行，播放页分别为「恋人」「慢冷 (Live)」「老街」，`audio.currentSrc=/audio?id=...`，`currentTime>0.5s`；普通主页卡片点击仍正常打开详情。
+- 脚本：`test-script/music-search-row-click.py`；证据：`test-script/shots/music-search-third-row.png`。
+- 风险/边界：只影响 `#inner .stack` 的搜索结果行；普通货架卡片、横向歌曲行、独立搜索页 `#s-page` 的 `sp-row` 不走这条路径。
+
 ## 7. 版本记录
+- 2026-12-06 当前（搜索结果点击行号错位）
+  - `.stack .trow` 的 `data-row` 是货架序号，点击第 3 行会落回 `rows[1]` 第 1 首；点击/悬停统一按元素反查 `rows` 行号
+  - 脚本 `music-search-row-click.py`；证据 `music-search-third-row.png`
 - 2026-12-06 当前（第一次进 Music 掉帧）
   - 78 张卡片全量 `drawImage + getImageData` 改为只算焦点卡；封面走 `/img?w=` 缩图（卡 480、行 128、wash 96）
   - 首次进入 3 轮：p95 16.7–16.8ms，max 16.8–33.3ms，longtask 0；修复前 longtask 105–121ms

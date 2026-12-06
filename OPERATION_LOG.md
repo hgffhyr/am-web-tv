@@ -826,3 +826,12 @@
 - 自测：3 轮 `p95=16.7–16.8ms`、`max=16.8/33.3/33.3ms`、`longtask=0`、78 张图 77–78 张解码；`music-search-player-back-check.py` PASS；`netease-audio-check.py` 6 项 PASS；`node --check public/app.js` / `server.js` 通过。
 - 回归说明：`boot-animation-check.py` 仍是旧的 0.8s/1.8s 启动屏预期，与当前 §6.27 的 360ms 首次 hold 不一致，本次未改该脚本；本次未触碰启动屏时序。
 - 云端：`git push github feature/music-home-boot` 失败（`Recv failure: Connection was reset`），当前仅本地提交，未推送成功。
+
+## 2026-12-06 当前 修复搜索结果点击第 N 行播第 1 首
+- 用户反馈：搜索「李荣浩」后点第 3 行「老街」，仍然播放第 1 行「恋人」。
+- 复现：`/index.html` 搜索「李荣浩」30 行；点击第 3 行后 `#p-name` 仍是「恋人」，`#p-artist` 李荣浩。
+- 根因：搜索结果 `.stack` 里每个 `.trow` 的 `data-row` 都是货架序号 `sj+1`，不是 `rows` 焦点行；点击处理把 `data-row` 直接当 `state.row`，`paintFocus()` 落回 `rows[1]` 第一行，col 再被夹成 0。
+- `public/app.js`：新增 `gridRowIndex(el)`，`.stack` 内 `.trow` 按元素在 `rows` 中反查真实行号；`document click` 与 `gridHoverAt()` 共用，stack 行 `col=0`。普通 `.card` 仍用 `data-row`。
+- 新增 `test-script/music-search-row-click.py`：真实搜索「李荣浩」，受信任鼠标依次点第 1/2/3 行，断言播放页名分别为「恋人」「慢冷 (Live)」「老街」，`/audio?id=`，`currentTime>0.5s`。
+- 自测：3 行全部 PASS；主页普通卡片点击仍打开详情；`node --check public/app.js` 通过。
+- 证据：`test-script/shots/music-search-third-row.png`。

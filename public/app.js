@@ -3286,6 +3286,18 @@
       libHoverAt(e.clientX, e.clientY);
     }
   });
+  /* 搜索结果用 stack 列表：每首 .trow 在 rows 里各占一行，
+     data-row 还是货架序号，不能直接拿来当焦点行。按元素反查 rows 下标。 */
+  function gridRowIndex(el) {
+    if (el && el.classList.contains("trow") && el.closest(".stack")) {
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i] && rows[i][0] === el) return i;
+      }
+      return -1;
+    }
+    return el ? +el.dataset.row : -1;
+  }
+
   /* 音乐主页/搜索结果磁铁焦点：鼠标指到哪张卡、哪一行，白框吸到哪。
      用 elementFromPoint 取指针下真实卡片，不靠 mouseover 的“刚移动”时间窗；
      只改 state.row/col 和焦点，不触发 keepVisible，所以页面不会追着鼠标跑。 */
@@ -3296,23 +3308,8 @@
     var hit = document.elementFromPoint(x, y);
     var gc = hit && hit.closest && hit.closest("#inner .card, #inner .trow");
     if (!gc) return;
-    /* 搜索结果用 stack 列表：每首 .trow 在 rows 里各占一行，
-       data-row 还是货架序号，不能直接拿来当焦点行。按元素反查 rows 下标。 */
-    if (searchActive && gc.classList.contains("trow")) {
-      var sr = -1;
-      for (var i = 0; i < rows.length; i++) {
-        if (rows[i] && rows[i][0] === gc) { sr = i; break; }
-      }
-      if (sr < 0) return;
-      if (sr === state.row && state.col === 0) return;
-      state.row = sr; state.col = 0; state.wantCol = 0;
-      noGridScroll = true;
-      paint();
-      noGridScroll = false;
-      if (window.FSM && FSM.sync) FSM.sync("g" + sr + "_0", "music.grid");
-      return;
-    }
-    var gr = +gc.dataset.row, gcol = +gc.dataset.col;
+    var gr = gridRowIndex(gc);
+    var gcol = (gc.classList.contains("trow") && gc.closest(".stack")) ? 0 : +gc.dataset.col;
     if (!(gr >= 0) || !(gcol >= 0)) return;
     if (gr === state.row && gcol === state.col) return;
     state.row = gr; state.col = gcol; state.wantCol = gcol;
@@ -3561,7 +3558,10 @@
     if (qc) { rePlay(queue, +qc.dataset.qi); return; }
     var el = e.target.closest(".card, .trow");
     if (el && state.mode === "grid") {
-      state.row = +el.dataset.row; state.col = +el.dataset.col;
+      var gr = gridRowIndex(el);
+      var gcol = (el.classList.contains("trow") && el.closest(".stack")) ? 0 : +el.dataset.col;
+      if (!(gr >= 0) || !(gcol >= 0)) return;
+      state.row = gr; state.col = gcol; state.wantCol = gcol;
       noGridScroll = true;
       paint();
       noGridScroll = false;
