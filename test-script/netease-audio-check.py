@@ -14,6 +14,8 @@ import time
 
 from e2e_cdp import CDP
 
+C = None
+
 
 def mouse(c, x, y):
     c.cmd("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1})
@@ -21,11 +23,14 @@ def mouse(c, x, y):
 
 
 def main():
+    global C
     c = CDP()
+    C = c
     c.cmd("Page.bringToFront")
     c.cmd("Emulation.setDeviceMetricsOverride", {"width": 1920, "height": 1080, "deviceScaleFactor": 1, "mobile": False})
     c.cmd("Page.navigate", {"url": "http://127.0.0.1:8787/index.html"})
     time.sleep(3)
+    c.mute_audio()
 
     c.ev("document.querySelector('.tab.search').click()")
     time.sleep(0.4)
@@ -71,4 +76,11 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        if C:
+            try:
+                C.stop_audio()
+            except Exception:
+                pass

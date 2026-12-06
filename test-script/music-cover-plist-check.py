@@ -14,6 +14,7 @@ os.environ.setdefault("CDP_PORT", "9333")
 from e2e_cdp import CDP  # noqa: E402
 
 BASE = os.environ.get("APP_BASE", "http://127.0.0.1:8787")
+C = None
 
 
 def mouse(c, x, y):
@@ -34,13 +35,16 @@ def wait(c, expr, timeout=8.0):
 
 
 def main():
+    global C
     c = CDP()
+    C = c
     c.cmd("Page.bringToFront")
     c.cmd("Emulation.setDeviceMetricsOverride", {
         "width": 1920, "height": 1080, "deviceScaleFactor": 1, "mobile": False,
     })
     c.cmd("Page.navigate", {"url": BASE + "/index.html"})
     assert wait(c, "document.querySelectorAll('#inner .card,#inner .trow').length > 5")
+    c.mute_audio()
     print("stage home")
 
     c.ev("document.querySelector('.tab.search').click()")
@@ -95,3 +99,9 @@ if __name__ == "__main__":
     except AssertionError as e:
         print("FAIL", e)
         sys.exit(1)
+    finally:
+        if C:
+            try:
+                C.stop_audio()
+            except Exception:
+                pass

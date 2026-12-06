@@ -7,6 +7,8 @@ import time
 os.environ.setdefault("CDP_PORT", "9333")
 from e2e_cdp import CDP  # noqa: E402
 
+C = None
+
 
 def back_state(c):
     return c.ev("""(()=>{
@@ -17,7 +19,9 @@ def back_state(c):
 
 
 def main():
+    global C
     c = CDP()
+    C = c
     c.cmd("Page.bringToFront")
     c.cmd("Emulation.setDeviceMetricsOverride", {
         "width": 1920, "height": 1080, "deviceScaleFactor": 1, "mobile": False,
@@ -33,6 +37,7 @@ def main():
         except Exception:
             pass
     assert ready, "音乐首页未就绪"
+    c.mute_audio()
 
     c.ev("document.querySelector('.tab.search').click()")
     time.sleep(0.4)
@@ -87,3 +92,9 @@ if __name__ == "__main__":
     except AssertionError as e:
         print("FAIL", e)
         sys.exit(1)
+    finally:
+        if C:
+            try:
+                C.stop_audio()
+            except Exception:
+                pass

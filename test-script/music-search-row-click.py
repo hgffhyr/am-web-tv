@@ -14,6 +14,7 @@ os.environ.setdefault("CDP_PORT", "9333")
 from e2e_cdp import CDP  # noqa: E402
 
 BASE = os.environ.get("APP_BASE", "http://127.0.0.1:8787")
+C = None
 
 
 def mouse(c, x, y):
@@ -25,7 +26,9 @@ def mouse(c, x, y):
 
 
 def main():
+    global C
     c = CDP()
+    C = c
     c.cmd("Page.bringToFront")
     c.cmd("Emulation.setDeviceMetricsOverride", {
         "width": 1920, "height": 1080, "deviceScaleFactor": 1, "mobile": False,
@@ -35,6 +38,7 @@ def main():
         time.sleep(0.3)
         if c.ev("document.querySelectorAll('#inner .card,#inner .trow').length > 5"):
             break
+    c.mute_audio()
 
     c.ev("document.querySelector('.tab.search').click()")
     time.sleep(0.5)
@@ -45,9 +49,9 @@ def main():
             break
 
     names = c.ev("[...document.querySelectorAll('#inner .trow .meta .t')].slice(0,4).map(e=>e.textContent)")
-    assert len(names) >= 3, names
+    assert len(names) >= 4, names
 
-    for idx in (0, 1, 2):
+    for idx in (0, 1, 2, 3):
         box = c.ev("(()=>{const e=document.querySelectorAll('#inner .trow')[%d];"
                    "const r=e.getBoundingClientRect();"
                    "return {x:r.x+r.width/2,y:r.y+r.height/2}})()" % idx)
@@ -60,7 +64,8 @@ def main():
                        "src:document.getElementById('au').currentSrc,"
                        "paused:document.getElementById('au').paused,"
                        "ct:document.getElementById('au').currentTime,"
-                       "ready:document.getElementById('au').readyState})")
+                       "ready:document.getElementById('au').readyState,"
+                       "auCount:document.querySelectorAll('audio').length})")
             if (got and got["on"] and got["name"] == names[idx] and
                     "/audio?id=" in (got["src"] or "") and not got["paused"] and
                     got["ready"] >= 2 and got["ct"] > 0.5):
@@ -70,9 +75,12 @@ def main():
         assert "/audio?id=" in (got["src"] or ""), got
         assert not got["paused"], got
         assert got["ready"] >= 2 and got["ct"] > 0.5, got
+        assert got["auCount"] == 1, "a second audio element is playing: %r" % got
         print("PASS row %d -> %s" % (idx + 1, got["name"]))
         if idx == 2:
             c.shot("music-search-third-row")
+        if idx == 3:
+            c.shot("music-search-fourth-row")
         c.ev("document.getElementById('backBtn').click()")
         for _ in range(20):
             time.sleep(0.2)
@@ -86,3 +94,9 @@ if __name__ == "__main__":
     except AssertionError as e:
         print("FAIL", e)
         sys.exit(1)
+    finally:
+        if C:
+            try:
+                C.stop_audio()
+            except Exception:
+                pass

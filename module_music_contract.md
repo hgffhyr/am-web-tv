@@ -370,7 +370,24 @@
 - 脚本：`test-script/netease-audio-check.py`；证据：`test-script/shots/netease-audio-playing.png`。
 - 风险/边界：直链缓存 2 分钟，过期后 `/audio` 会自动刷新一次；`_audioRetry` 只在当前曲目内生效，切歌后是新的 track 对象；不改变 VIP/版权歌曲的 `reason` 提示。
 
+## 6.37 点《不将就》时第一行《恋人》同时播放（2026-12-06 补）
+- 症状：搜索「李荣浩」后点第 4 行《不将就》，已经能听到《不将就》，同时第一行《恋人》还在响，像两个播放器一起播。
+- 定位：应用本身只有一个 `<audio id="au">`。真实应用里先播《恋人》再点《不将就》，`currentSrc` 从 `/audio?id=2600493765` 切到 `/audio?id=31654343`，DOM 始终只有 1 个 `<audio>`，不存在应用内双播放。
+- 根因：`CDP 9333` 的无头回归浏览器用的是**独立 user-data-dir 的独立 Edge 进程**，`music-search-row-click.py` 等脚本跑完只退出脚本、不暂停页面音频；后台 `http://127.0.0.1:8787/index.html` 一直放着 `/audio?id=133998`（《老街》，已到 248s），和 AM-TV 的 WebView2 声音一起从系统扬声器出来。该进程不可见，所以表现为“点了这首，上一首/第一首还在响”。不是产品创建了第二个播放器。
+- 修复：
+  - 结束遗留的无头测试 Edge（9333，PID 15844 整棵进程树）；应用侧 `loadAudio()` 在切歌取源前显式 `audio.pause()`，把上一首的 play 收干净。
+  - `test-script/e2e_cdp.py` 新增 `mute_audio()` / `stop_audio()`；`music-search-row-click.py`、`netease-audio-check.py`、`music-cover-plist-check.py`、`music-search-player-back-check.py` 导航后先静音，`finally` 必停音频。
+  - `music-search-row-click.py` 覆盖从第 1 行到第 4 行，并断言 DOM 只有 1 个 `<audio>`；第 4 行单独截图 `music-search-fourth-row.png`。
+  - 无头测试启动命令统一加 `--mute-audio`，从浏览器层面兜底，测试再也不能出声。
+- 实测：第 1/2/3/4 行分别 PASS「恋人」「慢冷 (Live)」「老街」「不将就」；`netease-audio-check.py` 7 项 PASS；`music-cover-plist-check.py`、`music-search-player-back-check.py` PASS；测试页音频最终 `paused=true / muted=true`。
+- 脚本/证据：`test-script/music-search-row-click.py`、`test-script/shots/music-search-fourth-row.png`。
+- 风险/边界：不同浏览器 profile / 不同进程之间，网页无法强制暂停对方的 `<audio>`；只能靠测试静音+清理，以及不在桌面上同时开两个独立音乐实例。应用内（含 Aerial 驻留 iframe）仍保证只有一个 `#au`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（点《不将就》时第一行同时播放）
+  - 根因是 9333 无头测试浏览器遗留播放，不是应用第二个 `<audio>`；杀掉遗留进程
+  - `loadAudio()` 切歌前显式 pause；测试统一 `mute_audio/stop_audio`，第 4 行纳入回归并断言单 audio
+  - 版本 `app.js?v=103`；脚本 `music-search-row-click.py`；证据 `music-search-fourth-row.png`
 - 2026-12-06 当前（音源播放失败）
   - `nmAudio` 缓存 2 分钟 + 并合并发；`/audio` 上游失败刷新直链重试一次；`play()` 忽略旧 seq/AbortError，当前曲失败自动重取一次
   - 脚本 `netease-audio-check.py`；证据 `netease-audio-playing.png`

@@ -861,3 +861,13 @@
 - 自测：7 项 PASS（`/audio?id=`、`paused=false`、`currentTime≈4.2s`、`duration≈275.9s`、`readyState=4`、无媒体错误、无「音源播放失败」）；`node --check public/app.js` / `server.js` 通过。
 - 证据：`test-script/shots/netease-audio-playing.png`。
 - 云端：仍只做本地提交，GitHub 连接未恢复。
+
+## 2026-12-06 当前 修复点《不将就》时第一行同时播放
+- 用户反馈：搜索「李荣浩」点第 4 行《不将就》，《恋人》也同时响。
+- 定位：真实应用只有 1 个 `<audio id="au">`；先播《恋人》再点《不将就》，`currentSrc` 从 `2600493765` 切到 `31654343`，DOM 仍只有 1 个 audio，应用没有双播放。
+- 根因：CDP 9333 的无头测试 Edge 用独立 profile 常驻，`music-search-row-click.py` 跑完没停页面音频；后台 `index.html` 一直放 `/audio?id=133998`（《老街》，248s），从系统扬声器混进 AM-TV。该浏览器不可见，听感就是“两首歌一起播”。
+- 处理：结束 9333 遗留 Edge 进程树（PID 15844）；`public/app.js` 的 `loadAudio()` 在切歌取源前显式 `audio.pause()`。
+- 测试加固：`e2e_cdp.py` 新增 `mute_audio()`/`stop_audio()`；四个音乐回归脚本导航后静音、`finally` 必停；`music-search-row-click.py` 扩到第 4 行并断言 `audio` 只有 1 个；无头启动统一加 `--mute-audio`。
+- 自测：第 1/2/3/4 行 PASS「恋人」「慢冷 (Live)」「老街」「不将就」；`netease-audio-check.py` 7 项 PASS；`music-cover-plist-check.py`、`music-search-player-back-check.py` PASS；测试页最终 `paused=true / muted=true`。
+- 证据：`test-script/shots/music-search-fourth-row.png`。
+- 云端：仍只做本地提交，GitHub 连接未恢复。

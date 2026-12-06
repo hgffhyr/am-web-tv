@@ -68,6 +68,15 @@ class CDP:
         open(path, "wb").write(base64.b64decode(data))
         return path
 
+    # ---- 无头测试不允许把声音留在系统扬声器上 ----
+    # 2026-12-06：9333 的无头 Edge 跑完音乐回归后没停，后台一直放《老街》，
+    # 用户再开 AM-TV 点《不将就》就听到两首歌叠在一起。测试统一先静音、finally 停。
+    def mute_audio(self):
+        return self.ev("(()=>{const a=document.getElementById('au');if(a)a.muted=true;return !!a})()")
+
+    def stop_audio(self):
+        return self.ev("(()=>{document.querySelectorAll('audio').forEach(a=>{try{a.pause()}catch(e){}});return 1})()")
+
     def goto(self, url, wait=6):
         self.cmd("Page.navigate", {"url": url})
         time.sleep(wait)

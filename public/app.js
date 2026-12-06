@@ -1133,6 +1133,9 @@
     if (!t) return;
     var a = t.attributes || {};
     var seq = ++previewSeq;
+    /* 新曲取源前先停当前元素：快速点行时，上一首的 play() 可能还在跑，
+       显式 pause 把旧曲收干净，再由下面唯一一次 play 起新曲。 */
+    audio.pause();
     function go(src) {
       if (seq !== previewSeq) return;      // 已经切到别的歌，旧请求别抢
       audio.src = src;
