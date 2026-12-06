@@ -657,3 +657,12 @@
   - `python test-script/music-home-late-api-check.py`：页面先打开、mock API 2s 后才启动，页面保持 loading，随后 1.6s 内补到 5 排，无未捕获异常。
 - 证据：`test-script/shots/music-home-boot.png`、`music-home-late-api.png`。
 - 分支：`feature/music-home-boot`（从 `feature/apple-tv` 拉出，验收后合并回 `main`）。
+
+## 2026-12-06 当前 音乐主页封面黑块 / 隐藏 iframe 补拉
+- 验收首屏时发现：5 排货架和文字都出来了，但 76 张封面全部是破图/黑块，用户主观上仍是「主页没数据」。
+- 根因：音乐 iframe 先在 `#appHost` 隐藏状态载入，Chromium 对 `loading="lazy"` 的 `<img>` 不发起请求或请求被 `ERR_ABORTED`，元素停在 `complete=true / naturalWidth=0`；`am-show` 显示后不会自动补拉。
+- `public/app.js`：封面 `cardHTML/trackHTML` 改 `loading="eager"`；新增 `primeCoverImg/retryBrokenCovers`，失败图清一次 `src` 重请求；`renderShelves` 后立即 + 360ms 各扫一次；`am-show/focus/pageshow/visibilitychange` 显示时再扫。
+- `public/index.html`：`app.js?v=99 → 100`。
+- 实测（真实 8787 WebView2，强制 reload iframe）：5 排、76 图 73 成功；剩余 2 张空 src 占位 + 1 张未打开的详情封面，主页封面全部正常。
+- 证据：`test-script/shots/music-home-live.png`。
+- 提交：`feat(music): 修复隐藏 iframe 封面不加载`（本地分支 `feature/music-home-boot`）。

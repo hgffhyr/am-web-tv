@@ -294,7 +294,18 @@
 - 版本：`app.js?v=97`（`index.html`）；证据：`test-script/shots/music-home-boot.png`、`music-home-late-api.png`；脚本：`test-script/music-home-api-check.js`、`music-home-boot-check.py`、`music-home-late-api-check.py`。
 - 风险/边界：首页「我的歌单」最多延迟 20s 更新；登录/退出已主动清缓存。`getJSON` 的 15s 通用超时对 Apple 数据源生效，网易云单独 5s；若上游持续 5xx，首页会回退上次成功结果或保持 loading 并后台重试，不会渲染空货架。
 
+## 6.30 隐藏 iframe 里封面不加载（2026-12-06 补）
+- 症状：货架文字在、封面全是黑块/破图，用户感知仍是「主页没数据」。
+- 原因：音乐 iframe 先在 `#appHost` 隐藏状态下载入，Chromium 对 `loading="lazy"` 的 `<img>` 不发起请求或把请求 `ERR_ABORTED`，元素停在 `complete=true / naturalWidth=0`；等 `am-show` 显示后也不会自动补拉。实测首屏 76 张图 0 张成功。
+- `public/app.js`：`cardHTML()` / `trackHTML()` 封面改 `loading="eager"`；新增 `primeCoverImg()` / `retryBrokenCovers()`，已失败的清一次 `src` 强制重请求；`renderShelves()` 插入后立即扫一次，并在 360ms 后再扫一次。`am-show` / `focus` / `pageshow` / `visibilitychange` 恢复显示时再扫，覆盖「先隐藏加载、几分钟后才进音乐」。
+- 实测（真实 8787 WebView2）：首屏 5 排、76 张图 73 张成功，剩余 2 张是空 `src` 占位、1 张未打开的详情封面；主页封面全部正常。证据：`test-script/shots/music-home-live.png`。
+- 版本：`app.js?v=100`（`index.html`）。
+
 ## 7. 版本记录
+- 2026-12-06 当前（隐藏 iframe 封面补拉）
+  - iframe 隐藏时加载导致 76 张封面 0 张成功；封面改 eager，render 后 360ms 与 `am-show/focus/pageshow` 时强制补拉失败图
+  - 版本 `app.js?v=100`；证据 `music-home-live.png`
+
 - 2026-12-06 当前（首页偶发空数据 / API 提速）
   - `nm()` 缓存键去掉时间戳，单接口缓存真正命中；首页账号与货架并行、20s 组合缓存 + singleflight + 5s 超时 + 失败兜底
   - 首页不足 3 排不再当成功；前端并行取登录态与首页，3 次重试后后台 4s 补拉，空白不再出现

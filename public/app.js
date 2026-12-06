@@ -277,7 +277,7 @@
     var a = it.attributes || {};
     var art = artOf(a);
     return '<div class="card" data-row="' + (j + 1) + '" data-col="' + i + '" data-id="' + esc(it.id) + '">' +
-      '<div class="art"><img decoding="async" loading="lazy" src="' + proxy(art) + '" alt=""></div>' +
+      '<div class="art"><img decoding="async" loading="eager" src="' + proxy(art) + '" alt=""></div>' +
       '<div class="info"><div class="wash" style="background-image:url(' + proxy(art) + ')"></div>' +
       '<div class="t">' + esc(a.name) + '</div>' +
       '<div class="s">' + esc(a.artistName || a.curatorName || "") + '</div></div></div>';
@@ -288,7 +288,7 @@
     var art = artOf(a);
     return '<div class="trow" data-row="' + (j + 1) + '" data-col="' + i + '" data-id="' + esc(it.id) + '">' +
       '<div class="no">' + (i + 1) + '</div>' +
-      '<div class="art"><img decoding="async" loading="lazy" src="' + proxy(art) + '" alt=""></div>' +
+      '<div class="art"><img decoding="async" loading="eager" src="' + proxy(art) + '" alt=""></div>' +
       '<div class="meta"><div class="t">' + esc(a.name) + '</div>' +
       '<div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
   }
@@ -331,6 +331,23 @@
       $$(".content-ghost", scroller).forEach(function (el) { el.remove(); });
       SWAP_IN.forEach(function (c) { inner.classList.remove(c); });
     }, 480);
+  }
+
+  /* iframe 在桌面里是隐藏时加载的：Chromium 对 loading="lazy" 的封面会停在
+     complete=true / naturalWidth=0，等音乐壳真正显示出来也不会补拉，整页就只剩
+     黑底和破图。渲染后统一改 eager；已经失败过的清一次 src 强制重新请求。 */
+  function primeCoverImg(img) {
+    if (!img) return;
+    img.loading = "eager";
+    if (img.complete && !img.naturalWidth) {
+      var src = img.getAttribute("src");
+      if (src) { img.removeAttribute("src"); img.src = src; }
+    }
+  }
+
+  function retryBrokenCovers(root) {
+    if (!root) return;
+    $$("img", root).forEach(primeCoverImg);
   }
 
   function renderShelves(shelves, opts) {
@@ -376,6 +393,10 @@
       inner.style.transform = "translate3d(0,0,0)";
       if (innerScroll) { innerScroll.jumpTo(0); innerScroll = null; }
       rowScrolls.clear();
+      $$("img", inner).forEach(primeCoverImg);
+      /* 首屏刚插进 DOM 时图还没"失败"，上面的 complete 判断抓不到；
+         下一拍再扫一遍，专门救 iframe 隐藏期间被 Chromium 丢掉的封面。 */
+      setTimeout(function () { retryBrokenCovers(inner); }, 360);
       $$(".card", inner).forEach(function (card) {
         var img = $("img", card);
         if (img) applyTint(img, card);
@@ -1451,10 +1472,14 @@
     }, 260);
   }
   /* 宿主把应用壳重新显示出来时才撤销退场淡出（见 goHomeSoft 的注释） */
-  window.addEventListener("message", function (e) { if (e.data === "am-show") resetLeave(); });
-  window.addEventListener("focus", resetLeave);
-  window.addEventListener("pageshow", resetLeave);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) resetLeave(); });
+  function onAppShown() {
+    resetLeave();
+    retryBrokenCovers(inner);
+  }
+  window.addEventListener("message", function (e) { if (e.data === "am-show") onAppShown(); });
+  window.addEventListener("focus", onAppShown);
+  window.addEventListener("pageshow", onAppShown);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) onAppShown(); });
   function openPlayerOnly() {
     if (!audio.src && !queue.length) { toast("还没有播放内容"); return; }
     /* 上次那首还没出声（没取音源或暂停着）：进来就直接播，不用再按一次播放键 */

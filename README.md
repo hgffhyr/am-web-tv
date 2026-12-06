@@ -261,6 +261,7 @@ start.bat / stop.bat      一键启停
 - 主音乐页顶部搜索：点「搜索」后旧内容先退、结果从右侧推进；点右上角 U 形返回时主页从左侧推回，顶部房子/返回图标同步做 handoff，不再硬切或双列表重影
 - 每次进 Apple Music 都会播启动屏（深色底 + Apple Music 图标/字标 + 2s 进度条，2.2s 开始淡出，总约 2.68s，与 Apple TV 启动屏实测时长一致）；`/music` 首帧 `am-ready` 只决定应用壳何时露出，不再缩短动画
 - 音乐首页数据走 20s 组合缓存 + 服务端启动预热；网易云 API 3000 冷启动或短暂抖动时自动重试、保留成功货架，不足 3 排保持 loading 并在后台补拉，不再出现「进入音乐主页空白」。单接口缓存命中后 `/json/home` 2–16ms（冷请求约 400ms 量级）。
+- 音乐 `iframe` 在桌面里是隐藏状态载入的，Chromium 会把懒加载封面丢在 `complete=true / naturalWidth=0`；现在封面改 eager，`renderShelves` 后 360ms 与 `am-show/focus/pageshow` 时强制补拉失败图，进音乐不会再看到整页黑块封面。
 - Apple TV 详情层从右侧 2.6% 推进、退出反向滑回并淡出；播放器从详情淡入黑场，退出再淡回详情；两处都沿用 `--dur-page` / `--ease-focus`，不再瞬间 `display:none/block`
 - Apple TV 详情返回键与 Apple Music 的 `#backBtn` 同一套：88×60 玻璃胶囊 + 34px U 形回转箭头，hover 反白；不再用 X 圆钮
 - Apple TV 顶栏内容整体下移 1.4vh（品牌 / tab / 右侧主页键一起），黑色渐变仍从最顶部铺满
