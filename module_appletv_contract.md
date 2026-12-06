@@ -149,7 +149,8 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 17. 详情封面：`#dPoster` 放在 `.dhero` 右上侧，`top:14vh`、`right:9.5vw`、`width:16vw`、`aspect-ratio:2/3`，圆角 `.9vw`，带 1px 内描边和下方投影；窄于 1280px 时改为 `width:18vw`、`right:8vw`。封面只展示，不参与焦点；无 `poster` 时隐藏。
 18. 详情/播放器进出动画（2026-12-06 补）：
    - `#detail` 从 `display:none/block` 改为常驻 `display:block`，用 `opacity 0→1`、`translateX(2.6%→0)`、`visibility` 延迟隐藏；`#detail.on` 立即可见/可点。打开详情（电影/剧集卡片、主视觉「更多信息」、搜索结果）从右侧 2.6% 推进；关闭时反向滑回右侧并淡出，再 `visibility:hidden`，不硬切、不挡下面货架。
-   - `#player` 同样改为常驻 `display:block`，用 `opacity 0→1` 淡入、关闭淡出后 `visibility:hidden`；播放/退出都走 `--dur-page` / `--ease-focus`，盖在详情/货架之上，关闭后回到原层。
+   - `#player` 同样改为常驻 `display:block`，用 `opacity 0→1`、`scale(1.035→1)` 淡入，关闭反向淡出/放大；播放/退出都走 `--dur-page` / `--ease-focus`，盖在详情/货架之上，关闭后回到原层。
+   - 播放器打开时 `body.player-open` 让详情层压暗到 `opacity:.42`；关闭时移除，详情与播放器反向交叉过渡。剧集自动接下一集时 `wasOpen=true`，只换内容，不重播整层入场。
    - 隐藏时 `#player` 的 Ken Burns 动画 `animation-play-state:paused`，打开才 running；`pointer-events` 只在 `.on` 时开启，淡出期间不抢点击。
    - `public/appletv.html` 资源加 `?v=4`（顶栏下移后为 `?v=5`）破除 WebView2 缓存；`module_appletv_contract.md` 同步本约定。实测详情进入 opacity 0→1、translate 2.6%→0，关闭 →hidden；播放器 0→1 / 1→0，约 340ms。
    - 详情返回键改为 Apple Music `#backBtn` 同一套：`44×30dp` 玻璃胶囊（1920×1080 下 88×60、圆角 30px，位置 `(1738,52)`），34px U 形回转箭头，背景 `rgba(255,255,255,.11)`、1px 内描边、`blur(22px) saturate(180%)`；hover/focus 反白为白底黑箭头并 `scale(1.05)`，不再用原来的 50px X 圆钮。
@@ -214,6 +215,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.08 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
 
 ## 7. 版本记录
+- 2026-12-06 当前（播放器进出过渡 / 继续播放与剧集入口）
+  - 所有进入播放的入口（详情「播放/继续播放」、Hero 播放、剧集卡片点击、自动连播）统一走 `openPlayer()`；首次打开时先把 `#player` 落回隐藏起点再开 `.on`，保证 opacity + scale 动画真正起跑。
+  - `#player` 从 `scale(1.035)` 落到 `1` 并淡入；`body.player-open` 把详情压暗到 `opacity:.42`；关闭时移除，播放器淡出/放大、详情回亮，形成从播放页返回的交叉过渡；自动切下一集 `wasOpen` 分支不重播入场。
+  - `public/appletv.html` 资源升 `appletv.css?v=14`、`appletv.js?v=14`；`atv-transition-check.py` 的播放器用例覆盖进出 opacity。
 - 2026-12-06 当前（电影 / 剧集各一行）
   - `buildRails()` 取消每 12 部拆上下两排；首页每个分类只生成一个 `.rail`、一个 `.row`，全部片目横向滚动。
   - 删除 `.rail.cont` 与第二排焦点缓冲区样式；`railRows` 不再包含无标题第二排，通常为继续观看 / 电影 / 剧集三节。

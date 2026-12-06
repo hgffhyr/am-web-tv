@@ -1034,6 +1034,14 @@
     $("#mockFrame").style.setProperty("--a2", it.colors[1]);
     $("#mockFrame").style.setProperty("--a3", it.colors[0]);
 
+    /* tvOS 进入播放：详情退后压暗，播放器从 1.035 落到 1 并淡入；
+       已在播放中切下一集时只换内容，不重播整层入场。 */
+    const wasOpen = P.open;
+    document.body.classList.add("player-open");
+    if (!wasOpen) {
+      player.classList.remove("on");
+      void player.offsetWidth;
+    }
     player.classList.add("on");
     P.open = true;
     F.zone = "player"; F.pc = 0;
@@ -1047,6 +1055,7 @@
   }
 
   function closePlayer() {
+    document.body.classList.remove("player-open");
     player.classList.remove("on");
     psheet.classList.remove("on");
     $("#pOpt").classList.remove("on");

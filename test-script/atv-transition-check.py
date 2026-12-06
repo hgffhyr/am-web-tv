@@ -58,7 +58,8 @@ def main():
 
     def snap_player():
         return ev("""(()=>{const p=document.getElementById('player'),s=getComputedStyle(p);return {
-          on:p.classList.contains('on'),op:+s.opacity,vis:s.visibility,pe:s.pointerEvents,
+          on:p.classList.contains('on'),op:+s.opacity,tr:s.transform,vis:s.visibility,pe:s.pointerEvents,
+          body:document.body.classList.contains('player-open'),
           mockPlay:getComputedStyle(document.querySelector('#player .mock .frame')).animationPlayState
         }})()""")
 
@@ -140,22 +141,26 @@ def main():
     player_open = ev("""
       (async function(){
         const p=document.getElementById('player'), out=[], t0=performance.now();
+        const d=document.getElementById('detail');
         ATV.play({id:'91572',title:'肖申克的救赎',duration:100});
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const s1=getComputedStyle(p);
-        out.push({t:Math.round(performance.now()-t0),op:+s1.opacity,vis:s1.visibility,pe:s1.pointerEvents});
+        out.push({t:Math.round(performance.now()-t0),op:+s1.opacity,tr:s1.transform,vis:s1.visibility,pe:s1.pointerEvents,dop:+getComputedStyle(d).opacity});
         await new Promise(r=>setTimeout(r,150));
         const s2=getComputedStyle(p);
-        out.push({t:Math.round(performance.now()-t0),op:+s2.opacity,vis:s2.visibility});
+        out.push({t:Math.round(performance.now()-t0),op:+s2.opacity,tr:s2.transform,vis:s2.visibility,dop:+getComputedStyle(d).opacity});
         await new Promise(r=>setTimeout(r,350));
         const s3=getComputedStyle(p);
-        out.push({t:Math.round(performance.now()-t0),op:+s3.opacity,vis:s3.visibility});
+        out.push({t:Math.round(performance.now()-t0),op:+s3.opacity,tr:s3.transform,vis:s3.visibility,dop:+getComputedStyle(d).opacity});
         return out;
       })()
     """)
     assert player_open[0]["op"] < 0.1 and player_open[0]["vis"] == "visible", player_open
+    assert player_open[0]["tr"] != "none", player_open
     assert 0.05 < player_open[1]["op"] < 0.99, player_open
-    assert player_open[2]["op"] > 0.99, player_open
+    assert player_open[2]["op"] > 0.99 and player_open[2]["tr"] == "none", player_open
+    assert player_open[2]["dop"] < 0.5, player_open
+    assert snap_player()["body"] is True, snap_player()
     assert snap_player()["pe"] == "auto", snap_player()
     c.shot("atv-player-open")
 
@@ -163,24 +168,29 @@ def main():
     player_close = ev("""
       (async function(){
         const p=document.getElementById('player'), out=[], t0=performance.now();
+        const d=document.getElementById('detail');
         ATV.close();
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const s1=getComputedStyle(p);
-        out.push({t:Math.round(performance.now()-t0),op:+s1.opacity,vis:s1.visibility,pe:s1.pointerEvents});
+        out.push({t:Math.round(performance.now()-t0),op:+s1.opacity,tr:s1.transform,vis:s1.visibility,pe:s1.pointerEvents,dop:+getComputedStyle(d).opacity});
         await new Promise(r=>setTimeout(r,150));
         const s2=getComputedStyle(p);
-        out.push({t:Math.round(performance.now()-t0),op:+s2.opacity,vis:s2.visibility});
+        out.push({t:Math.round(performance.now()-t0),op:+s2.opacity,tr:s2.transform,vis:s2.visibility,dop:+getComputedStyle(d).opacity});
         await new Promise(r=>setTimeout(r,350));
         const s3=getComputedStyle(p);
-        out.push({t:Math.round(performance.now()-t0),op:+s3.opacity,vis:s3.visibility,pe:s3.pointerEvents});
-        return {rows:out, detailOn:document.getElementById('detail').classList.contains('on')};
+        out.push({t:Math.round(performance.now()-t0),op:+s3.opacity,tr:s3.transform,vis:s3.visibility,pe:s3.pointerEvents,dop:+getComputedStyle(d).opacity});
+        return {rows:out, detailOn:document.getElementById('detail').classList.contains('on'), body:document.body.classList.contains('player-open')};
       })()
     """)
     rows = player_close["rows"]
     assert rows[0]["op"] > 0.7 and rows[0]["vis"] == "visible", player_close
+    assert rows[0]["dop"] < 0.5, player_close
     assert 0.01 < rows[1]["op"] < 0.8, player_close
+    assert 0.5 < rows[1]["dop"] < 0.99, player_close
     assert rows[2]["op"] < 0.01 and rows[2]["vis"] == "hidden", player_close
+    assert rows[2]["dop"] > 0.99 and rows[2]["tr"] != "none", player_close
     assert rows[2]["pe"] == "none", player_close
+    assert player_close["body"] is False, player_close
     assert player_close["detailOn"] is True, player_close
     assert snap_player()["mockPlay"] == "paused", snap_player()
     c.shot("atv-player-closed")

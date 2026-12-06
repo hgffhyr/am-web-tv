@@ -705,3 +705,14 @@
 - `public/views/network.css`：新增 `.ethIcon` 34×26、ccMode 22×17；`index.json` 升 `network.css?v=5` / `network.js?v=6`。
 - 自测：`net-wired-check.py`（9333，1920×1080）6/6 通过；首行 `以太网 / 已连接 有线网络 · 192.168.3.31 / ethIcon=true`，第二行 Wi-Fi `1010`；页面异常 0。
 - 证据：`test-script/shots/net-wired-first-row.png`、`net-wired-icon-zoom.png`。
+
+## 2026-12-06 当前 播放器进出过渡 / 继续播放与剧集点击
+- 用户要求：所有「继续播放」入口和点击剧集都要有动画，从播放页返回也要有过渡。
+- `public/appletv.js`：`openPlayer()` 首次打开先 `player.classList.remove('on')` + `offsetWidth` 落回 `scale(1.035)/opacity:0` 起点，再开 `.on`；加 `document.body.classList.add('player-open')`。已在播放中自动切下一集时 `wasOpen=true`，不重播入场。`closePlayer()` 先摘 `body.player-open` 再摘 `.on`。
+- `public/appletv.css`：`#player` 增加 `transform:scale(1.035→1)` 与 `calc(--dur-page*1.3)` 过渡；`body.player-open #detail{opacity:.42}`，关闭时详情回亮，形成交叉过渡。
+- 覆盖入口：详情「播放/继续播放」、Hero 播放、剧集 `.ep` 点击、自动连播、`ATV.play` 都走同一 `openPlayer()`。
+- `appletv.html` 资源升 `v=14`。
+- 自测：
+  - `atv-transition-check.py` PASS：详情进入/返回、播放器 `opacity` + `transform` 进入、关闭时详情 `dop` 0.42→>0.99、`visibility:hidden`。
+  - `build/player-click-check.js` 实测详情播放按钮：首帧 `op=0/scale=1.035`，150ms `op=.914/scale=1.005`，500ms `op=1/scale=none`；关闭 150ms `op=.115`，500ms 隐藏且详情回 1。
+  - 剧集 `.ep` 点击同样首帧 `op=0/scale=1.035`、150ms `.914`，确认点击剧集入口已走动画。
