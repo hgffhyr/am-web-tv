@@ -938,3 +938,10 @@
 - 打包：执行 `tools/build-installer.ps1`，payload 2981 文件/118.6 MB，产物 `build/AM-TV-Setup.exe` 50.3 MB；复制到桌面 `C:\Users\24368\Desktop\Aerial TV 安装包.exe`。
 - 验证：桌面安装包静默安装到临时目录退出码 0，安装后 `public/index.html` 为 `app.js?v=110`、`style.css?v=81`；安装器未签名（NotSigned），首次运行可能触发 SmartScreen。
 - 云端：本次已成功推送，不同于此前凭据失败状态。
+
+## 2026-12-06 当前 主页天气真实定位
+- 新增 `public/weather.js`：页面加载后自动刷新 `#weatherText`，不新增按钮、弹层、toast，不改焦点/鼠标/键盘逻辑。
+- 新增 `GET /json/weather`：有坐标走 Open-Meteo + BigDataCloud 反向地理编码；无坐标走 ipwho.is 出口 IP 城市级定位；服务端缓存 10 分钟。
+- 定位权限已授权时用浏览器坐标；未授权不弹权限框，直接用 IP 城市级；前端 localStorage 缓存 30 分钟。
+- 自测：IP 路径返回“武汉 16.1℃”；上海坐标返回“上海 22℃”；无头 Edge 页面 IP 显示“武汉 16℃”，授权坐标后显示“上海 22℃”，`#weather` 仍为 2 个子节点，无页面异常。
+- 证据：`test-script/shots/weather-home.png`；脚本 `test-script/weather-check.py`。

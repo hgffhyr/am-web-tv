@@ -33,6 +33,103 @@ const SRC = process.env.AM_SRC || "nm";            // nm = 网易云数据，app
 const ROOT = path.join(__dirname, "public");
 const TOKEN_FILE = path.join(__dirname, ".token");
 
+/* ================= 主页天气 =================
+   只给 /json/weather 用：免 Key 的 Open-Meteo + 反向地理编码 + 出口 IP 兜底。
+   不改页面 UI；坐标只在本次请求内使用，不落盘。 */
+const WEATHER_TTL = 10 * 60 * 1000;
+const WEATHER_UA = "AM-TV/1.0 (+local weather)";
+const WEATHER_CACHE = new Map();
+
+function weatherJson(url, timeout = 8000, redirects = 2) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: { "user-agent": WEATHER_UA, "accept": "application/json" },
+      timeout
+    }, r => {
+      const code = r.statusCode || 0;
+      if (code >= 300 && code < 400 && r.headers.location && redirects > 0) {
+        r.resume();
+        const next = new URL(r.headers.location, url).href;
+        weatherJson(next, timeout, redirects - 1).then(resolve, reject);
+        return;
+      }
+      if (code !== 200) {
+        r.resume();
+        reject(new Error("weather upstream HTTP " + code));
+        return;
+      }
+      let body = "";
+      r.setEncoding("utf8");
+      r.on("data", d => {
+        body += d;
+        if (body.length > 2 * 1024 * 1024) req.destroy(new Error("weather upstream too large"));
+      });
+      r.on("end", () => {
+        try { resolve(JSON.parse(body)); }
+        catch (e) { reject(new Error("weather upstream bad json")); }
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error("weather upstream timeout")));
+    req.on("error", reject);
+  });
+}
+
+function weatherCity(s) {
+  return String(s || "").trim().replace(/\s+/g, " ").replace(/市$/, "").slice(0, 12);
+}
+
+async function weatherReverseCity(lat, lon) {
+  const u = "https://api.bigdatacloud.net/data/reverse-geocode-client"
+    + "?latitude=" + encodeURIComponent(lat)
+    + "&longitude=" + encodeURIComponent(lon)
+    + "&localityLanguage=zh";
+  const d = await weatherJson(u, 7000);
+  return weatherCity(d.city || d.locality || d.principalSubdivision);
+}
+
+async function weatherIpLocation() {
+  const d = await weatherJson("https://ipwho.is/", 7000);
+  if (!d || d.success === false) throw new Error("ip location failed");
+  const lat = Number(d.latitude), lon = Number(d.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("ip location invalid");
+  return { lat, lon, city: weatherCity(d.city) };
+}
+
+async function weatherAt(lat, lon, source, fallbackCity) {
+  const key = lat.toFixed(2) + "," + lon.toFixed(2);
+  const hit = WEATHER_CACHE.get(key);
+  if (hit && Date.now() - hit.at < WEATHER_TTL) return Object.assign({ cached: true }, hit.data);
+
+  const [w, city] = await Promise.all([
+    weatherJson("https://api.open-meteo.com/v1/forecast"
+      + "?latitude=" + encodeURIComponent(lat)
+      + "&longitude=" + encodeURIComponent(lon)
+      + "&current=temperature_2m,weather_code&timezone=auto", 8000),
+    weatherReverseCity(lat, lon).catch(() => "")
+  ]);
+  const cur = w && w.current;
+  if (!cur || !Number.isFinite(Number(cur.temperature_2m))) throw new Error("weather data missing");
+  const out = {
+    ok: true,
+    city: city || fallbackCity || "",
+    temp: Math.round(Number(cur.temperature_2m) * 10) / 10,
+    code: Number(cur.weather_code),
+    lat: Number(lat),
+    lon: Number(lon),
+    source,
+    provider: "open-meteo",
+    at: Date.now()
+  };
+  WEATHER_CACHE.set(key, { at: Date.now(), data: out });
+  if (WEATHER_CACHE.size > 12) {
+    let oldestKey = "";
+    let oldestAt = Infinity;
+    WEATHER_CACHE.forEach((v, k) => { if (v.at < oldestAt) { oldestAt = v.at; oldestKey = k; } });
+    if (oldestKey) WEATHER_CACHE.delete(oldestKey);
+  }
+  return out;
+}
+
 /* 桌面长按移动：主屏幕排列存这里，电视轮询拿同一份 */
 const LAYOUT_FILE = path.join(__dirname, "layout.json");
 function readLayout() {
@@ -1561,6 +1658,23 @@ const server = http.createServer(async (req, res) => {
       up.on("error", () => { try { res.writeHead(502).end(); } catch (e) {} });
       up.on("timeout", () => { up.destroy(); });
       return;
+    }
+
+    /* ---- 主页天气：真实位置；前端有授权坐标就精确，没授权就用出口 IP 城市级 ---- */
+    if (u.pathname === "/json/weather") {
+      const rawLat = u.searchParams.get("lat");
+      const rawLon = u.searchParams.get("lon");
+      const qLat = rawLat === null ? NaN : Number(rawLat);
+      const qLon = rawLon === null ? NaN : Number(rawLon);
+      const hasGeo = Number.isFinite(qLat) && Number.isFinite(qLon)
+        && qLat >= -90 && qLat <= 90 && qLon >= -180 && qLon <= 180;
+      try {
+        if (hasGeo) return json(res, await weatherAt(qLat, qLon, "geo", ""));
+        const ip = await weatherIpLocation();
+        return json(res, await weatherAt(ip.lat, ip.lon, "ip", ip.city));
+      } catch (e) {
+        return json(res, { ok: false, error: "weather unavailable" });
+      }
     }
 
     /* ---- 桌面长按移动：电视端读写排列；手机主屏幕控制已删除 ---- */
