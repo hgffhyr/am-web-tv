@@ -1086,9 +1086,6 @@
   /* 播放页是从哪一层进来的：grid（主页）/ library（资料库）/ detail（详情页）。
      退出播放时按这个一层一层退回去，而不是永远掉回主页。 */
   var playFrom = "grid";
-  /* 进入播放页那一刻的源卡片矩形：返回时作为封面回位的兜底目标。
-     卡片可能已经被 hideOverlays 摘掉 display，必须在开播前把 rect 留下来。 */
-  var playEntry = null;
   /* 详情页是从哪一层进来的 */
   var detailFrom = "grid";
 
@@ -1102,17 +1099,7 @@
     var nextFrom = (src && src.from) || "grid";
     if (!quiet) {
       var srcEl = document.querySelector(".focus");
-      if (srcEl) {
-        var sr0 = srcEl.getBoundingClientRect();
-        srcTile = { rect: sr0 };
-        playEntry = {
-          from: nextFrom,
-          rect: { left: sr0.left, top: sr0.top, width: sr0.width, height: sr0.height },
-          i: +i
-        };
-      } else {
-        playEntry = { from: nextFrom, rect: null, i: +i };
-      }
+      if (srcEl) srcTile = { rect: srcEl.getBoundingClientRect() };
     }
     if (!quiet) hideOverlays();
     if (src) queueSrc = { kind: src.kind || "track", id: src.id || "", title: src.title || "" };
@@ -1589,7 +1576,6 @@
     var needPlay = !audio.src || audio.paused;
     if (!audio.src && queue[qi]) loadAudio(qi, needPlay);
     playFrom = "grid";      /* 从主页/桌面直接进播放页：退出就回主页，不带上次的入口 */
-    playEntry = null;
     state.mode = "player"; state.ctrl = 3;
     state.qFocus = false;
     state.collapsed = false; state.zone = "ctrl";
@@ -1601,61 +1587,12 @@
     armIdle();
     if (needPlay && audio.src && audio.paused) audio.play().catch(function () {});
   }
-  /* ---------------- 播放页 → 歌单：封面交接 ----------------
+  /* ---------------- 播放页 → 歌单：标准 push-pop ----------------
      从 #pl/#detail 点歌进播放页时，tilePush 让播放页从那张卡长出来；返回时
-     不能把 #pl 直接盖在播放器上（z40 > 播放器 z30，原有退场动画会被整层
-     遮住）。这里让歌单/详情页先以 z29 在播放器下面出现，播放器淡出，当前
-     封面临时提到 fixed 层飞回目标卡/封面，绘完再恢复层级。 */
-  var playerReturning = false, playerReturnTimer = 0, returnCoverEl = null;
-  function playerReturnTarget(from) {
-    if (from === "plist") {
-      var card = $("#pl-row .pl-card.focus");
-      var cover = card && $(".a", card);
-      if (cover) return cover.getBoundingClientRect();
-      if (card) return card.getBoundingClientRect();
-    }
-    if (from === "detail") {
-      var dc = $("#detail .cover");
-      if (dc) return dc.getBoundingClientRect();
-      var df = $("#detail .focus");
-      if (df) return df.getBoundingClientRect();
-    }
-    if (playEntry && playEntry.rect) return playEntry.rect;
-    return null;
-  }
-  /* 返回时让当前封面单独飞回歌单卡片：
-     整页缩小会把播放器压成一块大矩形，Apple Music 的「回到列表」是封面
-     连续交接，播放器本身只负责淡出。封面用 fixed 层脱离 #stage 缩放，
-     从播放页 440×440 精确落到歌单 480×480，视觉上就是同一张封面归位。 */
-  function startReturnCover(start, target) {
-    var art = $("#p-art img");
-    var src = (art && art.src) || "";
-    if (!src || !start.width || !target.width) return false;
-    var el = document.createElement("div");
-    el.className = "return-cover";
-    el.style.left = start.left + "px";
-    el.style.top = start.top + "px";
-    el.style.width = start.width + "px";
-    el.style.height = start.height + "px";
-    el.style.borderRadius = "14px";
-    el.style.boxShadow = "0 34px 80px rgba(0,0,0,.62),0 0 0 2px rgba(255,255,255,.18)";
-    el.style.transition = "transform .5s cubic-bezier(.32,.72,0,1),border-radius .5s cubic-bezier(.32,.72,0,1),box-shadow .5s cubic-bezier(.32,.72,0,1)";
-    var im = document.createElement("img");
-    im.decoding = "async";
-    im.src = src;
-    el.appendChild(im);
-    document.body.appendChild(el);
-    returnCoverEl = el;
-    requestAnimationFrame(function () {
-      if (!returnCoverEl) return;
-      var dx = target.left - start.left, dy = target.top - start.top;
-      var s = target.width / start.width;
-      el.style.transform = "translate3d(" + dx.toFixed(2) + "px," + dy.toFixed(2) + "px,0) scale(" + s.toFixed(4) + ")";
-      el.style.borderRadius = "16px";
-      el.style.boxShadow = "0 26px 60px rgba(0,0,0,.55)";
-    });
-    return true;
-  }
+     不能把歌单直接盖在播放器上（#pl z40 > 播放器 z30，退场动画会被遮住）。
+     这里让源层先以 z29 出现在播放器下面：播放器向右退出，源层从左侧推入；
+     不复制封面，不做缩放/弹跳。 */
+  var playerReturning = false, playerReturnTimer = 0;
   function preparePLReturn() {
     var pl = $("#pl");
     if (!pl) return false;
@@ -1665,7 +1602,7 @@
     pl.classList.add("on", "settled", "returning");
     setPLLevel(1);
     /* 不重建 #pl-row：这张列表刚从同一队列打开过，卡片和封面图已经是热的；
-       重建会让 30 张封面重新插入，返回瞬间目标卡只剩黑底，封面飞回去时穿帮。 */
+       重建会让 30 张封面重新插入，返回瞬间目标卡只剩黑底。 */
     var cards = $$("#pl-row .pl-card");
     if (PL.songs.length && cards.length === PL.songs.length) {
       PL.j = Math.max(0, Math.min(qi, PL.songs.length - 1));
@@ -1700,18 +1637,11 @@
     clearTimeout(playerReturnTimer); playerReturnTimer = 0;
     playerReturning = false;
     var p = $("#player");
-    if (p) {
-      p.classList.remove("returning", "out", "on", "settled");
-    }
-    if (returnCoverEl) {
-      returnCoverEl.remove();
-      returnCoverEl = null;
-    }
+    if (p) p.classList.remove("returning", "out", "on", "settled");
     var b = $("#backBtn");
     if (b) b.style.pointerEvents = "";
     document.body.classList.remove("sheet-open");
     clearReturnLayer(from);
-    playEntry = null;
     if (from === "plist") {
       state.mode = "plist";
       PL.open = true;
@@ -1734,22 +1664,6 @@
     if (from !== "plist" && from !== "detail") return false;
     if (from === "plist" ? !preparePLReturn() : !prepareDetailReturn()) return false;
     var p = $("#player");
-    var r = playerReturnTarget(from);
-    if (!p || !r || !r.width || !r.height) {
-      clearReturnLayer(from);
-      return false;
-    }
-    var pr = p.getBoundingClientRect();
-    if (!pr.width || !pr.height) {
-      clearReturnLayer(from);
-      return false;
-    }
-    var art = $("#p-art img");
-    var start = art ? art.getBoundingClientRect() : pr;
-    if (!startReturnCover(start, r)) {
-      clearReturnLayer(from);
-      return false;
-    }
     p.classList.remove("returning");
     void p.offsetWidth;      /* 重新起播 keyframes，不能沿用上次的终态 */
     p.classList.add("returning");
@@ -1760,7 +1674,7 @@
     clearTimeout(playerReturnTimer);
     playerReturnTimer = setTimeout(function () {
       finishPlayerReturn(from);
-    }, 560);
+    }, 380);
     return true;
   }
   function closePlayer() {

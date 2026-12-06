@@ -414,27 +414,25 @@
 - 证据：`test-script/shots/music-queue-coverflow-blank.png`、`music-queue-coverflow-card.png`。
 - 风险/边界：同样未用 pointer capture，鼠标拖出浏览器后松手可能收不到 pointerup；`prefers-reduced-motion` 下不做 rotateY，保留位移/缩放。
 
-## 6.41 播放页返回歌单/详情的封面交接（2026-12-06 补）
-- 需求：从歌单（`#pl` 播放列表）或歌单详情（`#detail`）点歌进入播放页后，点右上角返回键要看到回到原歌单的动画，而不是列表瞬间盖上来。
-- 根因：`#pl` 的 z-index 是 40，播放器是 30。`closePlayer()` 先 `panelOut("player")`，但 `#pl` 同时被 `panelIn` 到 40，退场动画被整层遮住；详情页虽然 z20 低于播放器，返回也只有普通 push，缺少封面归位。
-- 入口记录：`playAt()` 在 `hideOverlays()` 前记录 `playEntry = {from, rect, i}`，源卡片被 `display:none` 后仍能作为兜底目标；`openPlayerOnly()` 清空，避免从「播放中」直接进播放页时被上一次歌单劫持。
+## 6.41 播放页返回歌单/详情的 push-pop 转场（2026-12-06 补）
+- 需求：从歌单（`#pl` 播放列表）或歌单详情（`#detail`）点歌进入播放页后，点右上角返回键要看到回到原歌单的过渡动画。用户明确不要封面飞出/弹跳；采用标准 push-pop。
+- 根因：`#pl` 的 z-index 是 40，播放器是 30。`closePlayer()` 先把 `#pl` 显示到 40，播放器退场动画被整层遮住；详情页返回缺少与源层同步的转场。
 - 返回流程：`closePlayer()` 对 `from === "plist"` / `"detail"` 先走 `beginPlayerReturn()`：
-  - `#pl` / `#detail` 以 `.on.settled.returning` 出现在播放器下方（`z-index:29`，`pointer-events:none`），播放器 `z-index:45` 并在 `.returning` 下淡出；
-  - `#pl` 复用原有 30 张卡和已加载封面，不调用 `showQueuePL()` 重建；按当前 `qi` 设 `PL.j`、`paintPL()`、`jumpTo` 居中，避免目标卡黑底；
-  - `#detail` 先 `paint()` 恢复曲目焦点和封面位置；
-  - 当前封面从 `#p-art` 的 440×440 复制到 body 下的 `.return-cover`（fixed、z55），用 `transform` 飞回目标卡封面（`#pl-row .pl-card.focus .a`）或详情封面（`#detail .cover`），同时 `#player.returning #p-art` 隐藏原封面，避免出现两张；
-  - 560ms 后清理 `.return-cover`、移除 `returning`、恢复 `#pl` 正常 z40 / `#detail` z20、恢复返回键 pointer-events，并 `paint()`/`fsmAlign()`。
-- 兜底：无 `#p-art img`、无目标元素或 `prefers-reduced-motion` 时退回原来的 `panelOut("player")` + `panelIn` 路径；不阻断返回。
-- 版本：`app.js?v=109`、`style.css?v=80`。
-- 实测：`test-script/music-playlist-return-check.py` PASS（播放列表入口、播放器 z45、歌单 z29、封面副本、焦点卡、返回键恢复）；`test-script/music-detail-return-check.py` PASS（详情页入口、封面回位、曲目焦点、返回键恢复）；`music-coverflow-check.py` / `music-queue-coverflow-check.py` / `music-plist-from-player-check.py` 回归 PASS；`node --check public/app.js` 通过。
+  - `#pl` / `#detail` 以 `.on.settled.returning` 出现在播放器下方（`z-index:29`，`pointer-events:none`），播放器保持 `z-index:30`；
+  - 播放器 `.returning` 执行 `playerBackOut .34s`：向右轻移 2.6% 并淡出；
+  - 源层 `.returning` 执行 `plBackIn .36s`：从左侧 -2.6% 推入并淡入；
+  - 380ms 后移除 `returning`，恢复 `#pl` 正常 z40 / `#detail` z20、返回键 pointer-events，并 `paint()`/`fsmAlign()`。
+- 列表状态：`#pl` 复用原有 30 张卡和已加载封面，不调用 `showQueuePL()` 重建；按当前 `qi` 设 `PL.j`、`paintPL()`、`jumpTo` 居中并 `kickPLFlow()`，返回后保持 Cover Flow 与当前歌曲焦点。`#detail` 先 `paint()` 恢复曲目焦点和封面。
+- 兜底：`prefers-reduced-motion` 下取消位移，直接 `opacity` 切换；不阻断返回。初版“封面飞出”实现已按用户反馈移除，不再创建 `.return-cover`。
+- 版本：`app.js?v=110`、`style.css?v=81`。
+- 实测：`test-script/music-playlist-return-check.py` PASS（播放列表入口、播放器 z30、歌单 z29、焦点卡、返回键恢复）；`test-script/music-detail-return-check.py` PASS（详情页入口、曲目焦点、返回键恢复）；`music-coverflow-check.py` / `music-queue-coverflow-check.py` / `music-plist-from-player-check.py` 回归 PASS；`node --check public/app.js` 通过。
 - 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
-- 风险/边界：封面副本用 `position:fixed` 做跨层匹配，窗口在 560ms 内改变尺寸时落点会偏；未改变 `#queue` 的返回逻辑（Esc 仍只回播放页）。
 
 ## 7. 版本记录
-- 2026-12-06 当前（播放页返回歌单/详情的封面交接）
-  - `closePlayer()` 对 `plist` / `detail` 先走 `beginPlayerReturn`；源层 z29 淡入、播放器 z45 淡出、`.return-cover` 从播放页封面飞到目标卡/详情封面，560ms 后清理
-  - `playAt()` 记录 `playEntry`，`openPlayerOnly()` 清空；`#pl` 返回复用已有卡不重建，避免封面黑底
-  - `app.js?v=109`、`style.css?v=80`；脚本 `music-playlist-return-check.py`、`music-detail-return-check.py`；证据 `music-playlist-return-mid.png`、`music-detail-return-mid.png`
+- 2026-12-06 当前（播放页返回歌单/详情的 push-pop）
+  - 移除封面克隆/缩放；`#pl/#detail` z29 在播放器下方，播放器右移淡出、源层左移淡入，380ms 后清理
+  - `app.js?v=110`、`style.css?v=81`；脚本 `music-playlist-return-check.py`、`music-detail-return-check.py`；证据 `music-playlist-return-mid.png`、`music-detail-return-mid.png`
+- 2026-12-06（播放页返回歌单/详情的封面交接，已按用户反馈移除）
 - 2026-12-06 当前（播放页待播清单 Cover Flow）
   - `#queue` 不透明全屏 + perspective 放到父层；待播卡片 480/96，与主页播放列表同一套 3D 参数；任意位置拖动、吸附、甩动、点击抑制
   - `app.js?v=108`、`style.css?v=79`；脚本 `music-queue-coverflow-check.py`；证据 `music-queue-coverflow-blank.png`、`music-queue-coverflow-card.png`

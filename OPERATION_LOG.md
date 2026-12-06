@@ -921,3 +921,12 @@
 - 自测：`music-playlist-return-check.py` PASS；`music-detail-return-check.py` PASS；`music-coverflow-check.py`、`music-queue-coverflow-check.py`、`music-plist-from-player-check.py` 回归 PASS；`node --check public/app.js` 通过。
 - 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
 - 云端：仍只做本地提交，GitHub 推送未成功。
+
+## 2026-12-06 当前 播放页返回歌单改为标准 push-pop
+- 用户反馈：不要封面飞来飞去，点击返回后正常过渡回列表即可。
+- 调整：删除 `.return-cover` 封面克隆、缩放和 `#p-art` 隐藏；`#pl/#detail` 仍在 z29 位于播放器下方，播放器执行 `playerBackOut` 向右 2.6% 淡出，源层执行 `plBackIn` 从左侧 -2.6% 推入，380ms 后清理。
+- 保留：`#pl` 复用旧卡片、Cover Flow、当前歌曲焦点；`#detail` 曲目焦点；返回键动画期间隐藏、结束后恢复；`prefers-reduced-motion` 直接切换。
+- 版本：`app.js?v=110`、`style.css?v=81`。
+- 自测：`music-playlist-return-check.py` PASS；`music-detail-return-check.py` PASS；`node --check public/app.js` 通过。
+- 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
+- 云端：仍只做本地提交，GitHub 推送未成功。

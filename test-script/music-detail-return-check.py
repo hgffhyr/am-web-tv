@@ -80,8 +80,8 @@ def main():
         back:document.getElementById('backBtn').className}})()""")
     assert "returning" in mid["player"].split(), mid
     assert "returning" in mid["detail"].split(), mid
-    assert mid["pz"] == "45" and mid["dz"] == "29", mid
-    assert mid["covers"] == 1, mid
+    assert mid["pz"] == "30" and mid["dz"] == "29", mid
+    assert mid["covers"] == 0, mid
     assert "on" not in mid["back"].split(), mid
     c.shot("music-detail-return-mid")
 
@@ -91,10 +91,10 @@ def main():
         back:document.getElementById('backBtn').className,covers:document.querySelectorAll('.return-cover').length}})()""")
     assert "on" not in end["player"].split(), end
     assert "on" in end["detail"].split() and "returning" not in end["detail"].split(), end
-    assert end["focus"] == 1 and end["covers"] == 0, end
+    assert end["focus"] == 1, end
     assert "on" in end["back"].split(), end
     c.shot("music-detail-return-end")
-    print("PASS 歌单详情 → 播放页 → 返回：封面回位、曲目焦点保留、播放器退场")
+    print("PASS 歌单详情 → 播放页 → 返回：播放器淡出、详情淡入、曲目焦点保留")
 
 
 if __name__ == "__main__":

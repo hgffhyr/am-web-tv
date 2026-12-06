@@ -317,40 +317,30 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 /* ---------- 播放页 ---------- */
 #player{position:absolute;inset:0;z-index:30;display:none;overflow:hidden;background:#050506}
 #player.on{display:block;animation:fade .26s ease}
-/* 播放页 → 歌单：封面交接。播放器只淡出，当前封面单独从 440×440
-   飞到歌单焦点卡的 480×480；#pl 在播放器下面同步淡入，最后恢复 z40。 */
+/* 播放页 → 歌单：标准 push-pop 返回。播放器向右退出，歌单从左侧推入；
+   不复制封面、不缩放。 */
 #player.on.returning,
 #player.settled.on.returning{
-  z-index:45;pointer-events:none;
-  animation:playerReturnFade .52s cubic-bezier(.32,.72,0,1) both!important;
+  z-index:30;pointer-events:none;
+  animation:playerBackOut .34s cubic-bezier(.32,.72,0,1) both!important;
 }
 #pl.returning,#detail.returning{z-index:29;pointer-events:none}
 #pl.on.returning,
 #pl.settled.on.returning,
 #detail.on.returning,
-#detail.settled.on.returning{animation:plReturnIn .52s cubic-bezier(.32,.72,0,1) both!important}
-/* 封面已经交给 .return-cover 飞回去，播放器里的原封面先隐掉，避免中途出现两张。 */
-#player.returning #p-art{opacity:0}
-.return-cover{
-  position:fixed;z-index:55;overflow:hidden;pointer-events:none;
-  background:#1a1a1e;transform-origin:0 0;will-change:transform,border-radius;
+#detail.settled.on.returning{animation:plBackIn .36s cubic-bezier(.32,.72,0,1) both!important}
+@keyframes playerBackOut{
+  0%{opacity:1;transform:none}
+  100%{opacity:0;transform:translate3d(2.6%,0,0)}
 }
-.return-cover img{width:100%;height:100%;object-fit:cover;display:block}
-@keyframes playerReturnFade{
-  0%{opacity:1}
-  58%{opacity:.92}
-  100%{opacity:0}
-}
-@keyframes plReturnIn{
-  0%{opacity:0}
-  38%{opacity:1}
-  100%{opacity:1}
+@keyframes plBackIn{
+  0%{opacity:0;transform:translate3d(-2.6%,0,0)}
+  100%{opacity:1;transform:none}
 }
 @media (prefers-reduced-motion: reduce){
-  #player.on.returning,#player.settled.on.returning{animation:panelOut .2s ease forwards!important}
+  #player.on.returning,#player.settled.on.returning{animation:none!important;opacity:0}
   #pl.on.returning,#pl.settled.on.returning,
-  #detail.on.returning,#detail.settled.on.returning{animation:none!important}
-  .return-cover{display:none!important}
+  #detail.on.returning,#detail.settled.on.returning{animation:none!important;opacity:1}
 }
 /* 播放时把首页整块停掉，别让它在背后继续合成（36 张模糊卡是大头） */
 #stage.playing #content,
