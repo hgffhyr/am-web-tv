@@ -169,6 +169,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - 全程只动 `#scroll` 单层，不克隆旧 DOM、不叠双列表，避免 Music 搜索首版的重影；过渡结束移除 `tab-exit/tab-enter/fwd/back`，`tabSwitching` 防连点。
    - `setTab()` 切换前把 `#scroll.scrollTop` 置 0（临时 `scroll-behavior:auto`），避免从旧页底部开始淡入；`body.naked` 仍决定 Hero 显隐。
    - `public/appletv.html` 资源升到 `appletv.css?v=7` / `appletv.js?v=6`；证据 `test-script/shots/atv-tab-library-out.png`、`atv-tab-library.png`、`atv-tab-watch-out.png`、`atv-tab-watch.png`、`atv-tab-search-out.png`、`atv-tab-search.png`，脚本 `test-script/atv-tab-transition-check.py`。
+22. 搜索结果入场过渡（2026-12-06 补）：
+   - `paintSearch()` 给 `#sGrid` 的结果卡加 `search-in`，CSS `searchCardIn` 以 `--dur-page*.9` 淡入并从下方 `1.4vh` 推入；逐卡 `animation-delay = min(i,8)*14ms`，最多前 9 张错峰，后续同批进入。
+   - 结果集用 id 签名 `grid.dataset.sig` 去重：本地先出结果、远端同批补全时签名相同不重写 DOM，不打断正在进行的入场；只有结果集合真正变化才重建并重新入场。空态签名区分 `empty-loading` / `empty-final`，搜索失败后能把「正在全站搜索」换成「没有找到」。
+   - 搜索空态/加载态 `.sgrid .nores` 也走同一 `searchCardIn`；`searchDraft()` 输入变化时清空签名与动画标记。
+   - `public/appletv.html` 资源升到 `appletv.css?v=9` / `appletv.js?v=10`；证据 `test-script/shots/atv-search-results-mid.png`、`atv-search-results.png`，脚本 `test-script/atv-search-transition-check.py`（98 个本地「电影」结果、逐卡延迟、最终 opacity 1）。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -195,6 +200,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-06 当前（搜索结果入场过渡）
+  - `#sGrid` 结果卡 `searchCardIn`：260ms 淡入 + 1.4vh 上推，按 14ms/张错峰最多 9 张；空态/加载态同动画
+  - `grid.dataset.sig` 按结果 id 签名去重，本地结果与远端同批结果不重写 DOM，避免第二遍闪烁；结果集变化才重建
+  - `appletv.css?v=9` / `appletv.js?v=10`；证据 `atv-search-results-mid.png`、`atv-search-results.png`，`atv-search-transition-check.py` 通过（98 卡）
 - 2026-12-06 当前（顶栏分区切换过渡）
   - 鼠标点「立即观看 / 资料库 / 搜索」：旧 `#scroll` 先淡出 102ms 并退 1.2%，新分区从反方向 289ms 推入；只做单层，不叠列表
   - 方向按 tab 顺序，`tabSwitching` 防连点；切换回顶部；`ATV.tab()` / 键盘 Enter 仍同步构建

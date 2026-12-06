@@ -620,3 +620,12 @@
 - `public/appletv.html` 资源升 `appletv.css?v=7`、`appletv.js?v=6`；新增 `test-script/atv-tab-transition-check.py` 通过；`atv-transition-check.py`、`atv-rail-nav-check.py` 继续通过。
 - 证据：`test-script/shots/atv-tab-library-out.png`、`atv-tab-library.png`、`atv-tab-watch-out.png`、`atv-tab-watch.png`、`atv-tab-search-out.png`、`atv-tab-search.png`。
 - 提交：`074202b feat(appletv): 顶栏分区增加切换过渡`；云端仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。
+
+## 2026-12-06 当前 Apple TV 搜索结果入场过渡
+- 用户圈出搜索输入框，要求在搜索出结果后补过渡动画。
+- `public/appletv.css`：新增 `searchCardIn`，结果卡 `opacity 0→1` + `translate 0 1.4vh→0`，时长 `--dur-page*.9`；`.sgrid .nores` 空态/加载态同动画。
+- `public/appletv.js`：`paintSearch()` 后给结果卡加 `search-in`，逐卡延迟 `min(i,8)*14ms`；用 `grid.dataset.sig`（结果 id 串）去重，本地结果与远端同批结果不重写 DOM，避免第二遍入场；结果集变化才重建并重新动画。
+- 实测（9333 无头 Edge，1920×1080）：搜索「电影」98 张卡，首卡 opacity 动画到 1、translate 归零；`atv-search-transition-check.py` 通过。
+- `public/appletv.html` 资源升 `appletv.css?v=9`、`appletv.js?v=10`；`atv-check.js` 搜索用例继续通过（完整回归 23/26，仍是 3 个无头 H.264 已知失败）。
+- 证据：`test-script/shots/atv-search-results-mid.png`、`atv-search-results.png`。
+- 提交：本轮待提交；云端推送仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。

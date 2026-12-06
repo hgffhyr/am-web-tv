@@ -205,7 +205,7 @@
     </div>`;
   }
 
-  const searchState = { q: "", items: [], timer: 0, seq: 0, loading: false, submitted: "" };
+  const searchState = { q: "", items: [], timer: 0, seq: 0, loading: false, submitted: "", animatedQuery: "" };
   let searchRows = [];   // 搜索结果按视觉行分组，供方向键走位
 
   /* 首页货架只显示内容类型；旧缓存里的「豆瓣高分电影 / 豆瓣热门剧集」也收敛成两个字 */
@@ -371,6 +371,9 @@
   /* 输入中：不请求接口，也不拿旧结果冒充；只显示“等待确定”的空态 */
   function searchDraft() {
     const q = searchState.q.trim();
+    searchState.animatedQuery = "";
+    const sgrid = $("#sGrid");
+    if (sgrid) sgrid.dataset.sig = "";
     clearTimeout(searchState.timer);
     searchState.seq++;
     searchState.loading = false;
@@ -440,6 +443,19 @@
     })();
   }
 
+  function animateSearchResults(grid, q) {
+    if (searchState.animatedQuery === q) return;
+    const cards = Array.from(grid.querySelectorAll(".card"));
+    if (!cards.length) return;
+    searchState.animatedQuery = q;
+    cards.forEach((el) => el.classList.remove("search-in"));
+    void grid.offsetWidth;
+    cards.forEach((el, i) => {
+      el.style.animationDelay = `${Math.min(i, 8) * 14}ms`;
+      el.classList.add("search-in");
+    });
+  }
+
   function paintSearch(hit, q, loading, failed) {
     searchState.items = hit;
     searchState.loading = !!loading;
@@ -447,24 +463,31 @@
 
     const grid = $("#sGrid");
     if (!grid) return;
-    if (!hit.length) {
-      grid.innerHTML = loading
-        ? `<div class="nores">正在全站搜索「${esc(q)}」…</div>`
-        : `<div class="nores">没有找到「${esc(q)}」，换个词试试</div>`;
-    } else {
-      grid.innerHTML = hit.map((it) => `<div class="card poster" data-id="${it.id}" tabindex="-1">
+    const sig = hit.length ? hit.map((it) => it.id || it.title).join("|") : (loading ? "empty-loading" : "empty-final");
+    if (grid.dataset.sig !== sig) {
+      grid.dataset.sig = sig;
+      if (!hit.length) {
+        grid.innerHTML = loading
+          ? `<div class="nores">正在全站搜索「${esc(q)}」…</div>`
+          : `<div class="nores">没有找到「${esc(q)}」，换个词试试</div>`;
+      } else {
+        grid.innerHTML = hit.map((it) => `<div class="card poster" data-id="${it.id}" tabindex="-1">
           <div class="art" style="--b1:${it.colors[0]};--b2:${it.colors[1]}">
             ${it.poster ? `<img src="${it.poster}" alt="" loading="lazy">` : ""}
           </div>
           <div class="ttl">${esc(it.title)}</div>
         </div>`).join("");
-      /* 按 offsetTop 分行，供上下键按视觉行跳 */
-      Array.from(grid.children).forEach((el, i) => {
-        const r = searchRows.length - 1;
-        if (r < 0 || Math.abs(el.offsetTop - searchRows[r][0].offsetTop) > 4) searchRows.push([el]);
-        else searchRows[r].push(el);
-        el.addEventListener("click", () => { F.zone = "sgrid"; F.row = searchRows.findIndex((row) => row.includes(el)); F.col = searchRows[F.row].indexOf(el); paint(); openDetail(hit[i]); });
-      });
+        /* 按 offsetTop 分行，供上下键按视觉行跳 */
+        Array.from(grid.children).forEach((el, i) => {
+          const r = searchRows.length - 1;
+          if (r < 0 || Math.abs(el.offsetTop - searchRows[r][0].offsetTop) > 4) searchRows.push([el]);
+          else searchRows[r].push(el);
+          el.addEventListener("click", () => { F.zone = "sgrid"; F.row = searchRows.findIndex((row) => row.includes(el)); F.col = searchRows[F.row].indexOf(el); paint(); openDetail(hit[i]); });
+        });
+        /* 远端补结果时 sig 变了才重排，不打断同一批结果的入场动画 */
+        searchState.animatedQuery = "";
+        animateSearchResults(grid, q);
+      }
     }
 
     const hint = $("#sHint");
