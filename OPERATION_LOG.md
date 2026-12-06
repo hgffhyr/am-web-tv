@@ -967,3 +967,10 @@
 - 测试（无头 Edge 9342，390×844，触摸模拟，隔离 8792 服务）：✕ 开操作表、取消关；长按 1.4s 操作表保持；删除后 walls 7→6、当前壁纸回落 /wall.png；内置图长按只提示。
 - 安装版 8787 的 `public/phone-looks.html` 已同步，触摸模拟长按「我的壁纸 1」操作表保持，取消可关，未删除用户壁纸。
 - 证据：`test-script/shots/phone-wall-longpress.png`、`phone-wall-deleted.png`；回归 `test-script/phone-wall-delete-check.py`；契约 `module_shell_contract.md`。
+
+## 2026-12-06 当前 主屏去掉 Top Shelf 弹出 + 顶部对齐
+- `public/home.html`：`#hero` 改为 `display:none`；删除鼠标 hover / mouseleave / 初始化对 Top Shelf 的显示调用，鼠标移到磁贴不再弹大图标、标题和“点击打开”。
+- 键盘焦点逻辑保留，磁贴仍可正常切换和打开；隐藏的 `#hero` 不再参与界面显示。
+- `#clock` 改为 `top:30u; padding:0`，与 `#status` 的 `top:30u` 对齐；1920×1080 实测 clock/time/status 顶部都是 60px。
+- 测试：无头 Edge 1920×1080，`#hero display:none`；鼠标移到磁贴后仍 none；截图 `test-script/shots/home-topbar-clean.png`；脚本 `test-script/home-topbar-check.py`。
+- 安装版 `public/home.html` 已同步。

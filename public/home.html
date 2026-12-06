@@ -102,9 +102,9 @@
 
   /* ===== 时钟区（左上角只浮字：不上底、不描边，纯透明压在壁纸上） ===== */
   #clock{
-    position:absolute; left:calc(52 * var(--u)); top:calc(38 * var(--u));
+    position:absolute; left:calc(52 * var(--u)); top:calc(30 * var(--u));
     display:flex; align-items:center; gap:calc(14 * var(--u));
-    padding:calc(9 * var(--u)) 0;
+    padding:0;
     background:none;
     box-shadow:none;
     backdrop-filter:none;
@@ -694,7 +694,7 @@
   #hero{
     position:absolute; left:calc(56 * var(--u)); right:calc(56 * var(--u));
     top:calc(104 * var(--u));
-    display:flex; align-items:center; gap:calc(26 * var(--u));
+    display:none; align-items:center; gap:calc(26 * var(--u));
     z-index:4; pointer-events:none;
     transition:opacity var(--dur-page) var(--ease-page), transform var(--dur-page) var(--ease-page);
   }
@@ -1525,13 +1525,11 @@ const sndBack = () => blip(560, .1);
 /* ================= 焦点 ================= */
 let hintShown = false;
 var heroKey = '', heroTimer = null;
-var heroPointerOn = false;
 /* tvOS 主屏上方那块：焦点换到谁就换成谁的图标 + 名字。
    走一次 .swap（淡出 120ms → 换内容 → 淡入），不做逐帧位移，跟 tvOS 的换内容节奏一致 */
 function paintHero(app, instant){
   const hero = document.getElementById('hero');
-  if (!hero || !app || app.folder) { if (hero) hero.style.visibility = 'hidden'; return; }
-  hero.style.visibility = heroPointerOn ? 'visible' : 'hidden';
+  if (!hero || !app || app.folder) return;
   const key = app.name;
   if (key === heroKey && !instant) return;
   heroKey = key;
@@ -1551,19 +1549,6 @@ function paintHero(app, instant){
   hero.classList.add('swap');
   clearTimeout(heroTimer);
   heroTimer = setTimeout(() => { apply(); hero.classList.remove('swap'); }, 120);
-}
-/* 鼠标不在磁贴上时整块 Top Shelf（图标/标题/提示）都不显示；只切 visibility，不加动画 */
-function setHeroVisible(on){
-  heroPointerOn = !!on;
-  const hero = document.getElementById('hero');
-  if (hero) hero.style.visibility = heroPointerOn ? 'visible' : 'hidden';
-  setHeroHint(heroPointerOn);
-}
-function setHeroHint(on){
-  const el = document.getElementById('hSub');
-  if (!el) return;
-  el.textContent = on ? '点击打开' : '';
-  el.style.visibility = on ? '' : 'hidden';
 }
 /* 有面板压在上面时 Top Shelf 让位（tvOS 里打开面板，主屏内容同样是被盖住的） */
 function syncHeroVis(){
@@ -2666,7 +2651,6 @@ document.addEventListener('mousemove', e => {
   const t = e.target;
   if (!t || !t.closest) return;
   const tileNow = t.closest('.tile');
-  setHeroVisible(!!tileNow && pointerIdle());
   if (!tileNow) pointerTileKey = '';
   const keyOf = el => el.dataset.focus || el.dataset.name || el.className;
   const hit = el => {
@@ -2742,7 +2726,6 @@ document.addEventListener('mousemove', e => {
   const i = focusables.findIndex(f => f.el === tile);
   if (i >= 0 && i !== focusIdx) setFocus(i, true);
 }, { passive: true });
-document.addEventListener('mouseleave', () => setHeroVisible(false));
 
 /* 鼠标也能点（方便电脑上试） */
 document.addEventListener('click', e => {
@@ -3449,7 +3432,6 @@ function tick(){
   document.getElementById('time').textContent = hh + ':' + mm;
 }
 tick(); setInterval(tick, 1000 * 10);
-setHeroVisible(false);
 
 /* 初始焦点：从音乐应用返回时落在 Apple Music 磁贴上，否则第一排第一个 */
 const backTo = new URLSearchParams(location.search).get("focus");
