@@ -536,7 +536,11 @@
   function syncBackBtn() {
     var b = document.getElementById("backBtn");
     if (!b) return;
-    var inlineSearch = state.mode === "search" || !!searchActive;
+    /* 只有搜索结果本身还铺在主页上时，才由顶栏 home 槽位充当返回键；
+       从搜索进入播放页/详情后，主页面已被覆盖，右上角必须恢复独立返回胶囊，
+       否则搜索态会一直把 backBtn 压掉，播放页右上角空白。 */
+    var inlineSearch = state.mode === "search" ||
+      (!!searchActive && state.mode === "grid");
     syncHomeBack(inlineSearch);
     /* 全屏歌词是沉浸页，但返回键必须常驻：不能被 HUD 显隐或 3s 空闲计时带走。
        这里把它单独算进 show，CSS 再给全屏歌词态兜一层可见性。 */

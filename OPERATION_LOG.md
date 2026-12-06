@@ -782,3 +782,14 @@
 - `test-script/atv-player-back-check.py`：播放 Apple BipBop 720p60，断言返回键 `x=1738,y=52,w=88,h=60,right=1826,radius=30px`、两个 SVG path、opacity 1，并点击验证关闭播放器。
 - 自测：`PASS player back capsule`、`PASS player back click closes player`；`node --check public/appletv.js` 通过。
 - 证据：`test-script/shots/atv-player-back-right.png`。
+
+## 2026-12-06 当前 修复搜索进入播放页右上角无返回键
+- 用户要求：从搜索页进入播放页面，右上角没有返回键，需要修复。
+- 复现：音乐页点搜索 tab → 搜「李荣浩」→ 点第一首进播放页；播放页 `#backBtn` class 为空、opacity 0、aria-hidden true，右上角空白。
+- 根因：`syncBackBtn()` 的 `inlineSearch = state.mode === "search" || !!searchActive`；`searchActive` 在进入播放页后仍保留为 true，导致 `show` 永远为 false，独立返回胶囊被搜索态压掉。搜索态顶部 `#tab-home` 虽然换成返回图标，但播放页已经盖住顶栏。
+- `public/app.js`：`inlineSearch` 改为只在搜索内容仍真正铺在主页时成立：`state.mode === "search" || (searchActive && state.mode === "grid")`。进播放页/详情后恢复右上角 `#backBtn`。
+- 保留既有行为：播放页 3s 空闲时返回键仍跟控制栏一起收起；鼠标移动由 `playerHover()` 唤回。
+- `public/index.html`：`app.js?v=101`。
+- `test-script/music-search-player-back-check.py`：真实搜索「李荣浩」→ 点第一行进播放页，断言 `#backBtn` class 含 `on`、opacity 1、aria-hidden false，并点击返回关闭播放页。
+- 自测：`PASS search -> player back capsule visible`、`PASS back click closes player`；`search-transition-check.py` PASS；`node --check public/app.js` 通过。
+- 证据：`test-script/shots/music-search-player-back.png`。

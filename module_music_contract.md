@@ -215,7 +215,7 @@
 - 版本 `style.css?v=66`；证据：`test-script/shots/backpos-home.png`、`backpos-library.png`；脚本 `test-script/back-position-check.py`。
 
 ## 6.21 搜索态 home 槽位换返回键 + 搜索结果鼠标焦点（2026-12-06 补）
-- `syncHomeBack(on)` 只改顶部 `#tab-home` 槽位：搜索态（`state.mode === "search"` 或 `searchActive`）把房子 SVG 原地换成 `#backBtn` 同款 U 形回转箭头，加 `.is-back`；退出搜索恢复房子图标和「返回 Aerial 主屏幕」的 aria/title。
+- `syncHomeBack(on)` 只改顶部 `#tab-home` 槽位：搜索态（`state.mode === "search"`，或 `searchActive` 且仍在 `grid`）把房子 SVG 原地换成 `#backBtn` 同款 U 形回转箭头，加 `.is-back`；退出搜索恢复房子图标和「返回 Aerial 主屏幕」的 aria/title。
 - `syncBackBtn()` 在搜索态不再显示 88×60 的 `#backBtn` 浮层，避免和 home 槽位上的返回键叠两层；`#tab-home` 点击在搜索态走 `closeSearch()`，非搜索态仍走 `goHomeSoft()`。home 键的正常行为没有被替换。
 - `.pill .tab.home.is-back` 保持 64×60 圆胶囊，半透明毛玻璃底、30px U 形箭头；位置仍与顶部 home 槽位一致。
 - `gridHoverAt()` 移除 `searchActive` 早退；搜索结果 stack 列表里每个 `.trow` 在 `rows` 中单独占一行，`data-row` 是货架序号，不能直接当焦点行；改为按元素反查 `rows` 下标，设 `state.row = sr`、`state.col = 0`，并用 `noGridScroll` 只换焦点、不滚动页面。
@@ -301,7 +301,17 @@
 - 实测（真实 8787 WebView2）：首屏 5 排、76 张图 73 张成功，剩余 2 张是空 `src` 占位、1 张未打开的详情封面；主页封面全部正常。证据：`test-script/shots/music-home-live.png`。
 - 版本：`app.js?v=100`（`index.html`）。
 
+## 6.31 搜索进入播放页后右上角无返回键（2026-12-06 补）
+- 症状：从搜索结果点歌进播放页，右上角空白，没有 88×60 返回胶囊；搜索页本身仍用顶部 `#tab-home` 槽位当返回。
+- 根因：`syncBackBtn()` 的 `inlineSearch = state.mode === "search" || !!searchActive` 把 `searchActive` 的优先级放得过高。`searchActive` 是搜索结果的“记忆”，进入播放页后仍为 `true`，于是 `show` 一直为 `false`，`#backBtn` 被永久压掉；`#tab-home` 虽然切成返回图标，但播放页已盖住顶栏，用户看不到。
+- 修复：`inlineSearch` 只在搜索内容仍真正铺在主页时成立：`state.mode === "search" || (searchActive && state.mode === "grid")`。进入播放页/详情页后 `state.mode` 不再是 `grid`，右上角独立返回胶囊恢复；播放页 3s 空闲收起控制栏时仍按 §6.25 一起收起，鼠标移动重新唤回。
+- 实测 1920×1080：搜索「李荣浩」30 行时 `#backBtn` 隐藏（由 home 槽位承担返回）；点第一行进播放页，`#backBtn class="on" / opacity 1 / aria-hidden=false`；点击返回关闭播放页。
+- 版本：`app.js?v=101`；脚本 `test-script/music-search-player-back-check.py`；证据 `test-script/shots/music-search-player-back.png`。
+
 ## 7. 版本记录
+- 2026-12-06 当前（搜索进入播放页恢复右上角返回键）
+  - `searchActive` 只在 `grid` 搜索态才算 inlineSearch；进播放页/详情后恢复独立 `#backBtn`，不再被搜索态永久压掉
+  - 版本 `app.js?v=101`；脚本 `music-search-player-back-check.py`；证据 `music-search-player-back.png`
 - 2026-12-06 当前（隐藏 iframe 封面补拉）
   - iframe 隐藏时加载导致 76 张封面 0 张成功；封面改 eager，render 后 360ms 与 `am-show/focus/pageshow` 时强制补拉失败图
   - 版本 `app.js?v=100`；证据 `music-home-live.png`
