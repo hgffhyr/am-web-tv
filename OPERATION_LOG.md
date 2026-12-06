@@ -911,3 +911,13 @@
 - 自测：`music-queue-coverflow-check.py` PASS（空白/卡片起拖、吸附、不误播、Esc 回播放页、点击仍换歌）；`music-coverflow-check.py` PASS；`node --check` 通过。
 - 证据：`test-script/shots/music-queue-coverflow-blank.png`、`music-queue-coverflow-card.png`。
 - 云端：仍只做本地提交，GitHub 推送未成功。
+
+## 2026-12-06 当前 播放页返回歌单的封面交接动画
+- 需求：从歌单点歌进入播放页后，点右上角返回，要看到回到原歌单的动画。
+- 定位：`#pl` z-index 40 高于播放器 30，`closePlayer()` 把 `#pl` 瞬间 `panelIn` 到上层，原有播放器退场动画整层被遮住；详情页返回也没有封面归位。
+- 实现：`closePlayer()` 对 `from=plist/detail` 先走 `beginPlayerReturn()`；`#pl/#detail` 以 z29 在播放器下方淡入，播放器 z45 淡出；播放页当前封面复制为 fixed `.return-cover`，从 `#p-art` 飞回 `#pl-row .pl-card.focus .a` 或 `#detail .cover`，560ms 后清理并恢复层级。
+- 细节：`#pl` 复用旧 30 张卡，不调用 `showQueuePL()` 重建，防止返回目标卡黑底；`#player.returning #p-art` 隐藏原封面，避免中途两张封面；`playAt()` 记录 `playEntry`，`openPlayerOnly()` 清空。
+- 版本：`app.js?v=109`、`style.css?v=80`。
+- 自测：`music-playlist-return-check.py` PASS；`music-detail-return-check.py` PASS；`music-coverflow-check.py`、`music-queue-coverflow-check.py`、`music-plist-from-player-check.py` 回归 PASS；`node --check public/app.js` 通过。
+- 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
+- 云端：仍只做本地提交，GitHub 推送未成功。
