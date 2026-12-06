@@ -716,3 +716,18 @@
   - `atv-transition-check.py` PASS：详情进入/返回、播放器 `opacity` + `transform` 进入、关闭时详情 `dop` 0.42→>0.99、`visibility:hidden`。
   - `build/player-click-check.js` 实测详情播放按钮：首帧 `op=0/scale=1.035`，150ms `op=.914/scale=1.005`，500ms `op=1/scale=none`；关闭 150ms `op=.115`，500ms 隐藏且详情回 1。
   - 剧集 `.ep` 点击同样首帧 `op=0/scale=1.035`、150ms `.914`，确认点击剧集入口已走动画。
+
+## 2026-12-06 当前 TV 磁贴完全对齐 Music
+- 用户要求：TV 所有磁贴像 Music 一样，鼠标放上 / 焦点要有白色边框，并放大磁贴内的图片；先去研究 Music 逻辑再改。
+- 先读 Music `public/style.css`：`.card` 过渡 `transform .2s ease,box-shadow .2s ease`；`.card .art img` `transition:transform .4s ease`；`.card.focus` `scale(1.045)` + `0 0 0 4px #fff,0 24px 60px rgba(0,0,0,.6)`；`.card.focus .art img` `scale(1.04)`。
+- `public/appletv.css`：
+  - `.card` 过渡改为 `transform .2s ease,box-shadow .2s ease`；`.card .art img` 增加 `transition:transform .4s ease`。
+  - `.card:hover:not(.f)` 增加 `0 0 0 4px #fff` 白环 + `0 24px 60px` 投影，`z-index:6`；`.card:hover:not(.f) .art img{transform:scale(1.04)}`。
+  - `.card.f` 从 `scale(1.08)` 改为 `scale(1.045)`，投影改 `0 24px 60px`，`z-index:6`；`.card.f .art img{transform:scale(1.04)}`。
+  - 移除 hover/focus 海报 `brightness`，与 Music 的纯缩放+白环一致。
+- `public/appletv.html`：`appletv.css?v=15`（JS 仍 v14）。
+- `test-script/atv-card-hover-check.py`：断言改为 hover/focus 均 `matrix(1.045`、白环、`z=6`、图片 `matrix(1.04`、移开全部复位；等待 0.55s 让 0.4s 图片过渡走完。
+- 自测：
+  - `atv-card-hover-check.py` PASS：hover 白环 + 1.045 + 内图 1.04，移开复位，焦点同值；追加泰坦尼克号海报用例，同样白环 + 内图 1.04。
+  - `atv-edge-check.js` 10/10 通过。
+- 证据：`test-script/shots/atv-card-hover.png`、`atv-card-hover-focus.png`、`atv-card-hover-poster.png`。

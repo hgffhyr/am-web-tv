@@ -18,7 +18,7 @@
 - `test-script/atv-check.js`（CDP 自测，24 项）
 - `test-script/atv-edge-check.js`（边界按键动画专项，12 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
-- `test-script/atv-card-hover-check.py`（鼠标磁贴放大专项：hover 1.045、焦点 1.08 优先）
+- `test-script/atv-card-hover-check.py`（鼠标磁贴专项：hover/focus 均 1.045 + 4px 白环 + 内图 1.04）
 - `test-script/atv-moreinfo-transition-check.py`（Hero 更多信息进出：100% 滑入/滑出、底层 -1.4% 视差、回到 Hero 焦点）
 - `test-script/atv-ad-check.js`（硬插广告识别/清单剔除专项，8 项）
 - 本文档
@@ -178,10 +178,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - 结果集用 id 签名 `grid.dataset.sig` 去重：本地先出结果、远端同批补全时签名相同不重写 DOM，不打断正在进行的入场；只有结果集合真正变化才重建并重新入场。空态签名区分 `empty-loading` / `empty-final`，搜索失败后能把「正在全站搜索」换成「没有找到」。
    - 搜索空态/加载态 `.sgrid .nores` 也走同一 `searchCardIn`；`searchDraft()` 输入变化时清空签名与动画标记。
    - `public/appletv.html` 资源升到 `appletv.css?v=9` / `appletv.js?v=10`；证据 `test-script/shots/atv-search-results-mid.png`、`atv-search-results.png`，脚本 `test-script/atv-search-transition-check.py`（98 个本地「电影」结果、逐卡延迟、最终 opacity 1）。
-23. 鼠标磁贴放大（2026-12-06 补）：
-   - 所有 `.card` 恢复 `cursor:pointer`；鼠标悬停非焦点卡片时 `scale(1.045)`，`z-index:4`，投影 `0 18px 44px rgba(0,0,0,.56)`，海报 `brightness(1.06)`；沿用 `.card` 原有 `--dur-focus` / `--ease-focus`，移开自动回弹。
-   - 选择器用 `.card:hover:not(.f)`，键盘焦点 `.card.f` 的 `scale(1.08)` + `4px` 白环优先级更高；鼠标停在已聚焦卡片上不会被缩回 1.045。
-   - 覆盖所有货架、继续观看宽卡、资料库与搜索结果卡；不改 JS 焦点与点击逻辑。资源升到 `appletv.css?v=10`。
+23. 鼠标悬停 / 键盘焦点磁贴（2026-12-06 对齐 Music）：
+   - 所有 `.card`（货架、继续观看宽卡、资料库、搜索结果）与 Apple Music `.card.focus` 使用同一套视觉：卡片 `scale(1.045)`、`z-index:6`、`box-shadow:0 0 0 4px #fff,0 24px 60px rgba(0,0,0,.6)`，卡片外沿 4px 实心白环。
+   - 磁贴内部海报 `.art img` 单独 `scale(1.04)`，过渡 `transform .4s ease`；卡片自身过渡恢复 Music 的 `transform .2s ease,box-shadow .2s ease`，移开自动回弹。
+   - 鼠标悬停选择器 `.card:hover:not(.f)`，键盘焦点 `.card.f` 同为 `1.045` + 4px 白环 + 图片 `1.04`，两者不再有 1.08 / 1.045 两套缩放；鼠标停在已聚焦卡片上不会被覆盖。
+   - 移除旧的 hover / focus 海报 `brightness` 提亮，避免与 Music 的纯缩放 + 白环不一致；不改 JS 焦点与点击逻辑。资源升到 `appletv.css?v=15`。
    - 证据：`test-script/shots/atv-card-hover.png`、`atv-card-hover-focus.png`，脚本 `test-script/atv-card-hover-check.py`。
 24. Hero「更多信息」进入 / 返回过渡（2026-12-06 补）：
    - 只针对从 Hero 两个按钮进入的详情：`#detail.hero-slide` 用 `heroDetailIn`，整层从 `translateX(100%)` 不透明滑入，`--dur-page` / `--ease-focus`；关闭切 `heroDetailOut` 滑回 100%，不做 opacity 交叉淡化，避免首页与详情两套文字重影。
@@ -190,7 +191,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - `closeDetail()` 在 `detailFrom === "hero"` 时不再让货架同片卡片抢焦点，直接回 Hero 的「更多信息」按钮并把 `#scroll` 归 0；只有货架入口才重排「继续观看」并恢复对应卡片。
    - `public/appletv.html` 资源升到 `appletv.css?v=11` / `appletv.js?v=11`；证据 `test-script/shots/atv-moreinfo-open.png`、`atv-moreinfo-back.png`，脚本 `test-script/atv-moreinfo-transition-check.py`。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
-10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
+10. 磁贴焦点框：`.card.f` 与 hover 统一为 Music 磁贴语言：`scale(1.045)`、`box-shadow:0 0 0 4px #fff,0 24px 60px rgba(0,0,0,.6)`，海报内部 `.art img` `scale(1.04)`；不再保留 1.08 缩放和 brightness 提亮。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
 12. 边界按键动画：`nav / hero / rail / detail / deps / sgrid / search / psheet / popt` 顶到实际边界时，给当前焦点元素加 `.bump-up|down|left|right`，用 `translate` 朝按键方向轻顶再回弹（0.5vh/0.5vw，`--dur-focus` + `--ease-focus`）；只做反馈，不移动焦点、不触发跳转。同元素同方向 320ms 内不重复起跳，避免长按连发抖动。播放器底部控件左右端是 `seek(±10)` 主动作，不套边界回弹。
 13. 硬插广告过滤（首播缓存识别 + 二次播放删片）：
@@ -210,11 +211,16 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
 4. 首页「电影」「剧集」各只保留一行；每行直接放该分类全部片目，超出视口横向滚动查看，不再按 12 部拆上下两排，也不再有 `.rail.cont` 第二排。
 5. 主视觉排除《霸王别姬》：服务端组 Hero 时过滤该片，前端 `loadHome()` 再做一次兜底过滤；影片仍保留在电影货架中，只是不参与顶部轮播。
-6. 货架底部安全区：`#scroll` 设 `scroll-padding-bottom:9vh`，`#rails` 留 `padding-bottom:9vh`；最后一行焦点滚入时卡片底部距视口约 85px，白环和 1.08 缩放不会被屏幕下沿裁掉。
+6. 货架底部安全区：`#scroll` 设 `scroll-padding-bottom:9vh`，`#rails` 留 `padding-bottom:9vh`；最后一行焦点滚入时卡片底部距视口约 85px，白环和 1.045 缩放不会被屏幕下沿裁掉。
 7. 纵向焦点居中：货架焦点调用 `scrollIntoView({block:"center",inline:"center"})`，上/下换排时焦点卡片落在视口中部，不再贴在顶栏下面；从第一排继续按 ↑ 回到主视觉时，`#scroll` 自动回到顶部，焦点不会落在屏幕外。
-8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.08 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
+8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.045 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
 
 ## 7. 版本记录
+- 2026-12-06 当前（TV 磁贴完全对齐 Music）
+  - 所有 `.card` 的 hover / 键盘焦点统一为 `scale(1.045)` + `0 0 0 4px #fff` 白环 + `0 24px 60px rgba(0,0,0,.6)` 投影，取消旧的 hover 无边框和焦点 1.08 两套值。
+  - `.card .art img` 增加 `transition:transform .4s ease`；hover / focus 时图片内部 `scale(1.04)`，和 Music `.card.focus .art img` 一致。
+  - 移除 hover / focus 的 `brightness` 提亮；`appletv.css?v=15`；`atv-card-hover-check.py` 断言 hover 白环/图片放大、移开复位、焦点同值。
+  - 证据 `atv-card-hover.png`、`atv-card-hover-focus.png`、`atv-card-hover-poster.png`（泰坦尼克号海报）；`atv-edge-check` 10/10。
 - 2026-12-06 当前（播放器进出过渡 / 继续播放与剧集入口）
   - 所有进入播放的入口（详情「播放/继续播放」、Hero 播放、剧集卡片点击、自动连播）统一走 `openPlayer()`；首次打开时先把 `#player` 落回隐藏起点再开 `.on`，保证 opacity + scale 动画真正起跑。
   - `#player` 从 `scale(1.035)` 落到 `1` 并淡入；`body.player-open` 把详情压暗到 `opacity:.42`；关闭时移除，播放器淡出/放大、详情回亮，形成从播放页返回的交叉过渡；自动切下一集 `wasOpen` 分支不重播入场。
@@ -233,10 +239,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
   - 首页 `#scroll` 同步 -1.4% 视差让位，关闭回 0；只对 Hero 入口生效，货架/搜索入口仍走 2.6% 轻推
   - 返回不再被货架同片卡片抢焦点，直接回 Hero「更多信息」并回顶部；`appletv.css/js?v=11`
   - 证据 `atv-moreinfo-open.png`、`atv-moreinfo-back.png`，`atv-moreinfo-transition-check.py` 通过
-- 2026-12-06 当前（鼠标磁贴放大）
-  - `.card:hover:not(.f)` 悬停 `scale(1.045)` + 投影 + 海报提亮 6%，沿用 `--dur-focus` 过渡；移开回弹
-  - 键盘焦点 `.card.f` 的 `scale(1.08)` 与白环优先，鼠标停在已聚焦卡片不会被缩小；覆盖货架/继续观看/资料库/搜索结果
-  - `.card` 增加 `cursor:pointer`；`appletv.css?v=10`；证据 `atv-card-hover.png`、`atv-card-hover-focus.png`，`atv-card-hover-check.py` 通过
+- 2026-12-06 当前（鼠标磁贴放大，历史版本；已被上方「TV 磁贴完全对齐 Music」取代）
+  - 当时 `.card:hover:not(.f)` 悬停 `scale(1.045)` + 投影 + 海报提亮 6%，键盘焦点 `.card.f` 为 `scale(1.08)` + 白环；现已统一为 Music 的 1.045 + 白环 + 内图 1.04
+  - 覆盖货架/继续观看/资料库/搜索结果；`appletv.css?v=10`；证据 `atv-card-hover.png`、`atv-card-hover-focus.png`，`atv-card-hover-check.py` 已同步新断言
 - 2026-12-06 当前（搜索结果入场过渡）
   - `#sGrid` 结果卡 `searchCardIn`：260ms 淡入 + 1.4vh 上推，按 14ms/张错峰最多 9 张；空态/加载态同动画
   - `grid.dataset.sig` 按结果 id 签名去重，本地结果与远端同批结果不重写 DOM，避免第二遍闪烁；结果集变化才重建

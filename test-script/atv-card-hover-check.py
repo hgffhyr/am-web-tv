@@ -4,10 +4,10 @@
 默认连 9333 上的独立无头 Edge：
   msedge --headless=new --disable-gpu --remote-debugging-port=9333 --user-data-dir=%TEMP%\atv-card-hover about:blank
 
-断言：
-1. 鼠标移到货架卡片上，transform scale 1.045、投影出现、z-index 4、海报 brightness 1.06；
-2. 移开后 transform/box-shadow 复位；
-3. 键盘焦点 .f 优先，hover 时仍保持 scale 1.08 + 4px 白环，不会被 hover 缩小。
+断言（完全对齐 Music 磁贴）：
+1. 鼠标移到货架卡片上，卡片 scale 1.045、4px 白环、z-index 6、海报内部 img scale 1.04；
+2. 移开后 transform/box-shadow/img 复位；
+3. 键盘焦点 .f 同样 1.045 + 4px 白环 + img 1.04，hover 不覆盖焦点。
 """
 import os
 import sys
@@ -47,32 +47,54 @@ def main():
     def card():
         return ev("""(()=>{const el=document.querySelector('.rail .card'),cs=getComputedStyle(el);
           return {tr:cs.transform,shadow:cs.boxShadow,z:cs.zIndex,
-            art:getComputedStyle(el.querySelector('.art')).filter,cls:el.className}})()""")
+            art:getComputedStyle(el.querySelector('.art')).filter,
+            img:getComputedStyle(el.querySelector('.art img')).transform,cls:el.className}})()""")
 
     c.cmd("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": p["x"], "y": p["y"], "button": "none"})
-    time.sleep(0.36)
+    time.sleep(0.55)
     h = card()
     assert "matrix(1.045" in h["tr"], h
-    assert "rgba(0, 0, 0, 0.56)" in h["shadow"] and h["z"] == "4", h
-    assert h["art"] == "brightness(1.06)", h
+    assert "rgb(255, 255, 255)" in h["shadow"] and h["z"] == "6", h
+    assert h["art"] == "none", h
+    assert "matrix(1.04" in h["img"], h
     c.shot("atv-card-hover")
 
     c.cmd("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 1500, "y": 1000, "button": "none"})
-    time.sleep(0.36)
+    time.sleep(0.55)
     off = card()
-    assert off["tr"] == "none" and off["shadow"] == "none", off
+    assert off["tr"] == "none" and off["shadow"] == "none" and off["img"] == "none", off
 
     c.ev("document.querySelector('.rail .card').classList.add('f')")
     c.cmd("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": p["x"], "y": p["y"], "button": "none"})
-    time.sleep(0.36)
+    time.sleep(0.55)
     f = card()
-    assert "matrix(1.08" in f["tr"], f
+    assert "matrix(1.045" in f["tr"], f
     assert "rgb(255, 255, 255)" in f["shadow"], f
+    assert "matrix(1.04" in f["img"], f
     c.shot("atv-card-hover-focus")
 
+    # 用户截图里的电影海报：泰坦尼克号单独验证一次，白环和内图放大同样生效
+    c.ev("""(()=>{const cs=[...document.querySelectorAll('.rail .card.poster')];
+      const el=cs.find(e=>e.textContent.includes('泰坦尼克号'))||cs[2];
+      el.scrollIntoView({block:'center',inline:'center'});return true})()""")
+    time.sleep(0.5)
+    p2 = ev("""(()=>{const cs=[...document.querySelectorAll('.rail .card.poster')];
+      const el=cs.find(e=>e.textContent.includes('泰坦尼克号'))||cs[2];
+      const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()""")
+    c.cmd("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": p2["x"], "y": p2["y"], "button": "none"})
+    time.sleep(0.55)
+    poster = ev("""(()=>{const cs=[...document.querySelectorAll('.rail .card.poster')];
+      const el=cs.find(e=>e.textContent.includes('泰坦尼克号'))||cs[2];const s=getComputedStyle(el);
+      return {tr:s.transform,shadow:s.boxShadow,z:s.zIndex,
+        img:getComputedStyle(el.querySelector('.art img')).transform}})()""")
+    assert "matrix(1.045" in poster["tr"], poster
+    assert "rgb(255, 255, 255)" in poster["shadow"] and poster["z"] == "6", poster
+    assert "matrix(1.04" in poster["img"], poster
+    c.shot("atv-card-hover-poster")
+
     assert not ERRORS, ERRORS[-3:]
-    print("PASS atv card hover: 1.045 hover, focus 1.08 wins")
-    print("shots: test-script/shots/atv-card-hover.png, atv-card-hover-focus.png")
+    print("PASS atv card hover: Music-style 1.045 + 4px ring + inner img 1.04 (wide + poster)")
+    print("shots: test-script/shots/atv-card-hover.png, atv-card-hover-focus.png, atv-card-hover-poster.png")
 
 
 if __name__ == "__main__":

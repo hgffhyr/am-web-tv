@@ -248,21 +248,23 @@ body.naked .pageh{padding-top:9.6vh}
 .card{
   flex:0 0 auto;position:relative;border-radius:12px;overflow:hidden;
   background:#141416;cursor:pointer;
-  transition:transform var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus);
+  transition:transform .2s ease,box-shadow .2s ease;
   will-change:transform;
 }
-/* 鼠标悬停：轻微放大 + 投影；键盘焦点 .f 优先，不被 hover 缩小 */
+/* 鼠标悬停完全对齐 Music 磁贴：4px 白环 + 卡片 1.045，海报内部再放大 1.04。
+   键盘焦点 .f 沿用同一套，hover 不再把已聚焦卡片缩小。 */
 .card:hover:not(.f){
   transform:scale(1.045);
-  box-shadow:0 18px 44px rgba(0,0,0,.56);
-  z-index:4;
+  box-shadow:0 0 0 4px #fff,0 24px 60px rgba(0,0,0,.6);
+  z-index:6;
 }
-.card:hover:not(.f) .art{filter:brightness(1.06)}
 .card .art{position:absolute;inset:0;background:linear-gradient(140deg,var(--b1),var(--b2))}
 .card .art img{
   position:absolute;inset:0;width:100%;height:100%;
   object-fit:cover;object-position:center 26%;
+  transition:transform .4s ease;
 }
+.card:hover:not(.f) .art img{transform:scale(1.04)}
 .card .art::before{
   content:"";position:absolute;inset:0;z-index:1;
   background:linear-gradient(0deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.18) 44%,rgba(0,0,0,0) 68%);
@@ -300,12 +302,12 @@ body.naked .pageh{padding-top:9.6vh}
   backdrop-filter:blur(6px);text-shadow:0 1px 8px rgba(0,0,0,.6);
 }
 .card.f{
-  transform:scale(1.08);
-  /* 与 Apple Music 磁贴同一套：向外 4px 实心白环，不压住海报圆角 */
-  box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66);
-  z-index:5;
+  transform:scale(1.045);
+  /* 与 Apple Music 磁贴同一套：4px 实心白环 + 内部图片 1.04 */
+  box-shadow:0 0 0 4px #fff,0 24px 60px rgba(0,0,0,.6);
+  z-index:6;
 }
-.card.f .art{filter:brightness(1.08)}
+.card.f .art img{transform:scale(1.04)}
 
 /* ===================== 边界按键反馈 ===================== */
 /* 焦点到边界时朝按键方向轻顶一下再弹回。只动 translate，不覆盖卡片/按钮的焦点缩放。 */
