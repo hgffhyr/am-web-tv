@@ -580,3 +580,4 @@
 - 实测（9333 无头 Edge，1920×1080）：详情进入 opacity 0→1、transform 2.6%→0，退出 1→0 后 hidden；播放器进入/退出 opacity 0↔1、退出后 hidden 且 `pointer-events:none`；Ken Burns 隐藏时 paused。`atv-transition-check.py` 通过，无未捕获异常。
 - 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`；脚本 `test-script/atv-transition-check.py`。
 - 提交：`8291438 feat(appletv): 详情与播放器增加进出动画`；云端推送仍受网络限制，后续一起重试。
+- 推送结果：`git push github feature/apple-tv` 60s 无响应，已终止；`8291438`、`2153b8a` 仍仅本地。
