@@ -149,8 +149,9 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - `#detail` 从 `display:none/block` 改为常驻 `display:block`，用 `opacity 0→1`、`translateX(2.6%→0)`、`visibility` 延迟隐藏；`#detail.on` 立即可见/可点。打开详情（电影/剧集卡片、主视觉「更多信息」、搜索结果）从右侧 2.6% 推进；关闭时反向滑回右侧并淡出，再 `visibility:hidden`，不硬切、不挡下面货架。
    - `#player` 同样改为常驻 `display:block`，用 `opacity 0→1` 淡入、关闭淡出后 `visibility:hidden`；播放/退出都走 `--dur-page` / `--ease-focus`，盖在详情/货架之上，关闭后回到原层。
    - 隐藏时 `#player` 的 Ken Burns 动画 `animation-play-state:paused`，打开才 running；`pointer-events` 只在 `.on` 时开启，淡出期间不抢点击。
-   - `public/appletv.html` 资源加 `?v=3` 破除 WebView2 缓存；`module_appletv_contract.md` 同步本约定。实测详情进入 opacity 0→1、translate 2.6%→0，关闭 →hidden；播放器 0→1 / 1→0，约 340ms。
-   - 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`；脚本 `test-script/atv-transition-check.py`。
+   - `public/appletv.html` 资源加 `?v=4` 破除 WebView2 缓存；`module_appletv_contract.md` 同步本约定。实测详情进入 opacity 0→1、translate 2.6%→0，关闭 →hidden；播放器 0→1 / 1→0，约 340ms。
+   - 详情返回键改为 Apple Music `#backBtn` 同一套：`44×30dp` 玻璃胶囊（1920×1080 下 88×60、圆角 30px，位置 `(1738,52)`），34px U 形回转箭头，背景 `rgba(255,255,255,.11)`、1px 内描边、`blur(22px) saturate(180%)`；hover/focus 反白为白底黑箭头并 `scale(1.05)`，不再用原来的 50px X 圆钮。
+   - 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`、`atv-back-music-style.png`；脚本 `test-script/atv-transition-check.py`。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -177,6 +178,10 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-06 当前（详情返回键对齐 Apple Music 标准）
+  - 详情右上角由 50px X 圆钮改为 Music `#backBtn` 同款 88×60 玻璃胶囊 + 34px U 形回转箭头，位置 `(1738,52)`；hover/focus 白底黑箭头 + `scale(1.05)`
+  - 使用 `--u` 等比计算 44×30dp，1920×1080 实测与 Music 按钮一致；`appletv.html` 的 CSS 查询升到 `?v=4`
+  - 证据：`test-script/shots/atv-back-music-style.png`；`atv-transition-check.py` 增加返回键几何/图标/hover 断言
 - 2026-12-06 当前（详情 / 播放器进出动画）
   - `#detail` 由 `display:none/block` 改为常驻 `display:block`，opacity + translateX 2.6% 进入、反向退出，visibility 延迟关闭；网格点电影/剧集、主视觉更多信息、搜索结果都走同一层
   - `#player` 改为常驻 `display:block`，opacity 淡入淡出；详情垫底，退出播放回详情/货架；隐藏时暂停 Ken Burns，pointer-events 只在 `.on`

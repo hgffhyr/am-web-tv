@@ -581,3 +581,12 @@
 - 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`；脚本 `test-script/atv-transition-check.py`。
 - 提交：`8291438 feat(appletv): 详情与播放器增加进出动画`；云端推送仍受网络限制，后续一起重试。
 - 推送结果：`git push github feature/apple-tv` 60s 无响应，已终止；`8291438`、`2153b8a` 仍仅本地。
+
+## 2026-12-06 当前 Apple TV 详情返回键改成 Music 标准
+- 用户圈出详情右上角的 X 圆钮，要求按 Apple Music 的返回键标准修。
+- `public/appletv.html` 的 `[data-d="close"]` 从 X 路径换成 Music `#backBtn` 同款两条 U 形回转箭头。
+- `public/appletv.css` 从 50px X 圆钮改为 `44×30dp` 玻璃胶囊：1920×1080 下 88×60、圆角 30px、位置 `(1738,52)`；`rgba(255,255,255,.11)` + 1px 内描边 + `blur(22px) saturate(180%)`，34px 图标；hover/focus 白底黑箭头 `scale(1.05)`，active `scale(.96)`。
+- `public/appletv.html` 的 CSS 查询升到 `appletv.css?v=4`。
+- 实测（9333 无头 Edge，1920×1080）：返回键盒 `[1738,52,88,60]`、圆角 30px、两条 path、svg 34px；hover 背景纯白、图标 `#17171a`；`atv-transition-check.py` 通过。
+- 证据：`test-script/shots/atv-back-music-style.png`。
+- 提交：待提交；云端推送仍受网络限制。

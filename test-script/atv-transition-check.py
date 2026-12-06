@@ -77,6 +77,30 @@ def main():
     assert snap_detail()["pe"] == "auto", snap_detail()
     c.shot("atv-detail-open")
 
+    # 返回键按 Apple Music #backBtn 标准：1920×1080 下 88×60 玻璃胶囊 +
+    # 34px U 形回转箭头，位置 (1738,52)，不是原来的 50px X 圆钮。
+    back = ev("""(()=>{const b=document.querySelector('[data-d="close"]'),r=b.getBoundingClientRect(),
+      s=getComputedStyle(b),svg=b.querySelector('svg');return {
+        x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),
+        radius:s.borderRadius,bg:s.backgroundColor,paths:b.querySelectorAll('path').length,
+        svg:Math.round(svg.getBoundingClientRect().width),
+        d:svg.querySelector('path').getAttribute('d')}})()""")
+    assert (back["x"], back["y"], back["w"], back["h"]) == (1738, 52, 88, 60), back
+    assert back["radius"] == "30px" and back["paths"] == 2 and back["svg"] == 34, back
+    assert back["bg"] == "rgba(255, 255, 255, 0.11)", back
+    assert back["d"].startswith("M3.5 6.5H14.5"), back
+    c.shot("atv-back-music-style")
+
+    c.cmd("Input.dispatchMouseEvent", {
+        "type": "mouseMoved",
+        "x": back["x"] + back["w"] / 2,
+        "y": back["y"] + back["h"] / 2,
+    })
+    time.sleep(0.4)
+    hover = ev("""(()=>{const s=getComputedStyle(document.querySelector('[data-d="close"]'));return {
+      bg:s.backgroundColor,color:s.color,tr:s.transform}})()""")
+    assert hover["bg"] == "rgb(255, 255, 255)" and hover["color"] == "rgb(23, 23, 26)", hover
+
     # 详情关闭：反向滑出，visibility 延迟到动画结束
     detail_close = ev("""
       (async function(){
