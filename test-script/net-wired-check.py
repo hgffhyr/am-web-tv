@@ -15,7 +15,12 @@ w = (st or {}).get("wifi") or {}
 e = (st or {}).get("ethernet") or {}
 wifi_on = str(w.get("state") or "").startswith("connected")
 expect_on = wifi_on or bool(e.get("connected"))
-expect_sub = ("已连接到 " + w.get("ssid")) if wifi_on and w.get("ssid") else ("已连接到 有线网络" if e.get("connected") else "未连接")
+if e.get("connected"):
+    expect_sub = "已连接到 有线网络 · " + (e.get("name") or "以太网")
+elif wifi_on and w.get("ssid"):
+    expect_sub = "已连接到 " + w.get("ssid")
+else:
+    expect_sub = "未连接"
 
 check("api: 返回有线状态", isinstance((st or {}).get("ethernet"), dict), e)
 c.ev("openView('network','网络');1")
@@ -24,6 +29,9 @@ check("network: 左栏改为 Wi-Fi/有线", c.ev("document.querySelector('.railI
 check("network: 任一路连接即显示已连接", c.ev("document.getElementById('headSub').textContent") == expect_sub,
       "%r (wifi=%s eth=%s)" % (c.ev("document.getElementById('headSub').textContent"), w.get("state"), e.get("connected")))
 check("network: 左栏角标已连", c.ev("document.getElementById('railWifi').textContent") == ("已连" if expect_on else ""))
+if e.get("connected"):
+    first = c.ev("(function(){var c=document.querySelector('#list .card');return c?{name:(c.querySelector('.nm')||{}).textContent,eth:!!c.querySelector('.ethIcon'),pill:!!c.querySelector('.pill')}:null})()")
+    check("network: 有线硬件接口置顶", bool(first) and first.get("name") == (e.get("name") or "以太网") and first.get("eth") and first.get("pill"), first)
 c.shot("net-wired-status")
 
 # 详情里也要能看到有线这一路，而不是只显示无线网卡

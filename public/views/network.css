@@ -71,6 +71,8 @@
     background:rgba(90,200,140,.22); color:#8fe3b0; font-size:calc(12 * var(--u)); font-weight:600; }
   .pill.gray{ background:rgba(255,255,255,.12); color:rgba(255,255,255,.7); }
   .lock{ width:calc(13 * var(--u)); height:calc(13 * var(--u)); fill:rgba(255,255,255,.6); }
+  /* 有线网口图标：外框 + RJ45 插座，右侧固定 34×26，和信号条同宽 */
+  .ethIcon{ width:calc(34 * var(--u)); height:calc(26 * var(--u)); flex:none; color:rgba(255,255,255,.92); }
 
   /* 信号：四段竖条，按强度点亮 */
   .sig{ display:flex; align-items:flex-end; gap:calc(3 * var(--u)); height:calc(26 * var(--u)); width:calc(34 * var(--u)); }
@@ -189,6 +191,7 @@
 #view[data-v="network"].ccMode .card.add .plus{ width:calc(14 * var(--u)); height:calc(14 * var(--u)); }
 #view[data-v="network"].ccMode .pill{ padding:calc(1 * var(--u)) calc(5 * var(--u)); font-size:calc(8 * var(--u)); }
 #view[data-v="network"].ccMode .lock{ width:calc(9 * var(--u)); height:calc(9 * var(--u)); }
+#view[data-v="network"].ccMode .ethIcon{ width:calc(22 * var(--u)); height:calc(17 * var(--u)); }
 #view[data-v="network"].ccMode .sig{ height:calc(17 * var(--u)); width:calc(22 * var(--u)); gap:calc(2 * var(--u)); }
 #view[data-v="network"].ccMode .sig i{ width:calc(4 * var(--u)); }
 #view[data-v="network"].ccMode #foot{ left:calc(14 * var(--u)); right:calc(14 * var(--u)); bottom:calc(6 * var(--u)); font-size:calc(8 * var(--u)); justify-content:center; }

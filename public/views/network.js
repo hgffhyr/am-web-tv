@@ -118,6 +118,8 @@
   function items() {
     const out = [];
     if (SEC === 'wifi'){
+      /* 有线优先：接了网线时第一行就是实际网口，Wi-Fi 已连接项排在它后面 */
+      if (ethOn()) out.push({ t: 'eth', e: ETH });
       const cur = WIFI.status || {};
       const conn = /^connected\b/i.test(cur.state || '') && cur.ssid;
       if (conn){
@@ -141,9 +143,10 @@
       + '<div class="nm">' + esc(text) + '</div><div class="sub">Windows 扫描需要几秒，先看看已连接的</div></div></div>';
   }
 
-  function wifiCard(n, i, pin) {
+  function wifiCard(n, i, pin, connected) {
+    const on = connected === undefined ? pin : connected;
     const sub = [];
-    if (pin) sub.push('<span class="pill">已连接</span>');
+    if (on) sub.push('<span class="pill">已连接</span>');
     else if (n.saved) sub.push('<span class="pill gray">已保存</span>');
     sub.push('<span>' + esc(authText(n.auth)) + '</span>');
     if (n.band) sub.push('<span>· ' + esc(n.band) + (n.channel ? ' ch' + esc(n.channel) : '') + '</span>');
@@ -154,6 +157,23 @@
     return '<div class="card' + (pin ? ' pin' : '') + '" data-i="' + i + '">'
       + '<div class="main"><div class="nm">' + esc(n.ssid) + '</div><div class="sub">' + lock + sub.join('') + '</div></div>'
       + right + '</div>';
+  }
+
+  /* 有线网卡：第一行显示实际接入的硬件接口名（如「以太网」/「以太网 2」），
+     右侧用 RJ45 网口图标，不再借用 Wi-Fi 信号条。 */
+  const ETH_ICON = '<svg class="ethIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<rect x="3.2" y="4.2" width="17.6" height="15.6" rx="2.2"/>'
+    + '<path d="M7.2 8.7h9.6v5.2h-2.1v2.3H9.3v-2.3H7.2z"/>'
+    + '<path d="M9.4 9.8v2.6M11.5 9.8v2.6M13.6 9.8v2.6M15.7 9.8v2.6"/>'
+    + '</svg>';
+
+  function ethCard(e, i) {
+    const sub = ['<span class="pill">已连接</span>', '<span>有线网络</span>'];
+    if (e.address) sub.push('<span>· ' + esc(e.address) + '</span>');
+    return '<div class="card pin eth" data-i="' + i + '">'
+      + '<div class="main"><div class="nm">' + esc(e.name || '以太网') + '</div>'
+      + '<div class="sub">' + sub.join('') + '</div></div>'
+      + ETH_ICON + '</div>';
   }
 
   function btCard(d, i, pin) {
@@ -169,7 +189,12 @@
 
   function renderWifi() {
     const list = items();
-    const rows = list.map((it, i) => it.t === 'pin' ? wifiCard(it.n, i, true) : wifiCard(it.n, i, false)).join('');
+    const hasEth = ethOn();
+    const rows = list.map((it, i) => {
+      if (it.t === 'eth') return ethCard(it.e, i);
+      if (it.t === 'pin') return wifiCard(it.n, i, !hasEth, true);
+      return wifiCard(it.n, i, false);
+    }).join('');
     if (!rows && !WIFI.loading) {
       return '<div class="card"><div class="main"><div class="nm">没扫到网络</div>'
         + '<div class="sub">确认无线开关已打开，或按 R 重新扫描</div></div></div>';
@@ -325,7 +350,9 @@
       ? (BT.loading ? '正在读取已配对设备…' : (BT.devices.length ? BT.devices.length + ' 台已配对' : '还没有已配对设备'))
       : SEC === 'info' ? '本机无线/有线连接'
       : (conn
-        ? (wifiOn() ? '已连接到 ' + (w.ssid || 'Wi-Fi') : '已连接到 有线网络')
+        ? (ethOn()
+          ? '已连接到 有线网络 · ' + ((ETH && ETH.name) || '以太网')
+          : '已连接到 ' + (w.ssid || 'Wi-Fi'))
         : (w.present === false ? '本机没有无线网卡' : (w.state === 'disconnected' ? '未连接' : (w.state || '读取中…'))));
     $('#railWifi').textContent = conn ? '已连' : '';
     $('#railBt').textContent = BT.devices.length ? BT.devices.length : '';
@@ -554,6 +581,10 @@
     const it = items()[listIdx];
     if (SEC === 'wifi') {
       if (!it) return;
+      if (it.t === 'eth') {
+        toast('已连接有线网络「' + (it.e.name || '以太网') + '」' + (it.e.address ? ' · ' + it.e.address : ''));
+        return;
+      }
       if (it.t === 'pin') { toast('已连接「' + it.n.ssid + '」，换个网络直接选下面那些'); return; }
       connectTo(it.n);
     } else if (SEC === 'bt') {

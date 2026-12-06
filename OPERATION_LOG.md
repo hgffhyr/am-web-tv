@@ -695,3 +695,13 @@
   - `atv-check` 目标项 PASS `电影/剧集各一行`：`[{h:"电影",n:24,cont:false},{h:"剧集",n:24,cont:false}]`；整轮 23/26，3 项失败为真实片源开播/时长/暂停，本次未改播放链路。
   - `atv-edge-check` 10/10；右边界用例改为按首排实际卡片数取最后一格。
   - 证据：`test-script/shots/atv-one-row.png`，1920×1080 下电影、剧集各一行，右侧胶囊保留。
+
+## 2026-12-06 当前 有线网络第一行显示硬件接口
+- 用户要求：连接到有线网络时，Wi-Fi/有线列表第一行显示实际接入的硬件接口，并用参考图里的 RJ45 网口图标。
+- `public/views/network.js`：
+  - `items()` 在 `ethOn()` 时先插入 `{t:'eth',e:ETH}`，Wi-Fi 已连接项排在其后；有线行标题用 `ETH.name`（本机「以太网」），副行「已连接 · 有线网络 · IPv4」。
+  - 新增 `ethCard()` 与内联 RJ45 SVG（外框 + 插座 + 4 根针脚）；`wifiCard()` 增加 `connected` 参数，有线存在时 Wi-Fi 当前项只保留「已连接」标签、不再 `.card.pin`，避免双 sticky。
+  - 标题改为「已连接到 有线网络 · 以太网」，有线优先；Enter 有线行 toast 接口名 + IP。
+- `public/views/network.css`：新增 `.ethIcon` 34×26、ccMode 22×17；`index.json` 升 `network.css?v=5` / `network.js?v=6`。
+- 自测：`net-wired-check.py`（9333，1920×1080）6/6 通过；首行 `以太网 / 已连接 有线网络 · 192.168.3.31 / ethIcon=true`，第二行 Wi-Fi `1010`；页面异常 0。
+- 证据：`test-script/shots/net-wired-first-row.png`、`net-wired-icon-zoom.png`。
