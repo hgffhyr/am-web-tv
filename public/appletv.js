@@ -273,10 +273,24 @@
         railsEl.appendChild(sec);
         return;
       }
-      sec.innerHTML = `${r.title ? `<h2>${r.title}</h2>` : ""}<div class="row">${r.items.map((it) => cardHTML(it, r.wide, r.plain)).join("")}</div>`;
+      /* 每条有标题的货架右上角放一对 Music 同款左右胶囊；
+         只滚当前 .row，不移动焦点和整页。 */
+      const nav = `<div class="rail-nav" hidden>
+        <button class="navCap" data-dir="-1" tabindex="-1" aria-label="向左滚动">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 4 7 12l8 8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="navCap" data-dir="1" tabindex="-1" aria-label="向右滚动">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4l8 8-8 8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>`;
+      const head = r.title ? `<div class="rail-head"><h2>${r.title}</h2>${nav}</div>` : "";
+      sec.innerHTML = `${head}<div class="row">${r.items.map((it) => cardHTML(it, r.wide, r.plain)).join("")}</div>`;
       railsEl.appendChild(sec);
       railRows.push({ items: r.items, nodes: Array.from(sec.querySelectorAll(".card")) });
     });
+
+    /* 量一次真实 scrollWidth：首屏 12 张卡片是否超出视口决定胶囊显隐 */
+    requestAnimationFrame(syncAllRailNavs);
 
     railRows.forEach((row, ri) => row.nodes.forEach((el, ci) => {
       el.addEventListener("click", () => { F.zone = "rail"; F.row = ri; F.col = ci; paint(); openDetail(row.items[ci]); });
@@ -284,7 +298,51 @@
 
     /* 新分区/新数据从最左一张开始，别沿用上一次的横向滚动位置 */
     railsEl.querySelectorAll(".row").forEach((r) => { r.scrollLeft = 0; });
+    requestAnimationFrame(syncAllRailNavs);
   }
+
+  /* 货架左右胶囊：原生横向滚动，步进 80% 视口；首尾按钮 disabled */
+  function railScrollMax(row) {
+    return Math.max(0, row.scrollWidth - row.clientWidth);
+  }
+  function syncRailNav(row) {
+    const rail = row && row.closest ? row.closest(".rail") : null;
+    const nav = rail && rail.querySelector(".rail-nav");
+    if (!nav) return;
+    const max = railScrollMax(row);
+    nav.hidden = max <= 2;
+    if (nav.hidden) return;
+    const prev = nav.querySelector('[data-dir="-1"]');
+    const next = nav.querySelector('[data-dir="1"]');
+    if (prev) prev.disabled = row.scrollLeft <= 1;
+    if (next) next.disabled = row.scrollLeft >= max - 1;
+  }
+  function syncAllRailNavs() {
+    railsEl.querySelectorAll(".row").forEach(syncRailNav);
+  }
+  function scrollRailBy(row, dir) {
+    const max = railScrollMax(row);
+    if (max <= 0) return;
+    const step = Math.max(320, Math.round(row.clientWidth * 0.8));
+    const target = Math.max(0, Math.min(max, row.scrollLeft + dir * step));
+    row.scrollTo({ left: target, behavior: "smooth" });
+    syncRailNav(row);
+  }
+  railsEl.addEventListener("click", (e) => {
+    const btn = e.target.closest && e.target.closest(".rail-nav .navCap");
+    if (!btn) return;
+    const rail = btn.closest(".rail");
+    const row = rail && rail.querySelector(".row");
+    if (!row) return;
+    e.preventDefault();
+    e.stopPropagation();
+    scrollRailBy(row, btn.dataset.dir === "-1" ? -1 : 1);
+  });
+  railsEl.addEventListener("scroll", (e) => {
+    const row = e.target;
+    if (row && row.classList && row.classList.contains("row")) syncRailNav(row);
+  }, true);
+  window.addEventListener("resize", syncAllRailNavs);
 
   /* --------- 搜索：输入阶段只记关键词，按确定后才请求；避免逐字搜出脏结果 --------- */
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }

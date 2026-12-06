@@ -206,6 +206,29 @@ body.naked .pageh{padding-top:9.6vh}
   padding:0 3.6vw;margin-bottom:1.1vh;
   font-size:1.18vw;font-weight:600;letter-spacing:-.008em;color:rgba(255,255,255,.94);
 }
+/* 货架右上角的左右胶囊：Music 同款 44×30 / 15 圆角 / 18px 箭头 */
+.rail-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 3.6vw;margin-bottom:1.1vh;
+}
+.rail-head h2{padding:0;margin:0}
+.rail-nav{
+  display:flex;align-items:center;gap:calc(var(--u)*7);
+  margin-left:1vw;flex:none;
+}
+.rail-nav[hidden]{display:none}
+.rail-nav .navCap{
+  width:calc(var(--u)*22);height:calc(var(--u)*15);padding:0;border:0;
+  border-radius:calc(var(--u)*7.5);cursor:pointer;
+  display:grid;place-items:center;color:rgba(255,255,255,.78);
+  background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);
+  transition:background var(--dur-focus),color var(--dur-focus),
+    transform var(--dur-focus) var(--ease-focus),opacity var(--dur-focus);
+}
+.rail-nav .navCap svg{width:calc(var(--u)*9);height:calc(var(--u)*9);display:block}
+.rail-nav .navCap:hover:not(:disabled){background:#fff;color:#17171a;transform:scale(1.06)}
+.rail-nav .navCap:active:not(:disabled){transform:scale(.94)}
+.rail-nav .navCap:disabled{opacity:.38;cursor:default}
 .row{
   display:flex;gap:.9vw;padding:.9vw 3.6vw 1.6vh;
   overflow-x:auto;overflow-y:hidden;scrollbar-width:none;

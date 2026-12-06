@@ -599,3 +599,13 @@
 - `public/appletv.html`：`appletv.css?v=4 → 5`。
 - 证据：`test-script/shots/atv-nav-down.png`；`atv-transition-check.py` 增加顶栏偏移断言并通过。
 - 提交：`ca53eca fix(appletv): 顶栏整体下移 1.4vh`；云端推送仍受网络限制。
+
+## 2026-12-06 当前 Apple TV 货架右上角左右胶囊
+- 用户圈出「继续观看」「电影」标题行最右侧空白，要求加像 Apple Music 一样左右移动的按钮。
+- `public/appletv.js` 的 `buildRails()`：有标题的货架标题改为 `.rail-head`（左 h2、右 `.rail-nav` 两枚 `.navCap`）；无标题第二排 `.rail.cont` 不加，保持两排连续。
+- `public/appletv.css`：`.rail-nav` 44×30、gap 14、15 圆角、18px chevron；默认 10% 白 + 内描边，hover 白底黑箭头 + 1.06，active .94，disabled .38；组右缘对齐内容右缘（1920 下 x=1749，组 102×30）。
+- 点击事件代理只滚当前 `.row`：`max(320, clientWidth*0.8)`，smooth；滚动/窗口 resize 同步首尾 disabled；不改焦点、不触发卡片详情；不溢出时 `[hidden]` 收起。
+- 实测（9333 无头 Edge，1920×1080）：首行胶囊 `[1749,825,102,30]`，单钮 44×30、svg 18；右滚到 max 804、右钮 disabled，左滚回 0；无未捕获异常。
+- `public/appletv.html` 资源升 `appletv.css?v=6`、`appletv.js?v=3`；新增 `test-script/atv-rail-nav-check.py` 通过，`atv-transition-check.py` 继续通过。
+- 证据：`test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`。
+- 提交：本轮待提交；云端推送仍受网络限制，只保留本地 `feature/apple-tv`。

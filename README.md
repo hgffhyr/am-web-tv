@@ -263,6 +263,7 @@ start.bat / stop.bat      一键启停
 - Apple TV 详情层从右侧 2.6% 推进、退出反向滑回并淡出；播放器从详情淡入黑场，退出再淡回详情；两处都沿用 `--dur-page` / `--ease-focus`，不再瞬间 `display:none/block`
 - Apple TV 详情返回键与 Apple Music 的 `#backBtn` 同一套：88×60 玻璃胶囊 + 34px U 形回转箭头，hover 反白；不再用 X 圆钮
 - Apple TV 顶栏内容整体下移 1.4vh（品牌 / tab / 右侧主页键一起），黑色渐变仍从最顶部铺满
+- Apple TV 每个有标题的货架右上角有 Music 同款左右胶囊：44×30、15 圆角、18px 箭头，右对齐内容右缘；点一下只平滑滚动当前行 80% 视口，首尾自动 disabled，不移动焦点
 - 点「Windows 桌面」磁贴会先播 Windows 启动屏（四格标志 + 2s 进度条），动画走完才把窗口收进任务栏；恢复时自动清掉遮罩
 - 应用内按返回键 → `postMessage('am-home')` → 桌面接管焦点并落回 Apple Music 磁贴
 
