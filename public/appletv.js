@@ -1569,6 +1569,16 @@
   $(".p-top .back").addEventListener("click", closePlayer);
   $("#pbar").addEventListener("click", (e) => seekToX(e.clientX));
 
+  /* 点主画面空白处（视频区）按层级返回：先收右侧音效列表，再收底部信息层。
+     #pOpt / #psheet / 底部控制条自身不参与，避免点选项或进度条被当成“点空白”。 */
+  function dismissPlayerLayer(e) {
+    const t = e.target;
+    if (t.closest("#pOpt, #psheet, #pTop, #pBottom, #pCtl, #pbar")) return;
+    if ($("#pOpt").classList.contains("on")) { closeOpt(); return; }
+    if (psheet.classList.contains("on")) { closeSheet(); return; }
+  }
+  player.addEventListener("click", dismissPlayerLayer);
+
   /* ======================= 按键 ======================= */
   const tabIndexOf = (t) => navEls.findIndex((el) => el.dataset.tab === t);
 

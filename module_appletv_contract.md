@@ -228,7 +228,18 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 7. 纵向焦点居中：货架焦点只用 `centerInScroller()` 手动滚当前 `.row` 的横向位置和 `#scroll` 的纵向位置，上/下换排时焦点卡片落在视口中部；不再调用 `scrollIntoView({inline:"center"})`，避免右侧倒数第 4 张起浏览器把 `#app` / `#scroll` 横向拖走、整页和顶栏一起左移。从第一排继续按 ↑ 回到主视觉时，`#scroll` 自动回到顶部，焦点不会落在屏幕外。
 8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.045 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
 
+### 6.4 播放器点主画面空白按层级返回
+1. 现象：音效二级列表 `#pOpt` 打开后，点左侧视频主画面（用户截图红框区域）没有任何反应，面板一直挡着，必须按返回键或点右上角返回才能退出播放器。
+2. 预期：点主画面空白按 tvOS 层级逐层收：先收右侧音效列表（`#pOpt`），再收底部信息层（`#psheet`），最后才保留播放器；点 `#pOpt` / `#psheet` / `#pTop` / `#pBottom` / `#pCtl` / `#pbar` 自身不触发，避免点选项、进度条被误判成空白。
+3. 实现：`#player` 增加 click 监听 `dismissPlayerLayer(e)`；层级判断只看 `#pOpt.on` 与 `#psheet.on`，复用现有 `closeOpt()` / `closeSheet()`，不新建状态、不改键盘返回链。
+4. 实测：`ATV.play({id:'layer-test',title:'层级测试'})` → 点 `#pCtl [data-p=sound]` 打开音效，`player.on opting / pOpt.on / psheet.on / zone=popt`；受信任鼠标点 `(300,300)` 后 `pOpt` 收起、`psheet` 保留、`zone=psheet`；再点一次 `psheet` 收起、播放器保留、`zone=player`。
+5. 脚本：`test-script/appletv-layer-click-check.py`；证据：`test-script/shots/appletv-layer-open.png`、`test-script/shots/appletv-layer-closed.png`。
+6. 风险/边界：只处理鼠标点击空白；遥控器返回仍走 `pressBack()`，两者层级语义一致。若以后增加新的右侧/底部浮层，需要同步加入 `dismissPlayerLayer()` 的白名单和层级顺序。
+
 ## 7. 版本记录
+- 2026-12-06 当前（播放器点主画面空白按层级返回）
+  - `#player` 新增 `dismissPlayerLayer()`：先收 `#pOpt` 音效列表，再收 `#psheet` 信息层；点控制条/选项自身不误触
+  - `appletv.js?v=18`；脚本 `appletv-layer-click-check.py`；证据 `appletv-layer-open.png`、`appletv-layer-closed.png`
 - 2026-12-06 当前（播放器返回键移到右上角）
   - `.p-top` 改为标题左、返回右；返回键与详情页/主页同一颗 `44×30dp` 玻璃胶囊，U 形回转箭头，位置 `(1738,52)`（1920×1080）。
   - 胶囊默认 `rgba(255,255,255,.11)` + 1px 内描边 + `blur(22px) saturate(180%)`；hover/focus 白底黑箭头 `scale(1.05)`，active `scale(.96)`。

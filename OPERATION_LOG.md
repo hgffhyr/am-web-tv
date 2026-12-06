@@ -871,3 +871,13 @@
 - 自测：第 1/2/3/4 行 PASS「恋人」「慢冷 (Live)」「老街」「不将就」；`netease-audio-check.py` 7 项 PASS；`music-cover-plist-check.py`、`music-search-player-back-check.py` PASS；测试页最终 `paused=true / muted=true`。
 - 证据：`test-script/shots/music-search-fourth-row.png`。
 - 云端：仍只做本地提交，GitHub 连接未恢复。
+
+## 2026-12-06 当前 修复 Apple TV 播放器点主画面空白不返回
+- 用户反馈：音效列表打开时，点左侧主画面红框区域不返回，面板一直挡着。
+- 定位：`#pOpt` / `#psheet` 只有键盘 `pressBack` 能收，鼠标点击 `#player` 空白没有监听；`#pScrim` 即使 `.on` 也是 `pointer-events:none`，点击落到视频层后无人处理。
+- `public/appletv.js`：新增 `dismissPlayerLayer(e)` 并监听 `#player` 的 click；先收 `#pOpt` 音效列表，再收 `#psheet` 信息层；`#pOpt / #psheet / #pTop / #pBottom / #pCtl / #pbar` 自身不触发。
+- `public/appletv.html`：`appletv.js?v=17` 升到 `v=18`，避免 WebView2 缓存旧脚本。
+- 新增 `test-script/appletv-layer-click-check.py`：`ATV.play` 打开播放器 → 点音效 → 受信任鼠标点 `(300,300)` 两次，断言第一次收 `pOpt` 保留 `psheet`、第二次收 `psheet` 保留播放器。
+- 自测：2 项 PASS；`node --check public/appletv.js` 通过。
+- 证据：`test-script/shots/appletv-layer-open.png`、`test-script/shots/appletv-layer-closed.png`。
+- 云端：仍只做本地提交，GitHub 连接未恢复。
