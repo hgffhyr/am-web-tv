@@ -17,6 +17,7 @@ def snap():
     return json.loads(c.ev("""JSON.stringify({
       text: (document.getElementById('hSub') || {}).textContent || '',
       vis: getComputedStyle(document.getElementById('hSub')).visibility,
+      heroVis: getComputedStyle(document.getElementById('hero')).visibility,
       hero: document.getElementById('hero').style.visibility,
       tiles: [...document.querySelectorAll('.tile')].map(function (t) {
         var r = t.getBoundingClientRect();
@@ -43,7 +44,7 @@ print("off:", json.dumps(s2, ensure_ascii=False))
 c.shot("hero-hint-off2")
 print("errors:", cdp_mod.ERRORS[-5:])
 
-assert s0["vis"] == "hidden" and s0["text"] == ""
-assert s1["vis"] == "visible" and s1["text"] == "点击打开"
-assert s2["vis"] == "hidden" and s2["text"] == ""
+assert s0["vis"] == "hidden" and s0["text"] == "" and s0["heroVis"] == "hidden"
+assert s1["vis"] == "visible" and s1["text"] == "点击打开" and s1["heroVis"] == "visible"
+assert s2["vis"] == "hidden" and s2["text"] == "" and s2["heroVis"] == "hidden"
 print("PASS")

@@ -952,3 +952,9 @@
 - 用 `visibility` 保留 `#hSub` 原占位，不新增 CSS、不改 DOM 结构、不加动画；Top Shelf 的标题/图标和焦点逻辑不变。
 - 实机 WebView2（CDP 9222）：初始 `hidden` 且空文本；鼠标移到 Apple Music 磁贴显示“点击打开”；移到背景恢复 `hidden`；无页面异常。
 - 证据：`test-script/shots/hero-hint-off.png`、`hero-hint-on.png`、`hero-hint-off2.png`；回归脚本 `test-script/hero-hint-mouse-check.py`。
+
+## 2026-12-06 当前 鼠标不在磁贴隐藏整个 Top Shelf
+- 在上一版只隐藏“点击打开”的基础上扩大范围：鼠标不在磁贴时整块 `#hero`（图标、标题、提示）统一隐藏，不再只隐藏 `#hSub`。
+- 仅改鼠标逻辑：新增 `heroPointerOn`，`paintHero()` 尊重该状态（键盘焦点不会把整块强行显示）；`setHeroVisible()` 只切 `visibility`，无 CSS、无 DOM 结构、无动画改动。
+- 实机 WebView2（CDP 9222）：初始 `#hero` 和 `#hSub` 均 hidden；移到 Apple Music 磁贴后整块 visible 且显示“点击打开”；移回背景整块 hidden；无异常。
+- 证据：`test-script/shots/hero-hint-off.png`、`hero-hint-on.png`、`hero-hint-off2.png`；回归 `test-script/hero-hint-mouse-check.py`。
