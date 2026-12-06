@@ -359,7 +359,21 @@
 - 证据：`test-script/shots/music-player-cover-fixed.png`、`test-script/shots/music-plist-fixed.png`。
 - 风险/边界：`ensurePlayerArt()` 只兜底「明确失败」的 1024 封面，不重试正常加载中的图；`&v=2` 只用于播放页/播放列表背景，卡片小图 URL 不变，不影响首进性能；`/img` 改为完整读入内存后返回，单张最大 1024px，内存占用可控。
 
+## 6.36 音源播放失败（2026-12-06 补）
+- 症状：点歌后偶发 toast「音源播放失败」，`<audio>` 停在 `readyState=0 / networkState=3 / error.code=4`；刷新后再点同一首又能播。快速切歌时也会弹出，但新歌其实已经在响。
+- 根因一：一首歌会先请求 `/json/preview` 取 `nmAudio(id)`，`<audio>` 再请求 `/audio`，`/audio` 又调一次 `nmAudio(id)`。两次都打网易云 `/song/url/v1`，第二次偶发限流/风控或拿到已过期直链，`/audio` 502/空响应，媒体元素报 `MEDIA_ERR_SRC_NOT_SUPPORTED`。
+- 根因二：`loadAudio()` 的 `audio.play().catch()` 没有校验当前 `seq`，快速切歌时上一首的 play Promise 以 `AbortError` 拒绝，却把「音源播放失败」提示盖到新歌上。
+- 修复：
+  - `server.js`：`nmAudio(id)` 增加 2 分钟成功缓存 + 并发 Promise 合并，`/json/preview` 与 `/audio` 共用同一次网易云查询；`/audio` 上游非 2xx 时强制清缓存、重新取一次直链再试，仍失败才回 502。
+  - `public/app.js`：`audio.play()` 的 catch 先判断 `seq !== previewSeq`，旧歌/已切歌直接忽略；`AbortError` 也忽略，不再误报。当前歌遇到 `NotSupportedError` 时同一首自动重取一次（`_audioRetry`），`playing` 事件成功后清标记；第二次仍失败才 toast。
+- 实测：`netease-audio-check.py` 7 项 PASS（`currentSrc=/audio?id=...`、`paused=false`、`currentTime≈4.2s`、`duration≈275.9s`、`readyState=4`、无媒体错误、无「音源播放失败」）。
+- 脚本：`test-script/netease-audio-check.py`；证据：`test-script/shots/netease-audio-playing.png`。
+- 风险/边界：直链缓存 2 分钟，过期后 `/audio` 会自动刷新一次；`_audioRetry` 只在当前曲目内生效，切歌后是新的 track 对象；不改变 VIP/版权歌曲的 `reason` 提示。
+
 ## 7. 版本记录
+- 2026-12-06 当前（音源播放失败）
+  - `nmAudio` 缓存 2 分钟 + 并合并发；`/audio` 上游失败刷新直链重试一次；`play()` 忽略旧 seq/AbortError，当前曲失败自动重取一次
+  - 脚本 `netease-audio-check.py`；证据 `netease-audio-playing.png`
 - 2026-12-06 当前（播放页封面空白 + 播放列表上层背景丢失）
   - 卡片 `data-art` + `artFromImg()` 剥离 `&w=`；播放页 1024 封面失败只重挂一次；`#pl` 加不透明底、`.pl-bg` 预加载；`/img` 完整读完再回 200
   - 脚本 `music-cover-plist-check.py`；证据 `music-player-cover-fixed.png`、`music-plist-fixed.png`

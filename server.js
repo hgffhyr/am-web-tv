@@ -1026,17 +1026,36 @@ async function nmLibrary() {
 
 const artOf2 = a => (a && a.artwork && a.artwork.url) || "";
 
+const nmAudioCache = new Map();
+const nmAudioPending = new Map();
 async function nmAudio(id) {
-  // crypto=weapi：默认的 eapi 会被网易判定“网络环境存在风险”(-460)
-  const d = await nm("/song/url/v1", { id, level: "exhigh", crypto: "weapi" }, 0).catch(() => ({ data: [] }));
-  const row = (d.data || [])[0] || {};
-  if (row.url) return { url: row.url, reason: "" };
-  const d2 = await nm("/song/url/v1", { id, level: "standard", crypto: "weapi" }, 0).catch(() => ({ data: [] }));
-  const r2 = (d2.data || [])[0] || {};
-  if (r2.url) return { url: r2.url, reason: "" };
-  if (!NM_COOKIE) return { url: "", reason: "需要登录网易云账号" };
-  if (r2.freeTrialInfo || row.freeTrialInfo) return { url: "", reason: "会员专享歌曲，免费账号听不了" };
-  return { url: "", reason: "这首歌没有可用音源（可能已下架）" };
+  // 播放一首歌会先 /json/preview、再由 <audio> 请求 /audio；两次都打网易云
+  // 很容易触发限流/风控，第二次拿不到 URL 就表现成「音源播放失败」。
+  // 成功结果短缓存 2 分钟，并发请求合并成一次。
+  const hit = nmAudioCache.get(id);
+  if (hit && Date.now() - hit.at < 120000) return hit.val;
+  const pending = nmAudioPending.get(id);
+  if (pending) return pending;
+  const p = (async () => {
+    // crypto=weapi：默认的 eapi 会被网易判定“网络环境存在风险”(-460)
+    const d = await nm("/song/url/v1", { id, level: "exhigh", crypto: "weapi" }, 0).catch(() => ({ data: [] }));
+    const row = (d.data || [])[0] || {};
+    if (row.url) return { url: row.url, reason: "" };
+    const d2 = await nm("/song/url/v1", { id, level: "standard", crypto: "weapi" }, 0).catch(() => ({ data: [] }));
+    const r2 = (d2.data || [])[0] || {};
+    if (r2.url) return { url: r2.url, reason: "" };
+    if (!NM_COOKIE) return { url: "", reason: "需要登录网易云账号" };
+    if (r2.freeTrialInfo || row.freeTrialInfo) return { url: "", reason: "会员专享歌曲，免费账号听不了" };
+    return { url: "", reason: "这首歌没有可用音源（可能已下架）" };
+  })();
+  nmAudioPending.set(id, p);
+  try {
+    const out = await p;
+    if (out.url) nmAudioCache.set(id, { at: Date.now(), val: out });
+    return out;
+  } finally {
+    nmAudioPending.delete(id);
+  }
 }
 
 async function nmLyrics(id) {
@@ -1464,23 +1483,45 @@ const server = http.createServer(async (req, res) => {
     // 音频中转：绕开防盗链 + 支持 Range 拖动进度
     if (u.pathname === "/audio") {
       const id = u.searchParams.get("id") || "";
-      let url = "";
-      try { url = (await nmAudio(id)).url; } catch (e) {}
-      if (!url) { res.writeHead(404).end("no source"); return; }
       const headers = { "user-agent": UA, referer: "https://music.163.com/" };
       if (req.headers.range) headers.range = req.headers.range;
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 20000);
-      let r;
+      const getUrl = async (fresh) => {
+        if (fresh) { nmAudioCache.delete(id); nmAudioPending.delete(id); }
+        try { return (await nmAudio(id)).url; } catch (e) { return ""; }
+      };
+      const open = async (url) => {
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 20000);
+        try {
+          return await fetch(url, { headers, signal: ac.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      let url = await getUrl(false);
+      if (!url) { res.writeHead(404).end("no source"); return; }
+      let r = null;
       try {
-        r = await fetch(url, { headers, signal: ac.signal });
+        r = await open(url);
       } catch (e) {
-        clearTimeout(timer);
         res.writeHead(504).end("upstream timeout");
         return;
       }
-      clearTimeout(timer);
-      if (!r.ok) { res.writeHead(502).end("upstream " + r.status); return; }
+      if (!r.ok) {
+        /* 网易云给的直链偶尔会 403/404（过期或换了出口 IP）；强制刷新一次
+           音源地址再试，避免用户看到一次「音源播放失败」就整首不能放。 */
+        try { r.body && r.body.cancel(); } catch (e) {}
+        console.error("[audio] upstream " + r.status + " id=" + id + ", refreshing source");
+        url = await getUrl(true);
+        if (!url) { res.writeHead(404).end("no source"); return; }
+        try {
+          r = await open(url);
+        } catch (e) {
+          res.writeHead(504).end("upstream timeout");
+          return;
+        }
+        if (!r.ok) { res.writeHead(502).end("upstream " + r.status); return; }
+      }
       res.writeHead(r.status, {
         "content-type": r.headers.get("content-type") || "audio/mpeg",
         "accept-ranges": r.headers.get("accept-ranges") || "bytes",

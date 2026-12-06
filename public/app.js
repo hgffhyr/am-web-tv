@@ -51,6 +51,10 @@
   var inner = $("#inner");
   var scroller = $("#scroller");
   var audio = $("#au");
+  audio.addEventListener("playing", function () {
+    var t = queue[qi];
+    if (t) t._audioRetry = false;      // 真的出声了，下一次失败仍允许重试一次
+  });
   var queue = [];
   var qi = -1;
   var lyricLines = [];
@@ -1133,7 +1137,22 @@
       if (seq !== previewSeq) return;      // 已经切到别的歌，旧请求别抢
       audio.src = src;
       t.stream = src;
-      if (autoplay) audio.play().catch(function () { toast("音源播放失败"); });
+      if (autoplay) audio.play().catch(function (err) {
+        /* 快速切歌时上一首的 play() 会被新的 src 打断并抛 AbortError；
+           这不是真的音源失败，旧歌的 Promise 更不该盖到新歌上。 */
+        if (seq !== previewSeq) return;
+        if (err && err.name === "AbortError") return;
+        /* 上游偶发 502/断流会以 NotSupportedError 落到这里；给同一首一次自动重取，
+           成功会触发 playing 把标记清掉，失败才真正提示。 */
+        if (!t._audioRetry) {
+          t._audioRetry = true;
+          setTimeout(function () {
+            if (seq === previewSeq) loadAudio(idx, true);
+          }, 280);
+          return;
+        }
+        toast("音源播放失败");
+      });
       saveLast(true);   // 拿到真实音源后再记一次，记录里带上 src，重开可以直接出声
     }
     if (a.stream) { go(a.stream); return; }

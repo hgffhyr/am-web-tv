@@ -849,3 +849,15 @@
 - 自测：`music-cover-plist-check.py` PASS（老街 1024px；播放列表 30 cards · bg loaded）；`music-search-row-click.py` 3 行 PASS；`netease-audio-check.py` 6 项 PASS；`node --check public/app.js` / `server.js` 通过。
 - 证据：`test-script/shots/music-player-cover-fixed.png`、`test-script/shots/music-plist-fixed.png`。
 - 云端：`github` 推送此前一直 `Recv failure: Connection was reset`，本次只做本地提交，不能声称已上云。
+
+## 2026-12-06 当前 修复音源播放失败
+- 用户反馈：点歌偶发「音源播放失败」，刷新后再点又能播。
+- 复现：`netease-audio-check.py` 冷启动首轮出现 `paused=true`、`currentTime=0`、`readyState=0`、`networkState=3`、`error.code=4`、toast「音源播放失败」；第二轮同曲恢复。
+- 根因一：`/json/preview` 和 `/audio` 各调一次 `nmAudio(id)`，第二次网易云偶发限流/风控，拿不到或拿到过期直链，`/audio` 502/空响应，媒体元素报格式不支持。
+- 根因二：`loadAudio()` 的 `audio.play().catch()` 不校验 `seq`；快速切歌时上一首的 play Promise 以 `AbortError` 拒绝，把失败 toast 盖到新歌上。
+- `server.js`：`nmAudio` 增加 2 分钟成功缓存 + `nmAudioPending` 合并并发；`/audio` 上游非 2xx 时清缓存、重新取一次直链再重试，仍失败才 502。
+- `public/app.js`：`play().catch` 先判断 `seq !== previewSeq`，旧歌忽略；`AbortError` 忽略；当前曲 `NotSupportedError` 自动重取一次（`_audioRetry`），`playing` 后清标记，第二次失败才 toast。
+- `test-script/netease-audio-check.py`：新增「无『音源播放失败』」断言。
+- 自测：7 项 PASS（`/audio?id=`、`paused=false`、`currentTime≈4.2s`、`duration≈275.9s`、`readyState=4`、无媒体错误、无「音源播放失败」）；`node --check public/app.js` / `server.js` 通过。
+- 证据：`test-script/shots/netease-audio-playing.png`。
+- 云端：仍只做本地提交，GitHub 连接未恢复。

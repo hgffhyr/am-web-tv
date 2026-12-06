@@ -62,6 +62,7 @@ def main():
         ("拿到真实时长", (state.get("dur") or 0) > 60),
         ("无媒体错误", not state.get("err")),
         ("无「音源获取失败」", "音源获取失败" not in (state.get("toast") or "")),
+        ("无「音源播放失败」", "音源播放失败" not in (state.get("toast") or "")),
     ]
     for name, cond in checks:
         print(("PASS " if cond else "FAIL ") + name)
