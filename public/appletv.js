@@ -520,6 +520,36 @@
     $("#pbar").classList.remove("f");
   }
 
+  /* 选中卡片/网格时只滚自己的滚动容器，禁止浏览器把外层 #app / #scroll
+     一起横向滚走。尤其右侧倒数第 4 张开始，scrollIntoView(inline:center)
+     会为了居中而拖动整个页面，导致顶栏和所有货架一起左移。 */
+  function pinOuterX() {
+    const app = $("#app");
+    const sc = $("#scroll");
+    if (app && app.scrollLeft) app.scrollLeft = 0;
+    if (sc && sc.scrollLeft) sc.scrollLeft = 0;
+  }
+
+  function centerInScroller(el, horizontalScroller, verticalScroller) {
+    if (!el) return;
+    pinOuterX();
+    const er = el.getBoundingClientRect();
+    if (horizontalScroller) {
+      const hr = horizontalScroller.getBoundingClientRect();
+      const max = Math.max(0, horizontalScroller.scrollWidth - horizontalScroller.clientWidth);
+      const center = (er.left - hr.left) + horizontalScroller.scrollLeft + er.width / 2;
+      const left = Math.max(0, Math.min(max, center - hr.width / 2));
+      horizontalScroller.scrollTo({ left, behavior: "smooth" });
+    }
+    if (verticalScroller) {
+      const vr = verticalScroller.getBoundingClientRect();
+      const top = verticalScroller.scrollTop + (er.top - vr.top) - (vr.height - er.height) / 2;
+      const maxTop = Math.max(0, verticalScroller.scrollHeight - verticalScroller.clientHeight);
+      verticalScroller.scrollTo({ top: Math.max(0, Math.min(maxTop, top)), behavior: "smooth" });
+    }
+    pinOuterX();
+  }
+
   function paint() {
     clearFocus();
     if (F.zone === "nav") {
@@ -535,14 +565,14 @@
       F.col = Math.min(F.col, row.nodes.length - 1);
       const el = row.nodes[F.col];
       el.classList.add("f");
-      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      centerInScroller(el, el.closest(".row"), $("#scroll"));
     } else if (F.zone === "detail") {
       dbtns[F.det].classList.add("f");
     } else if (F.zone === "deps") {
       const eps = $$("#dEps .ep");
       if (eps[F.dep]) {
         eps[F.dep].classList.add("f");
-        eps[F.dep].scrollIntoView({ behavior: "smooth", block: "nearest" });
+        centerInScroller(eps[F.dep], null, $("#dWrap"));
       }
     } else if (F.zone === "player") {
       const nodes = pNodes();
@@ -562,7 +592,7 @@
       const el = row[F.col];
       if (!el) return;
       el.classList.add("f");
-      el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      centerInScroller(el, null, $("#scroll"));
     }
   }
 

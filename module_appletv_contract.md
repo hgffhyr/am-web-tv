@@ -16,7 +16,7 @@
 - `appletv-source.js`（**新增**：keke1 目录/详情抓取 + m3u8/分片/海报同源转发 + 2 分钟分片缓存 + admap + 二次播放删广告片）
 - `appletv-adscan.js`（**新增**：TS 分片头探针；解析 PAT/PMT、视频 PES PTS、H.264/HEVC SPS，识别连续广告分片）
 - `test-script/atv-check.js`（CDP 自测，24 项）
-- `test-script/atv-edge-check.js`（边界按键动画专项，12 项）
+- `test-script/atv-edge-check.js`（边界按键动画专项 + 右侧末端不拖整页，11 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - `test-script/atv-card-hover-check.py`（鼠标磁贴专项：hover/focus 均 1.045 + 4px 白环 + 内图 1.04）
 - `test-script/atv-moreinfo-transition-check.py`（Hero 更多信息进出：100% 滑入/滑出、底层 -1.4% 视差、回到 Hero 焦点）
@@ -212,15 +212,20 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 4. 首页「电影」「剧集」各只保留一行；每行直接放该分类全部片目，超出视口横向滚动查看，不再按 12 部拆上下两排，也不再有 `.rail.cont` 第二排。
 5. 主视觉排除《霸王别姬》：服务端组 Hero 时过滤该片，前端 `loadHome()` 再做一次兜底过滤；影片仍保留在电影货架中，只是不参与顶部轮播。
 6. 货架底部安全区：`#scroll` 设 `scroll-padding-bottom:9vh`，`#rails` 留 `padding-bottom:9vh`；最后一行焦点滚入时卡片底部距视口约 85px，白环和 1.045 缩放不会被屏幕下沿裁掉。
-7. 纵向焦点居中：货架焦点调用 `scrollIntoView({block:"center",inline:"center"})`，上/下换排时焦点卡片落在视口中部，不再贴在顶栏下面；从第一排继续按 ↑ 回到主视觉时，`#scroll` 自动回到顶部，焦点不会落在屏幕外。
+7. 纵向焦点居中：货架焦点只用 `centerInScroller()` 手动滚当前 `.row` 的横向位置和 `#scroll` 的纵向位置，上/下换排时焦点卡片落在视口中部；不再调用 `scrollIntoView({inline:"center"})`，避免右侧倒数第 4 张起浏览器把 `#app` / `#scroll` 横向拖走、整页和顶栏一起左移。从第一排继续按 ↑ 回到主视觉时，`#scroll` 自动回到顶部，焦点不会落在屏幕外。
 8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.045 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
 
 ## 7. 版本记录
+- 2026-12-06 当前（右侧末端焦点不再拖动整页）
+  - 根因：`paint()` 使用 `scrollIntoView({inline:"center"})`；当焦点到右侧倒数第 4 张开始，当前 `.row` 已接近最大横向滚动，浏览器为了继续居中会连带滚动外层 `#app` / `#scroll` 的 `scrollLeft`，导致顶栏和整页左移。
+  - 改为 `centerInScroller()`：横向只 `scrollTo` 当前 `.row`，纵向只 `scrollTo` `#scroll` / `#dWrap`；每次焦点绘制前先把 `#app`、`#scroll` 的 `scrollLeft` 归零。
+  - 覆盖货架 `.card`、搜索结果 `.sgrid .card`、详情剧集 `.ep`；不再使用 `scrollIntoView`。
+  - `appletv.js?v=15`；`atv-edge-check.js` 新增「倒数第 4 张起只滚货架不拖整页」断言，11/11 通过；证据 `atv-rail-right-no-page-shift.png`。
 - 2026-12-06 当前（TV 磁贴完全对齐 Music）
   - 所有 `.card` 的 hover / 键盘焦点统一为 `scale(1.045)` + `0 0 0 4px #fff` 白环 + `0 24px 60px rgba(0,0,0,.6)` 投影，取消旧的 hover 无边框和焦点 1.08 两套值。
   - `.card .art img` 增加 `transition:transform .4s ease`；hover / focus 时图片内部 `scale(1.04)`，和 Music `.card.focus .art img` 一致。
   - 移除 hover / focus 的 `brightness` 提亮；`appletv.css?v=15`；`atv-card-hover-check.py` 断言 hover 白环/图片放大、移开复位、焦点同值。
-  - 证据 `atv-card-hover.png`、`atv-card-hover-focus.png`、`atv-card-hover-poster.png`（泰坦尼克号海报）；`atv-edge-check` 10/10。
+  - 证据 `atv-card-hover.png`、`atv-card-hover-focus.png`、`atv-card-hover-poster.png`（泰坦尼克号海报）；`atv-edge-check` 11/11。
 - 2026-12-06 当前（播放器进出过渡 / 继续播放与剧集入口）
   - 所有进入播放的入口（详情「播放/继续播放」、Hero 播放、剧集卡片点击、自动连播）统一走 `openPlayer()`；首次打开时先把 `#player` 落回隐藏起点再开 `.on`，保证 opacity + scale 动画真正起跑。
   - `#player` 从 `scale(1.035)` 落到 `1` 并淡入；`body.player-open` 把详情压暗到 `opacity:.42`；关闭时移除，播放器淡出/放大、详情回亮，形成从播放页返回的交叉过渡；自动切下一集 `wasOpen` 分支不重播入场。

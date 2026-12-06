@@ -731,3 +731,18 @@
   - `atv-card-hover-check.py` PASS：hover 白环 + 1.045 + 内图 1.04，移开复位，焦点同值；追加泰坦尼克号海报用例，同样白环 + 内图 1.04。
   - `atv-edge-check.js` 10/10 通过。
 - 证据：`test-script/shots/atv-card-hover.png`、`atv-card-hover-focus.png`、`atv-card-hover-poster.png`。
+## 2026-12-06 当前 右侧末端焦点不再拖动整页
+- 用户要求：修复选择最右边元素时整个屏幕往左的 bug，从倒数第四个开始。
+- 根因：`paint()` 对货架/搜索卡调用 `scrollIntoView({inline:"center"})`。焦点接近行尾时，当前 `.row` 已经到最大横向滚动，浏览器为了继续居中会把外层 `#app` / `#scroll` 的 `scrollLeft` 一起改掉，顶栏和整页随左移。
+- `public/appletv.js`：
+  - 删除货架、搜索结果、剧集列表的 `scrollIntoView`。
+  - 新增 `pinOuterX()`：每次焦点绘制前把 `#app`、`#scroll` 的 `scrollLeft` 归零。
+  - 新增 `centerInScroller(el, horizontalScroller, verticalScroller)`：横向只滚当前 `.row`，纵向只滚 `#scroll`（货架/搜索）或 `#dWrap`（剧集），都按容器最大滚动量 clamp。
+- `public/appletv.html`：`appletv.js?v=15`（CSS 仍 v15）。
+- `test-script/atv-edge-check.js`：新增「倒数第 4 张起只滚货架不拖整页」用例，加载 `rail:1:n-4` 后连按两次 →，断言 `#app.scrollLeft=0`、`#scroll.scrollLeft=0`、`.row.scrollLeft>0`、焦点卡右边缘仍在视口内；并截 `atv-rail-right-no-page-shift.png`。
+- 自测：
+  - `atv-edge-check.js` 11/11 通过；实测 `appX:0, scrollX:0, rowX:3407/3407, cardRight:1639 < vw:1920`。
+  - `atv-search-transition-check.py` PASS（98 卡）。
+  - `atv-transition-check.py` PASS。
+  - `atv-check.js` 23/26，仍是已知 3 项真实片源播放失败，与本次滚动修复无关。
+- 证据：`test-script/shots/atv-rail-right-no-page-shift.png`。

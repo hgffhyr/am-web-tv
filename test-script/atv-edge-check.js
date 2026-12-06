@@ -112,6 +112,28 @@ async function snapshot() {
   s = await snapshot();
   ok("货架右边界：bump-right + 动画生效", s && /\bbump-right\b/.test(s.cls) && s.anim === "atvBumpRight", s);
 
+  /* 回归：右侧倒数第 4 张起，焦点不能把 #app / #scroll 横向拖走。
+     只允许当前 .row 自己滚动，顶栏和整页必须钉在 x=0。 */
+  const midRail = railCount > 1 ? 1 : 0;
+  const midCount = await evalJS(`document.querySelectorAll('.rail')[${midRail}].querySelectorAll('.card').length`);
+  await load("rail:" + midRail + ":" + Math.max(0, midCount - 4));
+  await key("ArrowRight");
+  await sleep(900);
+  await key("ArrowRight");
+  await sleep(900);
+  const railShift = await evalJS(`(()=>{const app=document.getElementById('app'),sc=document.getElementById('scroll');
+    const row=document.querySelector('.card.f').closest('.row'),el=document.querySelector('.card.f'),r=el.getBoundingClientRect();
+    return {appX:Math.round(app.scrollLeft),scrollX:Math.round(sc.scrollLeft),rowX:Math.round(row.scrollLeft),
+      rowMax:Math.round(row.scrollWidth-row.clientWidth),cardLeft:Math.round(r.left),cardRight:Math.round(r.right),
+      vw:innerWidth,text:(el.textContent||'').trim().slice(0,20)}})()`);
+  ok("倒数第4张起焦点只滚货架，不拖整页", railShift && railShift.appX === 0 && railShift.scrollX === 0 && railShift.rowX > 0 && railShift.cardRight <= railShift.vw, railShift);
+  {
+    const shot = await rpc("Page.captureScreenshot", { format: "png" });
+    const shotDir = require("path").join(__dirname, "shots");
+    require("fs").mkdirSync(shotDir, { recursive: true });
+    require("fs").writeFileSync(require("path").join(shotDir, "atv-rail-right-no-page-shift.png"), Buffer.from(shot.data, "base64"));
+  }
+
   await load("nav:0:0");
   await key("ArrowUp");
   await sleep(80);
