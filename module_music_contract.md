@@ -392,7 +392,21 @@
 - 脚本：`test-script/music-plist-from-player-check.py`。
 - 风险/边界：`#pl` 会盖住播放页但不盖全局返回键；如果同时打开 `#queue`，现有逻辑会先 `closePL()`，不会出现两个整页层叠加。
 
+## 6.39 播放列表 Cover Flow 拖动（2026-12-06 补）
+- 需求：从播放页或主页进入「播放列表」后，按住页面任意位置向左/右拖，做成 iPod Cover Flow；向左拖时右边的歌滑到中间。
+- 视觉：`#pl .pl-view` 加 `perspective:1500px`；`#pl .pl-row` preserve-3d；每张 `.pl-card` 按 `d = i + rowTranslateX / PL_PITCH` 计算 `rotateY(-d*46deg)`、`translateZ`、横向向中心收、scale、opacity、z-index。中间卡正面并保留白色焦点边框，两侧朝中间转、后退、压暗。
+- 拖动：`#pl` 上监听 pointerdown（level1 才生效），pointermove 直接 `plScroller().jumpTo(startPos + dx)`，不经过 CSS transition，跟手；松手按最近卡片吸附，速度超过 0.55px/ms 时多走一张，形成 Cover Flow 甩动。
+- 点击：`#pl .pl-row` 设 `pointer-events:none`、`.pl-card` 设 `auto`，保证 3D 变换后侧卡仍可命中；拖动超过 5px 置 `PL.suppressClick`，松手后补发的 click 被 document 处理器吃掉，不会误播。没有在 `#pl` 上用 pointer capture（会把 click 目标重定向到 `#pl`，导致点卡不播）。
+- 入口：主页和播放页都走 `openPL()`，共用同一套 `#pl`；两侧入口均验证。
+- 版本：`app.js?v=107`、`style.css?v=78`；当前焦点卡封面 `fetchpriority=high`，避免 30 张封面同时加载时中间卡空白。
+- 实测：`test-script/music-coverflow-check.py` PASS，覆盖播放页入口拖动、主页入口拖动、空白处起拖、松手吸附、拖动不误播、点击卡片仍进播放页。
+- 证据：`test-script/shots/music-coverflow-player.png`、`test-script/shots/music-coverflow-home.png`。
+- 风险/边界：鼠标拖出浏览器窗口后松手可能收不到 pointerup（未做 pointer capture 的取舍）；回到页面再按一次会重新开始。`prefers-reduced-motion` 下不做 rotateY，保留位移/缩放。
+
 ## 7. 版本记录
+- 2026-12-06 当前（播放列表 Cover Flow 拖动）
+  - `#pl` 加 perspective + 每卡 3D 变换；pointer 拖动直接驱动 ScrollEngine，松手吸附/甩动；点击卡片保留
+  - `app.js?v=107`、`style.css?v=78`；脚本 `music-coverflow-check.py`；证据 `music-coverflow-player.png`、`music-coverflow-home.png`
 - 2026-12-06 当前（播放页打开播放列表整页化）
   - `#pl` z-index 20 → 40，高于播放器 30/36 与待播清单 35，低于返回键 90/95
   - `style.css?v=76`；脚本 `music-plist-from-player-check.py`；证据 `music-plist-from-player-fixed.png`

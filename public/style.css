@@ -777,7 +777,12 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #pl .plrow.focus .play{background:rgba(23,23,26,.12);color:#17171a}
 
 /* 歌单里的歌：封面大卡横排（照实拍） */
-#pl .pl-view{position:absolute;inset:0;display:none;overflow:hidden}
+#pl .pl-view{position:absolute;inset:0;display:none;overflow:hidden;
+  perspective:1500px;perspective-origin:50% 46%;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#pl .pl-view, #pl .pl-view *{user-select:none;-webkit-user-select:none}
+#pl .pl-view.dragging{cursor:grabbing}
+#pl .pl-view img{-webkit-user-drag:none;user-select:none}
 #pl.level1 .pl-view{display:block}
 #pl .pl-bg{position:absolute;inset:-80px;background-size:cover;background-position:center;
   filter:blur(60px) saturate(1.2) brightness(.45);transform:scale(1.1)}
@@ -788,17 +793,17 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   position:absolute;left:0;top:221px;   /* 原来靠 translateY(-56%) 居中，这里落成固定值，
                                           好让横向位移整条交给弹簧引擎，不被 CSS transform 抢走 */
   display:flex;align-items:flex-start;gap:96px;padding-left:calc(50% - 240px);padding-right:50%;
-  z-index:2;will-change:transform;
+  z-index:2;will-change:transform;transform-style:preserve-3d;pointer-events:none;
 }
-#pl .pl-card{width:480px;flex:0 0 auto;text-align:center;opacity:.86;
-  transition:transform var(--dur-page) var(--ease-page),opacity var(--dur-page) var(--ease-page);
+#pl .pl-card{width:480px;flex:0 0 auto;text-align:center;opacity:.86;transform-style:preserve-3d;
+  transform-origin:50% 50%;backface-visibility:hidden;will-change:transform,opacity;pointer-events:auto;cursor:grab;
 }
 #pl .pl-card .a{width:480px;height:480px;border-radius:16px;overflow:hidden;background:#232327;
-  box-shadow:0 26px 60px rgba(0,0,0,.55)}
+  box-shadow:0 26px 60px rgba(0,0,0,.55);transform:translateZ(0)}
 #pl .pl-card .a img{width:100%;height:100%;object-fit:cover;display:block}
 #pl .pl-card .t{font-size:27px;font-weight:700;margin-top:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pl .pl-card .s{font-size:19px;color:rgba(255,255,255,.62);margin-top:8px}
-#pl .pl-card.focus{transform:scale(1.02);opacity:1}
+#pl .pl-card.focus{opacity:1}
 #pl .pl-card.focus .a{box-shadow:0 0 0 5px rgba(255,255,255,.95),0 34px 70px rgba(0,0,0,.6)}
 
 /* ---------------- 退出确认弹窗 ----------------

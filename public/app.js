@@ -503,7 +503,7 @@
     else if (m === "library") s = "Esc 返回上一级";
     else if (m === "detail") s = "Esc 返回";
     else if (m === "menu") s = "Esc 关闭菜单";
-    else if (m === "plist") s = "← → 选择 · Enter 播放 · Esc 退出";
+    else if (m === "plist") s = "← → 选择 · 按住拖动浏览 · Enter 播放 · Esc 退出";
     else if (m === "quit") s = "← → 选择 · Enter 确认 · Esc 取消";
     else if (m === "search") s = "Esc 取消搜索";
     if (el.textContent !== s) el.textContent = s;
@@ -2067,7 +2067,8 @@
      想换别的歌单就按 ↓ 进歌单目录。 */
   var PL = {
     open: false, level: 0, i: 0, j: 0, live: false,
-    playlists: [], songs: [], title: "", id: "", loading: false, err: ""
+    playlists: [], songs: [], title: "", id: "", loading: false, err: "",
+    drag: null, suppressClick: false, clickTimer: 0
   };
 
   function openPL() {
@@ -2113,6 +2114,7 @@
     /* 刚打开时直接落在"正在播的那首"，不要从第一张横着刷过去 */
     var ps = plScroller();
     if (ps) ps.jumpTo(-PL.j * PL_PITCH);
+    kickPLFlow();
   }
   /* 关的时候先播收回动画（跟待播清单一样），240ms 后再真正卸掉 */
   var plClosing = false, plTimer = null, plClosedBack = false;
@@ -2252,6 +2254,7 @@
   }
   function closePL() {
     if (plClosing) return;
+    stopPLFlow();
     var el = $("#pl");
     plClosing = true;
     el.classList.add("out");
@@ -2273,6 +2276,7 @@
   function closePLNow() {
     clearTimeout(plTimer);
     plClosing = false;
+    stopPLFlow();
     var el = $("#pl");
     if (el) el.classList.remove("out", "on", "level0", "level1");
     PL.open = false;
@@ -2296,12 +2300,156 @@
     }
     return plScroll;
   }
-  function paintPL() {
+  function paintPLFocus() {
     $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
+  }
+  function paintPL() {
+    paintPLFocus();
     var s = plScroller();
     if (s) s.setTarget(-PL.j * PL_PITCH);
+    kickPLFlow();
   }
   var PL_PITCH = 576;   // 卡片 480 + 间距 96，跟 CSS 对齐
+
+  /* ---------------- Cover Flow（播放列表） ----------------
+     iPod 的 Cover Flow：中间一张正面，左右两侧朝中间转、后退、压暗。
+     横向位移仍交给 ScrollEngine；这里只按每张卡到中心的距离算
+     rotateY / translateZ / scale，不碰 #pl-row 的 transform。
+     鼠标按住 #pl 任意位置拖动＝直接改 ScrollEngine 的位置，松手后
+     按最近的卡片吸附，并保留一点甩动速度。 */
+  var plFlowRAF = 0, plFlowQuiet = 0;
+  function plFlowReduced() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  function plFlowActive() {
+    var el = $("#pl");
+    return !!(PL.open && PL.level === 1 && !plClosing && el && el.classList.contains("on") && !el.classList.contains("out"));
+  }
+  function layoutPLCoverflow() {
+    var row = $("#pl-row"), s = plScroller();
+    if (!row || !s) return;
+    var pos = s.pos();
+    var reduced = plFlowReduced();
+    var cards = row.children;
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (!card.classList || !card.classList.contains("pl-card")) continue;
+      /* pos = 整排的 translateX；第 i 张卡中心相对视口中心 = i + pos / PITCH */
+      var d = i + pos / PL_PITCH;
+      var ad = Math.abs(d);
+      var dd = Math.max(-3.6, Math.min(3.6, d));
+      var ry = reduced ? 0 : -dd * 46;
+      var x = -dd * 150;
+      var z = -Math.min(ad, 1) * 170 - Math.max(0, ad - 1) * 110;
+      var sc = 1 - Math.min(ad, 1) * .10 - Math.max(0, ad - 1) * .05;
+      var op = Math.max(0, 1 - ad * .19);
+      if (i === PL.j) { sc += .02; op = 1; }
+      card.style.transform = "translate3d(" + x.toFixed(2) + "px,0," + z.toFixed(2) +
+        "px) rotateY(" + ry.toFixed(2) + "deg) scale(" + sc.toFixed(3) + ")";
+      card.style.opacity = op.toFixed(3);
+      card.style.zIndex = String(200 - Math.round(Math.min(ad, 4) * 20));
+    }
+  }
+  function kickPLFlow() {
+    if (plFlowRAF) return;
+    if (!plFlowActive()) return;
+    plFlowQuiet = 0;
+    function tick() {
+      plFlowRAF = 0;
+      if (!plFlowActive()) return;
+      layoutPLCoverflow();
+      var s = plScroller();
+      var moving = !!(s && s.moving()) || !!(PL.drag && PL.drag.moved);
+      if (moving) { plFlowQuiet = 0; plFlowRAF = requestAnimationFrame(tick); return; }
+      /* 弹簧收敛后再多画两帧，保证最后一帧的 3D 落位也上屏 */
+      if (++plFlowQuiet < 2) plFlowRAF = requestAnimationFrame(tick);
+      else plFlowQuiet = 0;
+    }
+    plFlowRAF = requestAnimationFrame(tick);
+  }
+  function stopPLFlow() {
+    if (plFlowRAF) cancelAnimationFrame(plFlowRAF);
+    plFlowRAF = 0; plFlowQuiet = 0;
+    clearTimeout(PL.clickTimer);
+    PL.drag = null;
+    PL.suppressClick = false;
+    var v = $("#pl-view");
+    if (v) v.classList.remove("dragging");
+  }
+  function plFocusAtPos(pos) {
+    var m = PL.songs.length;
+    if (!m) return;
+    var idx = Math.max(0, Math.min(m - 1, Math.round(-pos / PL_PITCH)));
+    if (idx !== PL.j) { PL.j = idx; paintPLFocus(); }
+  }
+  function plDragStart(e) {
+    if (!plFlowActive() || e.button !== 0) return;
+    if (PL.drag) return;
+    var s = plScroller();
+    if (!s) return;
+    s.stop();
+    PL.drag = {
+      id: e.pointerId, sx: e.clientX, sy: e.clientY,
+      pos: s.pos(), x: e.clientX, t: performance.now(), vx: 0,
+      moved: false, target: e.target
+    };
+    $("#pl-view").classList.add("dragging");
+  }
+  function plDragMove(e) {
+    var d = PL.drag;
+    if (!d || d.id !== e.pointerId) return;
+    var dx = e.clientX - d.sx;
+    var dy = e.clientY - d.sy;
+    if (!d.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+    if (!d.moved) {
+      d.moved = true;
+      PL.suppressClick = true;
+    }
+    var now = performance.now();
+    var dt = now - d.t;
+    if (dt > 0) d.vx = d.vx * .55 + ((e.clientX - d.x) / dt) * .45;
+    d.x = e.clientX; d.t = now;
+    var s = plScroller();
+    if (!s) return;
+    var m = PL.songs.length;
+    var min = -(Math.max(0, m - 1)) * PL_PITCH;
+    var want = d.pos + dx;
+    /* 两端给一点橡皮筋阻尼，不把整排拖出屏幕 */
+    if (want > 0) want = want * .32;
+    else if (want < min) want = min + (want - min) * .32;
+    s.jumpTo(want);
+    plFocusAtPos(want);
+    layoutPLCoverflow();
+    e.preventDefault();
+  }
+  function plDragEnd(e) {
+    var d = PL.drag;
+    if (!d || d.id !== e.pointerId) return;
+    PL.drag = null;
+    if ($("#pl-view")) $("#pl-view").classList.remove("dragging");
+    if (!d.moved) return;
+    var s = plScroller();
+    if (!s) return;
+    var m = PL.songs.length;
+    var idx = Math.round(-s.pos() / PL_PITCH);
+    /* 甩动：拖动方向决定下一张/上一张，和 iPhone Cover Flow 一致 */
+    if (Math.abs(d.vx) > .55) idx += d.vx < 0 ? 1 : -1;
+    PL.j = Math.max(0, Math.min(Math.max(0, m - 1), idx));
+    paintPL();
+    /* 拖完松手的那次 click 不能把歌播出去；等浏览器派发完 click 再放开 */
+    clearTimeout(PL.clickTimer);
+    PL.clickTimer = setTimeout(function () { PL.suppressClick = false; }, 320);
+  }
+  function initPLDrag() {
+    var pl = $("#pl");
+    if (!pl || pl._plDragBound) return;
+    pl._plDragBound = true;
+    pl.addEventListener("pointerdown", plDragStart);
+    window.addEventListener("pointermove", plDragMove, { passive: false });
+    window.addEventListener("pointerup", plDragEnd);
+    window.addEventListener("pointercancel", plDragEnd);
+    window.addEventListener("resize", kickPLFlow);
+  }
 
   function renderPLView() {
     if (!PL.songs.length) {
@@ -2311,7 +2459,7 @@
     }
     $("#pl-row").innerHTML = PL.songs.map(function (s, i) {
       var a = s.attributes || {};
-      return '<div class="pl-card" data-i="' + i + '"><div class="a"><img loading="eager" decoding="async" fetchpriority="' + (i < 2 ? "high" : "low") + '" src="' + proxy(artOf(a), 480) + '" alt=""></div>' +
+      return '<div class="pl-card" data-i="' + i + '"><div class="a"><img loading="eager" decoding="async" fetchpriority="' + ((i < 2 || i === PL.j) ? "high" : "low") + '" src="' + proxy(artOf(a), 480) + '" alt=""></div>' +
         '<div class="t">' + esc(a.name || "") + '</div><div class="s">' + esc(a.artistName || "") + "</div></div>";
     }).join("");
     PL.j = Math.min(Math.max(0, PL.j), PL.songs.length - 1);
@@ -3555,6 +3703,12 @@
   });
 
   document.addEventListener("click", function (e) {
+    /* Cover Flow 拖动结束后浏览器仍会补一次 click；有位移就只收卡片，不播歌 */
+    if (PL.suppressClick && e.target.closest("#pl")) {
+      e.preventDefault(); e.stopPropagation();
+      PL.suppressClick = false;
+      return;
+    }
     var ccb = e.target.closest("#cardConfirm .qbtn");
     if (ccb) { closeCardConfirm(+ccb.dataset.cc === 1); return; }
     if (e.target.id === "cardConfirm") { closeCardConfirm(false); return; }
@@ -4297,6 +4451,7 @@
     })();
 
     bindPlayerMouse();
+    initPLDrag();
 
     /* 登录态与首页并行：进应用时不用先等一次 /json/nm/state 往返，
        首页最多 3 次重试，避免 API 3000 刚启动时偶发空数据。 */

@@ -882,6 +882,16 @@
 - 证据：`test-script/shots/appletv-layer-open.png`、`test-script/shots/appletv-layer-closed.png`。
 - 云端：仍只做本地提交，GitHub 连接未恢复。
 
+## 2026-12-06 当前 播放列表 Cover Flow 拖动
+- 需求：播放页/主页进入播放列表后，按住任意位置左右拖动，做成 iPod Cover Flow；向左拖时右边的歌滑到中间。
+- 实现：`#pl .pl-view` 加 perspective，`.pl-row` preserve-3d；按每张卡到中心的距离实时算 rotateY/translateZ/scale/opacity/z-index。
+- 拖动：pointerdown 拾取 ScrollEngine 当前位置，pointermove 直接 `jumpTo(start+dx)`；松手按最近卡吸附，超过 0.55px/ms 的甩动多走一张。
+- 点击：`.pl-row` pointer-events:none、`.pl-card` auto，3D 侧卡仍可命中；拖动超过 5px 后吞掉补发的 click，不误播。
+- 版本：`app.js?v=107`、`style.css?v=78`；焦点卡封面 `fetchpriority=high`，避免中间卡空白。
+- 自测：`music-coverflow-check.py` PASS（播放页入口、主页入口、空白处起拖、吸附、不误播、点击仍播放）；`music-plist-from-player-check.py`、`music-cover-plist-check.py`  PASS；`node --check public/app.js` 通过。
+- 证据：`test-script/shots/music-coverflow-player.png`、`music-coverflow-home.png`。
+- 云端：仍只做本地提交，GitHub 推送未成功。
+
 ## 2026-12-06 当前 修复播放页点播放列表不全屏
 - 用户反馈：播放页点列表，列表没有整页盖住播放器，和歌词/背景混在一起。
 - 根因：`#pl{z-index:20}` 低于 `#player{z-index:30}`（全屏歌词 36）；`openPL()` 虽然置 `.on.level1`，图层仍在播放器后面，`elementFromPoint(960,540)` 命中播放页而不是 `#pl`。
