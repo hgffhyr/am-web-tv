@@ -619,4 +619,4 @@
 - 实测（9333 无头 Edge，1920×1080）：资料库进入 `tab-exit fwd` opacity 1→0，完成后 body.naked + 资料库标题；回立即观看为 `back`；搜索进入后 `#sInput` 聚焦；过渡结束 class 清空，无未捕获异常。
 - `public/appletv.html` 资源升 `appletv.css?v=7`、`appletv.js?v=6`；新增 `test-script/atv-tab-transition-check.py` 通过；`atv-transition-check.py`、`atv-rail-nav-check.py` 继续通过。
 - 证据：`test-script/shots/atv-tab-library-out.png`、`atv-tab-library.png`、`atv-tab-watch-out.png`、`atv-tab-watch.png`、`atv-tab-search-out.png`、`atv-tab-search.png`。
-- 提交：本轮待提交；云端推送仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。
+- 提交：`074202b feat(appletv): 顶栏分区增加切换过渡`；云端仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。
