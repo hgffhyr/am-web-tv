@@ -161,7 +161,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - 实测 1920×1080：`#nav` 80px，品牌 y=31、tab y=26、主页键 y=25；证据 `test-script/shots/atv-nav-down.png`。
    - `public/appletv.html` 的 CSS 查询升到 `?v=5`。
 20. 货架左右胶囊（2026-12-06 补）：
-   - 每个有标题的货架（继续观看 / 电影 / 剧集 / 我的待播）标题行改为 `.rail-head`：左侧原有 `<h2>`，右侧 102×30px 的 `.rail-nav`；没有标题的第二排 `.rail.cont` 不重复放按钮，避免破坏两排连续布局。
+   - 每个有标题的货架（继续观看 / 电影 / 剧集 / 我的待播）只有一排；标题行改为 `.rail-head`：左侧原有 `<h2>`，右侧 102×30px 的 `.rail-nav`；电影/剧集不再生成无标题第二排，`.rail.cont` 已删除。
    - `.rail-nav` 内两个 `.navCap` 完全复用 Music `44×30 / 圆角 15 / 18px chevron` 标准：默认 `rgba(255,255,255,.1)` + 1px 内描边，hover 白底 `#17171a` 并 `scale(1.06)`，active `scale(.94)`，`:disabled` 0.38 透明度；胶囊组右边缘对齐货架内容右缘（`padding-right:3.6vw`，1920 下 x≈1749–1851）。
    - 点按 `mousedown` 会 `preventDefault`，按钮不抢卡片焦点；点击只对**当前 `.row`** 执行 `scrollTo({behavior:"smooth"})`，步进 `max(320, clientWidth*0.8)`，不移动 `F` 焦点、不改变选中卡片、不触发卡片详情；首尾位置同步 disabled，滚动/窗口 resize 时重新计算。
    - `buildRails()` 生成按钮；`railsEl` 上做一次点击/滚动事件代理；只有 `scrollWidth - clientWidth > 2` 的标题货架显示胶囊，不溢出时 `[hidden]` 完全收起。
@@ -207,13 +207,17 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 1. `HEROES` 取站内主题前 5 部（电影/剧集交替），服务端已带主题页简介/评分/海报；9s 自动换一次，播放器或详情打开时暂停轮换。
 2. 主页不再显示「豆瓣」来源前缀：Hero 类型显示「电影/剧集」，来源文案为「推荐」；keke1 分类兜底时仍显示「NETFLIX」；换片只改文案/配色并做 620ms 淡入（复用 Apple 曲线），不做整屏滑动。
 3. 圆点居 hero 底部中间，仅作指示，不参与焦点链。
-4. 首页「电影」「剧集」各拆成上下两排，每排 12 部，横向仍可滚动查看本排剩余片目；只有第一排显示分类标题，第二排紧接其下，不再重复「电影」「剧集」。
+4. 首页「电影」「剧集」各只保留一行；每行直接放该分类全部片目，超出视口横向滚动查看，不再按 12 部拆上下两排，也不再有 `.rail.cont` 第二排。
 5. 主视觉排除《霸王别姬》：服务端组 Hero 时过滤该片，前端 `loadHome()` 再做一次兜底过滤；影片仍保留在电影货架中，只是不参与顶部轮播。
 6. 货架底部安全区：`#scroll` 设 `scroll-padding-bottom:9vh`，`#rails` 留 `padding-bottom:9vh`；最后一行焦点滚入时卡片底部距视口约 85px，白环和 1.08 缩放不会被屏幕下沿裁掉。
 7. 纵向焦点居中：货架焦点调用 `scrollIntoView({block:"center",inline:"center"})`，上/下换排时焦点卡片落在视口中部，不再贴在顶栏下面；从第一排继续按 ↑ 回到主视觉时，`#scroll` 自动回到顶部，焦点不会落在屏幕外。
-8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
+8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.08 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
 
 ## 7. 版本记录
+- 2026-12-06 当前（电影 / 剧集各一行）
+  - `buildRails()` 取消每 12 部拆上下两排；首页每个分类只生成一个 `.rail`、一个 `.row`，全部片目横向滚动。
+  - 删除 `.rail.cont` 与第二排焦点缓冲区样式；`railRows` 不再包含无标题第二排，通常为继续观看 / 电影 / 剧集三节。
+  - `public/appletv.html` 资源升 `appletv.css?v=13`、`appletv.js?v=13`；`atv-check` 断言改为「电影/剧集各一行且无 `.cont`」。
 - 2026-12-06 当前（资料库详情全屏定位 / 返回键不再消失）
   - `#detail` 改 `position:fixed` + `100vw/100vh` + `isolation:isolate`，详情层始终按视口铺满，不再受进入分区/父级滚动影响。
   - `#detail .close` 改 `position:fixed`、`z-index:90`，显式 `opacity/visibility/pointer-events` 与 `translateZ(0)`；从资料库货架进入详情时返回键也固定在右上角，和主页「更多信息」入口一致。

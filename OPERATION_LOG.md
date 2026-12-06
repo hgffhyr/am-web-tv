@@ -685,3 +685,13 @@
 - 云端推送：`git push github feature/music-home-boot` 失败，`fatal: unable to access ... Empty reply from server`；`git ls-remote github` 同样失败，当前提交仅在本地，待网络/凭据恢复后重推。
 
 
+
+## 2026-12-06 当前 电影 / 剧集改为单行
+- 用户要求：首页「电影」「剧集」各只保留一行，不再上下两排。
+- `public/appletv.js`：`buildRails()` 删除每 12 部切片的 `chunks`，每个分类只生成一个 `.rail`，全部片目放在同一个 `.row` 横向滚动；不再生成无标题的 `.rail.cont`。
+- `public/appletv.css`：删除 `.rail.cont` 与 `.rail.cont .row` 的第二排缓冲区样式；其余货架间距/胶囊不变。
+- `public/appletv.html`：资源升 `appletv.css?v=13`、`appletv.js?v=13`，避免 WebView2 命中旧缓存。
+- 自测：
+  - `atv-check` 目标项 PASS `电影/剧集各一行`：`[{h:"电影",n:24,cont:false},{h:"剧集",n:24,cont:false}]`；整轮 23/26，3 项失败为真实片源开播/时长/暂停，本次未改播放链路。
+  - `atv-edge-check` 10/10；右边界用例改为按首排实际卡片数取最后一格。
+  - 证据：`test-script/shots/atv-one-row.png`，1920×1080 下电影、剧集各一行，右侧胶囊保留。

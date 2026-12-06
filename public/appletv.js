@@ -246,18 +246,9 @@
       const expanded = [];
       homeRows.forEach((r) => {
         const items = r.items || [];
-        /* 电影/剧集各拆成上下两排；每排 12 部，横向仍可继续滚动 */
-        const size = 12;
-        const chunks = items.length > size ? [items.slice(0, size), items.slice(size, size * 2)] : [items];
-        chunks.forEach((chunk, i) => {
-          if (!chunk.length) return;
-          expanded.push({
-            title: i === 0 ? railTitle(r.title) : "",
-            items: chunk,
-            wide: false,
-            cont: i > 0
-          });
-        });
+        /* 电影/剧集每个分类只保留一排；超出的片目继续横向滚动，不再拆上下两排 */
+        if (!items.length) return;
+        expanded.push({ title: railTitle(r.title), items, wide: false });
       });
       rows = expanded;
       if (tab === "watch" && watching.length) rows.unshift({ title: "继续观看", items: watching.slice(0, 8), wide: true });

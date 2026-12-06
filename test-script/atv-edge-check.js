@@ -105,7 +105,8 @@ async function snapshot() {
   const heroGeo = await evalJS(`(()=>{const sc=document.getElementById('scroll');return {scroll:Math.round(sc.scrollTop),focus:document.querySelector('.f')&&document.querySelector('.f').textContent.trim().slice(0,10)}})()`);
   ok("连续上移回主视觉自动回顶", heroGeo && heroGeo.scroll <= 1, heroGeo);
 
-  await load("rail:0:11");
+  const firstRailLast = await evalJS(`document.querySelectorAll('.rail')[0].querySelectorAll('.card').length - 1`);
+  await load("rail:0:" + firstRailLast);
   await key("ArrowRight");
   await sleep(80);
   s = await snapshot();
