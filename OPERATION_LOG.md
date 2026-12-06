@@ -746,3 +746,17 @@
   - `atv-transition-check.py` PASS。
   - `atv-check.js` 23/26，仍是已知 3 项真实片源播放失败，与本次滚动修复无关。
 - 证据：`test-script/shots/atv-rail-right-no-page-shift.png`。
+## 2026-12-06 当前 播放器「信息」行取自真实片源
+- 用户要求：信息行不要写死 4K / 杜比视界 / 25fps，按真实片源显示，例如 720p 24 帧。
+- 原实现：`PS_BASE` 的 `info.val` 固定为 `"4K · 杜比视界 · 25fps"`。
+- `public/appletv.js`：
+  - `P.media` 保存 `{width,height,fps,range}`；`openPlayer()` 每次重置，`stopVideo()` 使 fps 采样失效。
+  - 新增 `resolutionLabel()`、`fpsLabel()`、`streamInfoText()`、`paintStreamInfo()`、`setStreamInfo()`。
+  - HLS `MANIFEST_PARSED` / `LEVEL_SWITCHED` / `LEVEL_LOADED` 读 `hls.levels[]` 的 `width/height/frameRate` 和 `attrs["VIDEO-RANGE"]`；杜比视界/HDR10/HLG 只在真实 codec/range 命中时显示。
+  - `loadedmetadata` / `resize` 用 `video.videoWidth/videoHeight` 校正实际解码分辨率；清单没有 FRAME-RATE 时用 `getVideoPlaybackQuality()` 的 presentedFrames / currentTime 实测帧率，失败再回退 rVFC 的 presentedFrames / mediaTime。
+  - 帧率吸附到 23.976/24/25/29.97/30/48/50/59.94/60/120，避免 60fps 测成 61fps。
+  - `PS_BASE` 的信息行改成 getter，信息层打开时由 `paintStreamInfo()` 实时刷新，不重建 DOM。
+- `public/appletv.html`：`appletv.js?v=16`。
+- `test-script/atv-stream-info-check.py`：新增真实片源信息回归，播放 Apple BipBop 720p60 媒体清单，断言信息行 `720p · 60fps`、`video.videoWidth=1280 / height=720`、不含写死的 `4K` / `25fps`。
+- 自测：`atv-stream-info-check.py` PASS `720p · 60fps (video 1280x720)`；`node --check public/appletv.js` 通过。
+- 证据：`test-script/shots/atv-stream-info-real.png`。

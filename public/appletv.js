@@ -901,7 +901,8 @@
   const player = $("#player");
   const P = {
     open: false, playing: true, t: 0, dur: 0, item: null, ep: null, real: false,
-    raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0, filtered: false
+    raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0, filtered: false,
+    media: { width: 0, height: 0, fps: 0, range: "" }, fpsProbe: 0
   };
   const pNodes = () => $$("#pCtl .k");
 
@@ -924,8 +925,124 @@
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
+  /* --------- 真实片源规格：分辨率 / 帧率 / HDR 取自 HLS 清单和 video 元数据 --------- */
+  function resolutionLabel(w, h) {
+    if (!w || !h) return "";
+    if (w >= 3000) return "4K";
+    if (w >= 1800) return "1080p";
+    if (w >= 1200) return "720p";
+    return `${h}p`;
+  }
+
+  function fpsLabel(fps) {
+    if (!fps || !isFinite(fps)) return "";
+    /* 实测值有抖动：吸附到常见帧率，避免 60fps 显示成 61/59 */
+    const std = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 100, 119.88, 120];
+    let best = 0;
+    std.forEach((s) => {
+      if (Math.abs(fps - s) <= Math.max(1.2, s * 0.03)) best = s;
+    });
+    return `${Math.round(best || fps)}fps`;
+  }
+
+  function streamInfoText() {
+    if (!P.real) return "—";
+    const bits = [resolutionLabel(P.media.width, P.media.height), P.media.range, fpsLabel(P.media.fps)].filter(Boolean);
+    return bits.length ? bits.join(" · ") : "读取片源信息…";
+  }
+
+  function paintStreamInfo() {
+    const v = document.querySelector('#psRows .psrow[data-ps="info"] .v');
+    if (v) v.textContent = streamInfoText();
+  }
+
+  function setStreamInfo(patch) {
+    const m = P.media;
+    if (patch.width) m.width = patch.width;
+    if (patch.height) m.height = patch.height;
+    if (patch.fps) m.fps = patch.fps;
+    if (patch.range != null) m.range = patch.range;
+    paintStreamInfo();
+  }
+
+  /* HLS 主清单里带 RESOLUTION / FRAME-RATE；hls.js 已解析到 level 上 */
+  function syncHlsStreamInfo() {
+    if (!hls || !hls.levels || !hls.levels.length) return;
+    const idx = hls.currentLevel >= 0 ? hls.currentLevel : Math.max(0, hls.loadLevel || 0);
+    const lv = hls.levels[idx] || hls.levels[0];
+    if (!lv) return;
+    const attrs = lv.attrs || {};
+    const codec = lv.videoCodec || "";
+    const range = String(attrs["VIDEO-RANGE"] || "");
+    let hdr = "";
+    if (/^dvh|dolby/i.test(codec)) hdr = "杜比视界";
+    else if (/PQ/i.test(range)) hdr = "HDR10";
+    else if (/HLG/i.test(range)) hdr = "HLG";
+    setStreamInfo({
+      width: lv.width || 0,
+      height: lv.height || 0,
+      fps: lv.frameRate || 0,
+      range: hdr
+    });
+  }
+
+  /* 清单没有 FRAME-RATE 时，用真实播放帧数 / 媒体时间实测平均帧率 */
+  function probeStreamFps(v) {
+    if (!v) return;
+    const token = ++P.fpsProbe;
+    const alive = () => P.open && P.real && P.fpsProbe === token && !P.media.fps;
+    const commit = (fps) => {
+      if (fps >= 15 && fps <= 121) { setStreamInfo({ fps }); return true; }
+      return false;
+    };
+
+    if (v.getVideoPlaybackQuality) {
+      const sample = (attempt) => {
+        if (!alive()) return;
+        if (v.paused || v.readyState < 2) {
+          if (attempt < 6) setTimeout(() => sample(attempt + 1), 500);
+          return;
+        }
+        const q0 = v.getVideoPlaybackQuality();
+        const t0 = v.currentTime;
+        setTimeout(() => {
+          if (!alive()) return;
+          const q1 = v.getVideoPlaybackQuality();
+          const f0 = q0.presentedFrames != null ? q0.presentedFrames : q0.totalVideoFrames;
+          const f1 = q1.presentedFrames != null ? q1.presentedFrames : q1.totalVideoFrames;
+          const dt = v.currentTime - t0;
+          const df = f1 - f0;
+          if (dt > 0.8 && df > 10 && commit(df / dt)) return;
+          if (attempt < 4) setTimeout(() => sample(attempt + 1), 300);
+        }, 1600);
+      };
+      sample(0);
+      return;
+    }
+
+    if (!v.requestVideoFrameCallback) return;
+    let first = null;
+    const step = (now, meta) => {
+      if (!alive()) return;
+      if (!first) first = meta;
+      const dt = meta.mediaTime - first.mediaTime;
+      const df = (meta.presentedFrames != null && first.presentedFrames != null)
+        ? meta.presentedFrames - first.presentedFrames : 0;
+      if (dt >= 1 && df > 10) { commit(df / dt); return; }
+      if (dt < 3) v.requestVideoFrameCallback(step);
+    };
+    v.requestVideoFrameCallback(step);
+  }
+
+  function syncVideoStreamInfo(v) {
+    if (!v || !v.videoWidth) return;
+    setStreamInfo({ width: v.videoWidth, height: v.videoHeight });
+    if (!P.media.fps) probeStreamFps(v);
+  }
+
   function stopVideo() {
     const v = $("#pv");
+    P.fpsProbe++;
     stopAdMap();
     if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
     try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
@@ -1000,9 +1117,12 @@
         hls.loadSource(src);
         hls.attachMedia(v);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          syncHlsStreamInfo();
           if (at > 0) { try { v.currentTime = at; } catch (e) {} }
           v.play().catch(() => {});
         });
+        hls.on(Hls.Events.LEVEL_SWITCHED, syncHlsStreamInfo);
+        hls.on(Hls.Events.LEVEL_LOADED, syncHlsStreamInfo);
         hls.on(Hls.Events.ERROR, (ev, data) => {
           if (data && data.fatal) {
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(); } catch (e) {} }
@@ -1023,7 +1143,8 @@
   (function bindVideo() {
     const v = $("#pv");
     const syncDur = () => { if (v.duration && isFinite(v.duration)) P.dur = v.duration; };
-    v.addEventListener("loadedmetadata", syncDur);
+    v.addEventListener("loadedmetadata", () => { syncDur(); syncVideoStreamInfo(v); });
+    v.addEventListener("resize", () => { if (P.real) syncVideoStreamInfo(v); });
     v.addEventListener("durationchange", syncDur);
     v.addEventListener("timeupdate", () => {
       if (!P.open || !P.real) return;
@@ -1032,7 +1153,7 @@
       syncDur();
       paintTime();
     });
-    v.addEventListener("play", () => { P.playing = true; paintToggle(); showCtl(); });
+    v.addEventListener("play", () => { P.playing = true; paintToggle(); showCtl(); if (P.real && !P.media.fps) probeStreamFps(v); });
     v.addEventListener("pause", () => { P.playing = false; paintToggle(); });
     v.addEventListener("waiting", () => { $("#pBuf").style.width = "100%"; });
     v.addEventListener("ended", () => { onEnd(); });
@@ -1042,6 +1163,8 @@
   function openPlayer(it, ep) {
     clearTimeout(P.endTimer);
     P.item = it; P.ep = ep;
+    P.media = { width: 0, height: 0, fps: 0, range: "" };
+    P.fpsProbe++;
     const isSeriesEp = it.kind === "series" && ep;
     const saved = it.kind === "series" ? EP[it.id] : null;
     if (isSeriesEp) {
@@ -1335,7 +1458,7 @@
 
   const PS_BASE = [
     { id: "sound", icon: "M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z", label: "音效", get val() { return psState.sound; } },
-    { id: "info", icon: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z", label: "信息", val: "4K · 杜比视界 · 25fps" }
+    { id: "info", icon: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z", label: "信息", get val() { return streamInfoText(); } }
   ];
   let psRows = PS_BASE.slice();
 
