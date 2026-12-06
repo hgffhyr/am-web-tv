@@ -589,4 +589,4 @@
 - `public/appletv.html` 的 CSS 查询升到 `appletv.css?v=4`。
 - 实测（9333 无头 Edge，1920×1080）：返回键盒 `[1738,52,88,60]`、圆角 30px、两条 path、svg 34px；hover 背景纯白、图标 `#17171a`；`atv-transition-check.py` 通过。
 - 证据：`test-script/shots/atv-back-music-style.png`。
-- 提交：待提交；云端推送仍受网络限制。
+- 提交：`e0a80af fix(appletv): 详情返回键改为 Music 标准`；云端推送仍受网络限制。
