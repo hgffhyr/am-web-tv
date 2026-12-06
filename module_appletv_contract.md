@@ -19,6 +19,7 @@
 - `test-script/atv-edge-check.js`（边界按键动画专项，12 项）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - `test-script/atv-card-hover-check.py`（鼠标磁贴放大专项：hover 1.045、焦点 1.08 优先）
+- `test-script/atv-moreinfo-transition-check.py`（Hero 更多信息进出：100% 滑入/滑出、底层 -1.4% 视差、回到 Hero 焦点）
 - `test-script/atv-ad-check.js`（硬插广告识别/清单剔除专项，8 项）
 - 本文档
 
@@ -153,6 +154,7 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - `public/appletv.html` 资源加 `?v=4`（顶栏下移后为 `?v=5`）破除 WebView2 缓存；`module_appletv_contract.md` 同步本约定。实测详情进入 opacity 0→1、translate 2.6%→0，关闭 →hidden；播放器 0→1 / 1→0，约 340ms。
    - 详情返回键改为 Apple Music `#backBtn` 同一套：`44×30dp` 玻璃胶囊（1920×1080 下 88×60、圆角 30px，位置 `(1738,52)`），34px U 形回转箭头，背景 `rgba(255,255,255,.11)`、1px 内描边、`blur(22px) saturate(180%)`；hover/focus 反白为白底黑箭头并 `scale(1.05)`，不再用原来的 50px X 圆钮。
    - 证据：`test-script/shots/atv-detail-open.png`、`atv-detail-closed.png`、`atv-player-open.png`、`atv-player-closed.png`、`atv-back-music-style.png`；脚本 `test-script/atv-transition-check.py`。
+   - **例外（2026-12-06）**：Hero「更多信息」入口不再用这套 2.6% 交叉淡化，改为不透明整层 100% 滑入/滑出 + 首页 -1.4% 视差，见 §24；其他卡片/搜索入口保持本节行为。
 19. 顶栏下移（2026-12-06 补）：
    - `#nav` 高度仍为 `7.4vh`，内容盒增加 `padding-top:1.4vh`（1920×1080 下 15.12px），品牌、三个 tab、右侧主页键整体下移约 7-8px；顶栏黑色渐变背景仍从 y=0 开始，不露底。
    - 不改 `#nav` 的 `transform`，避免和 `.dim` 的 `translateY(-8px)` 抢；顶栏总高度不变，不挤压 Hero。
@@ -180,6 +182,12 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - 选择器用 `.card:hover:not(.f)`，键盘焦点 `.card.f` 的 `scale(1.08)` + `4px` 白环优先级更高；鼠标停在已聚焦卡片上不会被缩回 1.045。
    - 覆盖所有货架、继续观看宽卡、资料库与搜索结果卡；不改 JS 焦点与点击逻辑。资源升到 `appletv.css?v=10`。
    - 证据：`test-script/shots/atv-card-hover.png`、`atv-card-hover-focus.png`，脚本 `test-script/atv-card-hover-check.py`。
+24. Hero「更多信息」进入 / 返回过渡（2026-12-06 补）：
+   - 只针对从 Hero 两个按钮进入的详情：`#detail.hero-slide` 用 `heroDetailIn`，整层从 `translateX(100%)` 不透明滑入，`--dur-page` / `--ease-focus`；关闭切 `heroDetailOut` 滑回 100%，不做 opacity 交叉淡化，避免首页与详情两套文字重影。
+   - 底层 `#scroll` 同时 `translate:-1.4%` 让位，形成 tvOS 分层视差；关闭时同步回 0；`body.detail-hero` 只在 Hero 入口存在。
+   - `openDetail()` 先落 hidden 起始位再开 `.on`，保证 100% 起点生效；普通货架/搜索结果入口仍保留原来的 2.6% 轻推 + 淡入，不受影响。
+   - `closeDetail()` 在 `detailFrom === "hero"` 时不再让货架同片卡片抢焦点，直接回 Hero 的「更多信息」按钮并把 `#scroll` 归 0；只有货架入口才重排「继续观看」并恢复对应卡片。
+   - `public/appletv.html` 资源升到 `appletv.css?v=11` / `appletv.js?v=11`；证据 `test-script/shots/atv-moreinfo-open.png`、`atv-moreinfo-back.png`，脚本 `test-script/atv-moreinfo-transition-check.py`。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。
 10. 磁贴焦点框：`.card.f` 改为 `box-shadow:0 0 0 4px #fff,0 28px 60px rgba(0,0,0,.66)`，在磁贴外沿画 4px 实心白环，对齐 Apple Music `.card.focus` 的焦点语言；保留原 1.08 缩放与 12px 圆角，不额外加边框。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -206,6 +214,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 第二排焦点缓冲区：`.rail.cont .row` 顶部内边距 `1.4vw`（约 27px），用于容纳卡片 1.08 缩放和 4px 焦点白环；`.row` 本身 `overflow-y:hidden`，不能依赖两排之间的自然间距。实测第二排焦点卡片距本排上沿 15px、下沿 5px，白环完整。
 
 ## 7. 版本记录
+- 2026-12-06 当前（Hero 更多信息进出过渡）
+  - 「更多信息」详情改为不透明整层从右 100% 滑入，返回滑出；不做交叉淡化，消除两套文字重影
+  - 首页 `#scroll` 同步 -1.4% 视差让位，关闭回 0；只对 Hero 入口生效，货架/搜索入口仍走 2.6% 轻推
+  - 返回不再被货架同片卡片抢焦点，直接回 Hero「更多信息」并回顶部；`appletv.css/js?v=11`
+  - 证据 `atv-moreinfo-open.png`、`atv-moreinfo-back.png`，`atv-moreinfo-transition-check.py` 通过
 - 2026-12-06 当前（鼠标磁贴放大）
   - `.card:hover:not(.f)` 悬停 `scale(1.045)` + 投影 + 海报提亮 6%，沿用 `--dur-focus` 过渡；移开回弹
   - 键盘焦点 `.card.f` 的 `scale(1.08)` 与白环优先，鼠标停在已聚焦卡片不会被缩小；覆盖货架/继续观看/资料库/搜索结果

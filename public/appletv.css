@@ -116,7 +116,12 @@ img{display:block}
 }
 
 /* ===================== 滚动区 ===================== */
-#scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth;scroll-padding-bottom:9vh}
+#scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth;scroll-padding-bottom:9vh;
+  translate:0 0;
+  transition:translate var(--dur-page) var(--ease-focus),opacity var(--dur-page) var(--ease-focus);
+}
+/* 更多信息进入详情：底层货架反向轻移，详情层从右侧整层推开，形成 tvOS 分层视差 */
+body.detail-hero #scroll{translate:-1.4% 0}
 #scroll::-webkit-scrollbar{width:0}
 /* 顶栏分区切换：旧内容先淡出并轻微左/右退，新内容再反向推进；单层完成，不做双列表叠化 */
 #scroll.tab-exit{animation:tabExit calc(var(--dur-page)*.3) cubic-bezier(.4,0,1,1) forwards}
@@ -388,6 +393,19 @@ body.naked #foot{display:none}
   opacity:1;visibility:visible;pointer-events:auto;transform:none;
   transition-delay:0s;
 }
+/* Hero「更多信息」：整层从右侧推开，不透明滑入，避免与首页文字交叉淡化出现重影 */
+#detail.hero-slide{
+  opacity:1;visibility:visible;transform:translateX(100%);
+  transition:none;
+  animation:heroDetailOut var(--dur-page) var(--ease-focus) both;
+}
+#detail.hero-slide.on{
+  opacity:1;transform:none;
+  transition:none;
+  animation:heroDetailIn var(--dur-page) var(--ease-focus) both;
+}
+@keyframes heroDetailIn{from{transform:translateX(100%)}to{transform:none}}
+@keyframes heroDetailOut{from{transform:none}to{transform:translateX(100%)}}
 #detail .dwrap{position:absolute;inset:0;overflow-y:auto}
 #detail .dwrap::-webkit-scrollbar{width:0}
 #detail .dhero{position:relative;height:62vh;min-height:340px;overflow:hidden}

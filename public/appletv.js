@@ -770,9 +770,16 @@
   function openDetail(it) {
     if (!it) return;
     detailFrom = F.zone === "detail" || F.zone === "deps" ? detailFrom : F.zone;
+    const fromHero = F.zone === "hero";
+    document.body.classList.toggle("detail-hero", fromHero);
     detailItem = it;
     detailFromId = String(it.id);
     paintDetail(it);
+    /* 先落 hidden 起始位再开 .on，浏览器才会从右侧 100% 真正推入；
+       普通卡片入口保留原来的 2.6% 轻推。 */
+    detail.classList.remove("on");
+    detail.classList.toggle("hero-slide", fromHero);
+    void detail.offsetWidth;
     detail.classList.add("on");
     F.zone = "detail"; F.det = 0;
     $("#dWrap").scrollTop = 0;
@@ -786,19 +793,23 @@
 
   function closeDetail() {
     const keepId = detailFromId;
+    document.body.classList.remove("detail-hero");
     detail.classList.remove("on");
     F.zone = (detailFrom === "rail" && !railRows.length) ? "nav" : detailFrom;
 
-    /* 看完回来：进度变了，首页/资料库的「继续观看」要立即重排，不能等下次刷新 */
+    /* 看完回来：进度变了，首页/资料库的「继续观看」要立即重排，不能等下次刷新。
+       Hero「更多信息」退出必须回主视觉的同一颗按钮，不能被货架同片卡片抢走焦点。 */
     if (currentTab === "watch" || currentTab === "library") {
       buildRails(currentTab);
-      const ri = railRows.findIndex((row) => row.items.some((x) => x.id === keepId));
-      if (ri >= 0) {
-        F.zone = "rail";
-        F.row = ri;
-        F.col = Math.max(0, railRows[ri].items.findIndex((x) => x.id === keepId));
-      } else {
-        F.zone = "nav"; F.nav = 0;
+      if (detailFrom !== "hero") {
+        const ri = railRows.findIndex((row) => row.items.some((x) => x.id === keepId));
+        if (ri >= 0) {
+          F.zone = "rail";
+          F.row = ri;
+          F.col = Math.max(0, railRows[ri].items.findIndex((x) => x.id === keepId));
+        } else {
+          F.zone = "nav"; F.nav = 0;
+        }
       }
     }
     paint();

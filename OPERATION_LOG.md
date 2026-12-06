@@ -636,3 +636,11 @@
 - 焦点 `.card.f` 的 `scale(1.08)` + 4px 白环保持更高优先级；鼠标停在已聚焦卡片上不会被缩回 hover 尺寸。覆盖货架、继续观看、资料库、搜索结果卡，未改点击/键盘焦点逻辑。
 - 实测（9333 无头 Edge，1920×1080）：货架首卡 hover transform `matrix(1.045)`、投影/z-index/滤镜正确；移开复位；加 `.f` 后 hover 仍 `matrix(1.08)` + 白环。新增 `atv-card-hover-check.py` 通过，`atv-transition-check.py`、`atv-rail-nav-check.py`、`atv-tab-transition-check.py`、`atv-search-transition-check.py` 继续通过。
 - `public/appletv.html` 资源升 `appletv.css?v=10`；证据 `test-script/shots/atv-card-hover.png`、`atv-card-hover-focus.png`。
+
+## 2026-12-06 当前 Apple TV「更多信息」进入 / 返回过渡
+- 用户圈出主视觉「更多信息」，要求补点击进入与返回动画。
+- `public/appletv.css`：Hero 入口新增 `#detail.hero-slide`，`heroDetailIn` 从 `translateX(100%)` 整层不透明滑入、`heroDetailOut` 滑回 100%，`--dur-page` / `--ease-focus`；不用 opacity 交叉淡化，避免首页与详情文字重影。底层 `#scroll` 同步 `-1.4%` 视差让位，关闭回 0。
+- `public/appletv.js`：`openDetail()` 先落 hidden 起始位再开 `.on`，只对 `F.zone==="hero"` 加 `hero-slide`；普通货架/搜索入口保留 2.6% 轻推。`closeDetail()` 在 `detailFrom==="hero"` 时不再让货架同片卡片抢焦点，直接回 Hero 并回顶部。
+- 实测（9333 无头 Edge，1920×1080）：进入动画首帧 1920px 屏外、结束 transform none；底层 -1.4%（-26.88px）；返回动画末帧 1920px，结束 pointer-events none、scrollTop 0、focus 回「更多信息」。真实鼠标点按也通过。
+- 新增 `test-script/atv-moreinfo-transition-check.py` 通过；`atv-transition-check.py`、`atv-card-hover-check.py`、`atv-rail-nav-check.py`、`atv-tab-transition-check.py`、`atv-search-transition-check.py` 继续通过；`atv-check.js` 仍 23/26（3 个无头 H.264 已知失败）。
+- `public/appletv.html` 资源升 `appletv.css?v=11`、`appletv.js?v=11`；证据 `test-script/shots/atv-moreinfo-open.png`、`atv-moreinfo-back.png`。
