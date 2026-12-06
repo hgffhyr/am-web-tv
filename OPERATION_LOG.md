@@ -570,3 +570,4 @@
 - 实测 1920×1080：点搜索后 `#inner` translate `2.6% → 0`、旧残影 60ms 后退净、480ms 后移除；点 U 形返回 translate `-2.6% → 0`，图标 handoff 正常；`search-transition-check.py` 通过，`search-focus-check.py` 通过。
 - 证据：`test-script/shots/search-transition-in.png`、`search-transition-result.png`、`search-transition-back.png`、`search-transition-home.png`。
 - 提交：本轮待提交；云端推送继续等待网络恢复。
+- 提交结果：`e7f1f12 feat(music): 搜索与返回改为 push-pop 过渡`；`git push github feature/apple-tv` 90s 内无响应，被手动终止，仍仅本地。
