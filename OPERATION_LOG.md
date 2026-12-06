@@ -881,3 +881,12 @@
 - 自测：2 项 PASS；`node --check public/appletv.js` 通过。
 - 证据：`test-script/shots/appletv-layer-open.png`、`test-script/shots/appletv-layer-closed.png`。
 - 云端：仍只做本地提交，GitHub 连接未恢复。
+
+## 2026-12-06 当前 修复播放页点播放列表不全屏
+- 用户反馈：播放页点列表，列表没有整页盖住播放器，和歌词/背景混在一起。
+- 根因：`#pl{z-index:20}` 低于 `#player{z-index:30}`（全屏歌词 36）；`openPL()` 虽然置 `.on.level1`，图层仍在播放器后面，`elementFromPoint(960,540)` 命中播放页而不是 `#pl`。
+- 修复：`public/style.css` 的 `#pl` z-index 改为 40，高于播放器 30/36 和 `#queue` 35，低于 `#backBtn` 90/95；`style.css?v=76`。
+- 新增 `test-script/music-plist-from-player-check.py`：搜索《不将就》→ 播放页点 `#tab-plist`，断言 `#pl.on.level1`、z=40、不透明背景、30 张卡片、命中 #pl。
+- 自测：PASS；`python -m py_compile` 通过。
+- 证据：`test-script/shots/music-plist-from-player-fixed.png`。
+- 云端：仍只做本地提交，GitHub 连接未恢复。

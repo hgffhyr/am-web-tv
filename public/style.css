@@ -740,7 +740,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #s-page .sp-row.focus .s{color:rgba(23,23,26,.55)}
 #s-page .sp-hint{position:absolute;left:90px;bottom:34px;font-size:15px;color:var(--dim)}
 @media (prefers-reduced-motion: reduce){ #s-page.on,#s-page.out,#s-page .sp-wrap{animation:none!important} }
-#pl{position:absolute;inset:0;z-index:20;display:none;background:#0c0c0e}
+#pl{position:absolute;inset:0;z-index:40;display:none;background:#0c0c0e}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
 #pl.on{display:block;animation:pushIn var(--dur-page) var(--ease-page) both}
 #pl.out{animation:pushOut var(--dur-page) var(--ease-page-out) forwards}

@@ -383,7 +383,19 @@
 - 脚本/证据：`test-script/music-search-row-click.py`、`test-script/shots/music-search-fourth-row.png`。
 - 风险/边界：不同浏览器 profile / 不同进程之间，网页无法强制暂停对方的 `<audio>`；只能靠测试静音+清理，以及不在桌面上同时开两个独立音乐实例。应用内（含 Aerial 驻留 iframe）仍保证只有一个 `#au`。
 
+## 6.38 播放页点「播放列表」没有整页盖住播放器（2026-12-06 补）
+- 症状：播放页点顶部「播放列表」，列表卡片和播放页歌词/背景混在一起，看起来不是全屏页。
+- 根因：`#pl` 的 `z-index:20` 低于 `#player` 的 `z-index:30`（全屏歌词时 `#player` 还是 36）；从播放页打开时 `openPL()` 虽然给 `#pl` 加了 `.on.level1`，图层仍被播放器压住，`elementFromPoint(960,540)` 命中的是播放页内容而不是 `#pl`。
+- 修复：`public/style.css` 把 `#pl` 改为 `z-index:40`，高于播放器（30/36）与待播清单 `#queue`（35），低于全局返回键 `#backBtn`（90/95）；`#pl` 原有 `background:#0c0c0e` 才能完整铺满整屏。
+- 版本：`style.css?v=75` → `v=76`。
+- 实测：播放《不将就》→ 点 `#tab-plist`，`#pl.on.level1`、`z=40`、`背景 rgb(12,12,14)`、`opacity=1`、30 张 `.pl-card`，`elementFromPoint` 落在 `#pl` 内；证据 `test-script/shots/music-plist-from-player-fixed.png`。
+- 脚本：`test-script/music-plist-from-player-check.py`。
+- 风险/边界：`#pl` 会盖住播放页但不盖全局返回键；如果同时打开 `#queue`，现有逻辑会先 `closePL()`，不会出现两个整页层叠加。
+
 ## 7. 版本记录
+- 2026-12-06 当前（播放页打开播放列表整页化）
+  - `#pl` z-index 20 → 40，高于播放器 30/36 与待播清单 35，低于返回键 90/95
+  - `style.css?v=76`；脚本 `music-plist-from-player-check.py`；证据 `music-plist-from-player-fixed.png`
 - 2026-12-06 当前（点《不将就》时第一行同时播放）
   - 根因是 9333 无头测试浏览器遗留播放，不是应用第二个 `<audio>`；杀掉遗留进程
   - `loadAudio()` 切歌前显式 pause；测试统一 `mute_audio/stop_audio`，第 4 行纳入回归并断言单 audio
