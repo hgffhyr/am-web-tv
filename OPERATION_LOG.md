@@ -835,3 +835,17 @@
 - 新增 `test-script/music-search-row-click.py`：真实搜索「李荣浩」，受信任鼠标依次点第 1/2/3 行，断言播放页名分别为「恋人」「慢冷 (Live)」「老街」，`/audio?id=`，`currentTime>0.5s`。
 - 自测：3 行全部 PASS；主页普通卡片点击仍打开详情；`node --check public/app.js` 通过。
 - 证据：`test-script/shots/music-search-third-row.png`。
+
+## 2026-12-06 当前 修复播放页封面空白 + 播放列表上层背景丢失
+- 用户反馈：播放页《恋人》左侧 402×402 封面全黑；从搜索结果打开「播放列表」，卡片浮在主页上、没有列表背景，主页「推荐歌单」「新歌速递」透出。
+- 复现：搜索「李荣浩」点第 3 行《老街》，`#p-art img` 的 `src` 已正确但 `naturalWidth=0`、`complete=true`；返回后开播放列表，`#pl class="on level1"`、30 张 `.pl-card`，`.pl-bg` 有时 `none`，`#pl` 背景 `rgba(0,0,0,0)`。
+- 根因一：上一轮缩图后 `<img src>` 是 `/img?u=...&w=480`；`trackFromEl()` 等仍 `replace("/img?u=","")`，把 `&w=480` 当原始封面 URL 的一部分，播放页/队列取到坏地址。
+- 根因二：播放页大图在 `#player` 隐藏时挂载，Chrome 偶尔中止成 `complete=true/naturalWidth=0`；播放列表 `.pl-bg` 在隐藏层直接写 CSS background，未取到图时整层透明。
+- 根因三：`server.js` `/img` 先回 200 再读上游 body，大图超时/断流会得到「200 + 空 body」并被浏览器缓存 24h。
+- `public/app.js`：卡片/行 `<img>` 增加 `data-art`；新增 `artFromImg()` 统一取原始 art，旧 DOM 回退到第一个 `&`；播放页封面/背景改 `w=1024&v=2`；新增 `ensurePlayerArt()` 只对 `complete && naturalWidth===0` 重挂；新增 `setPLBackdrop()` 用 `new Image()` 预加载再挂 `.pl-bg`；`.pl-card` 封面 `w=480`。
+- `public/style.css`：`#pl` 增加 `background:#0c0c0e`，播放列表始终是不透明上层，不再透出主页。
+- `server.js`：`/img` 先 `await arrayBuffer()` 再 `writeHead(200)`，补 `content-length`；上游异常只回占位图。
+- 新增 `test-script/music-cover-plist-check.py`：真实搜索点第 3 行，断言 `#p-art img naturalWidth>0`；返回开播放列表，断言 30 张卡、首卡 480px、`.pl-bg` 已加载、`#pl` 非透明。
+- 自测：`music-cover-plist-check.py` PASS（老街 1024px；播放列表 30 cards · bg loaded）；`music-search-row-click.py` 3 行 PASS；`netease-audio-check.py` 6 项 PASS；`node --check public/app.js` / `server.js` 通过。
+- 证据：`test-script/shots/music-player-cover-fixed.png`、`test-script/shots/music-plist-fixed.png`。
+- 云端：`github` 推送此前一直 `Recv failure: Connection was reset`，本次只做本地提交，不能声称已上云。

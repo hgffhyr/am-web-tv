@@ -1212,11 +1212,15 @@ async function proxyImage(u, res, width) {
       return;
     }
     if (!r.ok) { res.writeHead(r.status).end(); return; }
+    /* 必须先把图完整读进内存再回 200。之前先 writeHead(200) 再 await arrayBuffer()，
+       大图（播放页 1024 封面）上游超时/断流时会变成「200 + 空 body」，浏览器把
+       这张空图缓存 24h，播放页封面就一直空白；小图通常来不及超时所以没事。 */
+    const buf = Buffer.from(await r.arrayBuffer());
     res.writeHead(200, {
       "content-type": r.headers.get("content-type") || "image/jpeg",
+      "content-length": buf.length,
       "cache-control": "public, max-age=86400"
     });
-    const buf = Buffer.from(await r.arrayBuffer());
     res.end(buf);
   } catch (e) {
     console.error("[img] handler error: " + (e && e.message || e));

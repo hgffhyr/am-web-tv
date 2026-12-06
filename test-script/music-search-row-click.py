@@ -53,8 +53,8 @@ def main():
                    "return {x:r.x+r.width/2,y:r.y+r.height/2}})()" % idx)
         mouse(c, box["x"], box["y"])
         got = None
-        for _ in range(40):
-            time.sleep(0.2)
+        for _ in range(60):
+            time.sleep(0.25)
             got = c.ev("({on:document.getElementById('player').classList.contains('on'),"
                        "name:document.getElementById('p-name').textContent,"
                        "src:document.getElementById('au').currentSrc,"

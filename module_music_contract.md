@@ -343,7 +343,26 @@
 - 脚本：`test-script/music-search-row-click.py`；证据：`test-script/shots/music-search-third-row.png`。
 - 风险/边界：只影响 `#inner .stack` 的搜索结果行；普通货架卡片、横向歌曲行、独立搜索页 `#s-page` 的 `sp-row` 不走这条路径。
 
+## 6.35 播放页封面空白 + 播放列表上层背景丢失（2026-12-06 补）
+- 症状：播放页《恋人》左侧 402×402 封面全黑；从搜索结果打开「播放列表」后，卡片横排直接浮在主页上，没有播放列表背景/遮罩，主页「推荐歌单」「新歌速递」透出来，像界面丢失。
+- 根因一：`cardHTML()`/`trackHTML()` 的封面缩图后，`<img src>` 是 `/img?u=...&w=480`；`trackFromEl()`、`openDetail()`、`window.__lastArt`、启动 `artUrl` 仍用 `decodeURIComponent(src.replace("/img?u=",""))`，把 `&w=480` 留在原始封面 URL 里。播放页/队列再按这个坏 URL 走 `/img`，自然取不到图。
+- 根因二：`setPlayerUI()` 在 `#player` 还是 `display:none` 时挂 1024 大图；Chrome 偶尔把这张图的请求中止成 `complete=true / naturalWidth=0`，封面保持黑块。`#pl` 自身没有底色，`.pl-bg` 又是在隐藏层里直接写 CSS background，未取到图时整层透明，主页透出。
+- 根因三：`server.js` 的 `/img` 先 `writeHead(200)` 再 `await arrayBuffer()`；上游大图超时/断流会变成「200 + 空 body」并被缓存 24h，浏览器之后一直 decode 失败。
+- 修复：
+  - `cardHTML()`/`trackHTML()` 的 `<img>` 增加 `data-art="原始封面URL"`；新增 `artFromImg(img)`：优先读 `data-art`，旧 DOM 回退到 `/img?u=` 后的第一个 `&`，不再把 `&w=` 带进原始 URL；四处提取统一走该函数。
+  - 播放页封面/背景使用 `proxy(art,1024)&v=2`；新增 `ensurePlayerArt()`，只在 `complete && naturalWidth===0` 时带 `retry=` 重挂一次，避免反复 abort 正在下载的图；`armPlayerArt()` 在 `panelIn("player")` 后 rAF/600ms/1600ms 检查。
+  - 新增 `setPLBackdrop()`：先用 `new Image()` 预加载 1024 背景，`onload` 后再挂到 `.pl-bg`；`#pl` 增加 `background:#0c0c0e`，即使背景图失败也是完整上层，不会透出主页。
+  - `.pl-card` 封面改 `w=480`，避免 30 张原图同时解码。
+  - `server.js` `/img`：先完整读 `arrayBuffer()` 再回 200，并补 `content-length`；上游失败只回占位图，不写「200 + 空 body」。
+- 实测（1920×1080，真实网易云）：搜索「李荣浩」点第 3 行《老街》，`#p-art img naturalWidth=1024`，封面正常；返回后开「播放列表」，`#pl on level1`、30 张 `.pl-card`、首卡封面 `480px`、`.pl-bg` 背景已加载、`#pl` 底色 `rgb(12,12,14)`，截图见证据。
+- 脚本：新增 `test-script/music-cover-plist-check.py`；`music-search-row-click.py` 的音频等待从 8s 放宽到 15s（NetEase 连续切歌偶发慢，不是产品回归）。
+- 证据：`test-script/shots/music-player-cover-fixed.png`、`test-script/shots/music-plist-fixed.png`。
+- 风险/边界：`ensurePlayerArt()` 只兜底「明确失败」的 1024 封面，不重试正常加载中的图；`&v=2` 只用于播放页/播放列表背景，卡片小图 URL 不变，不影响首进性能；`/img` 改为完整读入内存后返回，单张最大 1024px，内存占用可控。
+
 ## 7. 版本记录
+- 2026-12-06 当前（播放页封面空白 + 播放列表上层背景丢失）
+  - 卡片 `data-art` + `artFromImg()` 剥离 `&w=`；播放页 1024 封面失败只重挂一次；`#pl` 加不透明底、`.pl-bg` 预加载；`/img` 完整读完再回 200
+  - 脚本 `music-cover-plist-check.py`；证据 `music-player-cover-fixed.png`、`music-plist-fixed.png`
 - 2026-12-06 当前（搜索结果点击行号错位）
   - `.stack .trow` 的 `data-row` 是货架序号，点击第 3 行会落回 `rows[1]` 第 1 首；点击/悬停统一按元素反查 `rows` 行号
   - 脚本 `music-search-row-click.py`；证据 `music-search-third-row.png`

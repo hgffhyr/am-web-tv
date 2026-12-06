@@ -61,6 +61,18 @@
   function proxy(u, w) {
     return "/img?u=" + encodeURIComponent(u || "") + (w ? "&w=" + w : "");
   }
+  /* 从卡片 DOM 反解原始封面 URL。之前的 src 是 /img?u=...&w=480，
+     直接 replace("/img?u=","") 会把 &w=480 留在 URL 里，播放页/播放列表
+     再按这个坏 URL 取图就只剩空白。新渲染优先读 data-art；旧 DOM 用正则
+     截到第一个 &，兼容带查询串的网易云/Apple 封面。 */
+  function artFromImg(img) {
+    if (!img) return "";
+    var raw = img.getAttribute("data-art");
+    if (raw) return raw;
+    var src = img.getAttribute("src") || "";
+    var m = src.match(/^\/img\?u=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : src;
+  }
   /* ---------------- 按键音（和 Aerial 主页同一套 blip） ---------------- */
   var ACTX = null, SND = { on: true, vol: 75 };
   function sndWarm() {
@@ -284,7 +296,7 @@
     var a = it.attributes || {};
     var art = artOf(a);
     return '<div class="card" data-row="' + (j + 1) + '" data-col="' + i + '" data-id="' + esc(it.id) + '">' +
-      '<div class="art"><img decoding="async" loading="eager" fetchpriority="' + (j < 2 ? "high" : "low") + '" src="' + proxy(art, 480) + '" alt=""></div>' +
+      '<div class="art"><img decoding="async" loading="eager" fetchpriority="' + (j < 2 ? "high" : "low") + '" src="' + proxy(art, 480) + '" data-art="' + esc(art) + '" alt=""></div>' +
       '<div class="info"><div class="wash" style="background-image:url(' + proxy(art, 96) + ')"></div>' +
       '<div class="t">' + esc(a.name) + '</div>' +
       '<div class="s">' + esc(a.artistName || a.curatorName || "") + '</div></div></div>';
@@ -295,7 +307,7 @@
     var art = artOf(a);
     return '<div class="trow" data-row="' + (j + 1) + '" data-col="' + i + '" data-id="' + esc(it.id) + '">' +
       '<div class="no">' + (i + 1) + '</div>' +
-      '<div class="art"><img decoding="async" loading="eager" fetchpriority="' + (j < 2 ? "high" : "low") + '" src="' + proxy(art, 128) + '" alt=""></div>' +
+      '<div class="art"><img decoding="async" loading="eager" fetchpriority="' + (j < 2 ? "high" : "low") + '" src="' + proxy(art, 128) + '" data-art="' + esc(art) + '" alt=""></div>' +
       '<div class="meta"><div class="t">' + esc(a.name) + '</div>' +
       '<div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
   }
@@ -954,12 +966,30 @@
     "One more time, one more time"
   ];
 
+  function ensurePlayerArt() {
+    /* 播放页是先 setPlayerUI、后 panelIn 才真正显示；隐藏层里起播的 1024 大图
+       偶尔会被浏览器中止成 complete=true / naturalWidth=0。等面板可见后检查一次，
+       没解出来就带 cache-bust 重挂，避免用户看到整块黑封面。 */
+    var im = $("#p-art img");
+    /* 只处理“已经明确失败”的图（complete 且 naturalWidth=0）；还在下载时不要改 src，
+       否则等于把正在跑的请求反复 abort，封面永远出不来 */
+    if (!im || !curArt || !im.complete || im.naturalWidth > 0) return;
+    var src = im.getAttribute("src") || "";
+    if (!src || /[?&]retry=/.test(src)) return;
+    im.src = src + "&retry=" + Date.now();
+  }
+  function armPlayerArt() {
+    requestAnimationFrame(ensurePlayerArt);
+    setTimeout(ensurePlayerArt, 600);
+    setTimeout(ensurePlayerArt, 1600);
+  }
+
   var curArt = "";
   function setPlayerUI(a) {
     var art = artOf(a) || window.__lastArt || "";
-    curArt = art ? proxy(art) : "";
-    $("#p-art").innerHTML = art ? '<img decoding="async" src="' + proxy(art) + '" alt="">' : "";
-    $("#p-bg").style.backgroundImage = art ? 'url("' + proxy(art) + '")' : "none";
+    curArt = art ? proxy(art, 1024) : "";
+    $("#p-art").innerHTML = art ? '<img decoding="async" loading="eager" fetchpriority="high" src="' + proxy(art, 1024) + '&v=2" alt="">' : "";
+    $("#p-bg").style.backgroundImage = art ? 'url("' + proxy(art, 1024) + '&v=2")' : "none";
     $("#p-name").textContent = a.name || "未知曲目";
     $("#p-artist").textContent = a.artistName || a.albumName || "";
     $("#p-t0").textContent = "0:00";
@@ -1075,6 +1105,7 @@
       state.collapsed = false; state.zone = "ctrl";
       state.ctrlVisible = false;
       panelIn("player", srcTile);
+      armPlayerArt();
       paint();
       fsmAlign();           /* 视图已进播放页，状态机当场切层，别等下一次按键 */
       armIdle();
@@ -1518,6 +1549,7 @@
     state.collapsed = false; state.zone = "ctrl";
     state.ctrlVisible = false;
     panelIn("player");
+    armPlayerArt();
     paint();
     fsmAlign();
     armIdle();
@@ -1743,7 +1775,7 @@
       case "open":
         closeMenu();
         if (el.classList.contains("card")) {
-          openDetail(el.dataset.id, { name: $(".info .t", el).textContent, artist: $(".info .s", el).textContent, art: (($("img", el) || {}).src ? decodeURIComponent(($("img", el).getAttribute("src") || "").replace("/img?u=", "")) : "") }, el);
+          openDetail(el.dataset.id, { name: $(".info .t", el).textContent, artist: $(".info .s", el).textContent, art: artFromImg($("img", el)) }, el);
         } else {
           playAt(list, idx);
         }
@@ -1805,7 +1837,7 @@
     var name = el.classList.contains("card") ? $(".info .t", el).textContent : $(".meta .t", el).textContent;
     var sub = el.classList.contains("card") ? $(".info .s", el).textContent : $(".meta .s", el).textContent;
     var img = $("img", el);
-    var art = img ? decodeURIComponent((img.getAttribute("src") || "").replace("/img?u=", "")) : "";
+    var art = artFromImg(img);
     return { id: el.dataset.id, attributes: { name: name, artistName: sub, artwork: { url: art } } };
   }
   function listFromEl(el) {
@@ -1829,7 +1861,7 @@
     }
     var el = rows[state.row] && rows[state.row][state.col];
     if (!el) return;
-    window.__lastArt = decodeURIComponent((($("img", el) || {}).getAttribute && ($("img", el).getAttribute("src") || "") || "").replace("/img?u=", ""));
+    window.__lastArt = artFromImg($("img", el));
     if (el.classList.contains("trow")) {
       var shelf = el.closest(".shelf");
       var st = shelf ? (($(".shelf-head h2", shelf) || {}).textContent || "") : "";
@@ -2032,6 +2064,17 @@
        接走，变成"再开一次播放列表"，而不是播放选中的那首 */
     fsmAlign();
   }
+  function setPLBackdrop(art) {
+    /* #pl 是 display:none 里先挂背景、再 .on 的；直接写 CSS background 时
+       浏览器偶尔不取图，整页就只剩黑底，看起来像播放列表界面丢了。
+       先用 Image 预加载，成功后再挂到 .pl-bg 上，确保上层背景一定在。 */
+    var el = $("#pl-bg");
+    if (!art) { el.style.backgroundImage = "none"; return; }
+    el.style.backgroundImage = "none";
+    var im = new Image();
+    im.onload = function () { el.style.backgroundImage = 'url("' + im.src + '")'; };
+    im.src = proxy(art, 1024) + "&v=2";
+  }
   function showQueuePL() {
     var a = ((queue[qi] || queue[0] || {}).attributes) || {};
     PL.live = true;
@@ -2043,7 +2086,7 @@
     $("#pl-cap").textContent = queue.length
       ? (PL.title + " · " + queue.length + " 首")
       : "播放列表 · 0 首";
-    $("#pl-bg").style.backgroundImage = artOf(a) ? 'url("' + proxy(artOf(a)) + '")' : "none";
+    setPLBackdrop(artOf(a));
     renderPLView();
     /* 刚打开时直接落在"正在播的那首"，不要从第一张横着刷过去 */
     var ps = plScroller();
@@ -2246,7 +2289,7 @@
     }
     $("#pl-row").innerHTML = PL.songs.map(function (s, i) {
       var a = s.attributes || {};
-      return '<div class="pl-card" data-i="' + i + '"><div class="a"><img decoding="async" src="' + proxy(artOf(a)) + '" alt=""></div>' +
+      return '<div class="pl-card" data-i="' + i + '"><div class="a"><img loading="eager" decoding="async" fetchpriority="' + (i < 2 ? "high" : "low") + '" src="' + proxy(artOf(a), 480) + '" alt=""></div>' +
         '<div class="t">' + esc(a.name || "") + '</div><div class="s">' + esc(a.artistName || "") + "</div></div>";
     }).join("");
     PL.j = Math.min(Math.max(0, PL.j), PL.songs.length - 1);
@@ -4251,7 +4294,7 @@
     if (view === "account") { openAccount(); return; }
     var first = rows[1] && rows[1][0];
     if (!first) return;
-    var artUrl = decodeURIComponent((($("img", first) || {}).getAttribute && ($("img", first).getAttribute("src") || "") || "").replace("/img?u=", ""));
+    var artUrl = artFromImg($("img", first));
     window.__lastArt = artUrl;
     var listShelf = DATA.shelves.find(function (s) { return s.style === "list"; });
 
@@ -4272,6 +4315,7 @@
         state.mode = "player";
         setPlayerUI({ name: $(".info .t", first).textContent, artistName: $(".info .s", first).textContent, artwork: { url: artUrl } });
         panelIn("player");
+        armPlayerArt();
         paint();
       }
     } else if (view === "queue" && listShelf) {
