@@ -629,3 +629,10 @@
 - `public/appletv.html` 资源升 `appletv.css?v=9`、`appletv.js?v=10`；`atv-check.js` 搜索用例继续通过（完整回归 23/26，仍是 3 个无头 H.264 已知失败）。
 - 证据：`test-script/shots/atv-search-results-mid.png`、`atv-search-results.png`。
 - 提交：`ae30dda feat(appletv): 搜索结果增加入场过渡`；云端仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。
+
+## 2026-12-06 当前 Apple TV 鼠标磁贴放大
+- 用户圈出「继续观看」宽卡，要求增加鼠标磁贴放大。
+- `public/appletv.css`：`.card` 加 `cursor:pointer`；新增 `.card:hover:not(.f)` → `scale(1.045)`、`z-index:4`、`0 18px 44px rgba(0,0,0,.56)` 投影、海报 `brightness(1.06)`；沿用 `--dur-focus` / `--ease-focus`，移开自动回弹。
+- 焦点 `.card.f` 的 `scale(1.08)` + 4px 白环保持更高优先级；鼠标停在已聚焦卡片上不会被缩回 hover 尺寸。覆盖货架、继续观看、资料库、搜索结果卡，未改点击/键盘焦点逻辑。
+- 实测（9333 无头 Edge，1920×1080）：货架首卡 hover transform `matrix(1.045)`、投影/z-index/滤镜正确；移开复位；加 `.f` 后 hover 仍 `matrix(1.08)` + 白环。新增 `atv-card-hover-check.py` 通过，`atv-transition-check.py`、`atv-rail-nav-check.py`、`atv-tab-transition-check.py`、`atv-search-transition-check.py` 继续通过。
+- `public/appletv.html` 资源升 `appletv.css?v=10`；证据 `test-script/shots/atv-card-hover.png`、`atv-card-hover-focus.png`。

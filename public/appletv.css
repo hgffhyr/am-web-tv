@@ -244,10 +244,17 @@ body.naked .pageh{padding-top:9.6vh}
 .row::-webkit-scrollbar{display:none}
 .card{
   flex:0 0 auto;position:relative;border-radius:12px;overflow:hidden;
-  background:#141416;
+  background:#141416;cursor:pointer;
   transition:transform var(--dur-focus) var(--ease-focus),box-shadow var(--dur-focus);
   will-change:transform;
 }
+/* 鼠标悬停：轻微放大 + 投影；键盘焦点 .f 优先，不被 hover 缩小 */
+.card:hover:not(.f){
+  transform:scale(1.045);
+  box-shadow:0 18px 44px rgba(0,0,0,.56);
+  z-index:4;
+}
+.card:hover:not(.f) .art{filter:brightness(1.06)}
 .card .art{position:absolute;inset:0;background:linear-gradient(140deg,var(--b1),var(--b2))}
 .card .art img{
   position:absolute;inset:0;width:100%;height:100%;
