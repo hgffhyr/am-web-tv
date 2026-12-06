@@ -610,3 +610,4 @@
 - 证据：`test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`。
 - 提交：`d6eb2da feat(appletv): 货架增加左右滚动胶囊`；`git push github feature/apple-tv` 70s 无响应，已停止，仍仅本地。
 - 追加：`mousedown` 对胶囊 `preventDefault`，点箭头不抢卡片焦点；`appletv.js?v=3 → 4`。测试继续通过。
+- 云端重试：`git push github feature/apple-tv` 返回 `fatal: credential helper 'manager' told us to quit`（user cancelled credential request），未上云；需在本机完成 GitHub 登录后再推。
