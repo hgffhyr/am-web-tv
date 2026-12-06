@@ -321,7 +321,25 @@
 - 版本：`app.js`、`server.js`；脚本 `test-script/netease-audio-check.py`；证据 `test-script/shots/netease-audio-playing.png`。
 - 风险/边界：preview 重试只处理一次性浏览器中断，不吞真实错误；无版权/未登录仍按 `p.reason` 原样提示；`/audio` 依赖上游 Range，若上游拒绝 Range 会退化为 200 全量流。
 
+## 6.33 第一次进 Music 掉帧（2026-12-06 补）
+- 症状：从 Aerial 桌面第一次点 Apple Music，启动屏/壳入场时不顺；父页面 rAF 采样 4s 出现 `max=100–116.7ms`、`p95=16.7–16.8ms`、`>33ms` 3–4 帧，`longtask {duration:105–121ms, containerType:'iframe', containerSrc:'/music?embed=1'}`。
+- 根因：`public/app.js` 的 `renderShelves()` 插入 5 排 78 张封面后，对每张 `.card` 同步调用 `applyTint()`：把 800–1080px 封面 `drawImage` 到 12×12 canvas 再 `getImageData()`。78 次大图缩放 + canvas 读回全部落在主线程；CPU profile 中首次进入后 0–1s 的 `getImageData` 采样占比最高。封面 `.wash` 背景也引用同一张原图，进一步叠加解码。
+- 修复：
+  - `applyTint()` 不再在 `renderShelves()` 里对 78 张卡全量执行，只在 `paintFocus()` 给当前焦点 `.card` 执行；按 `src` 缓存，封面加载完再取色，一次只算一张。非焦点卡的 `.wash` 仍是同一张封面的模糊图，info 底色观感不变。
+  - `proxy(u, w)` + 服务端 `/img?w=` 按封面 CDN 规则缩图：网易云 `param=NyN`，Apple mzstatic `...NxNbb.jpg`。卡片封面 `w=480`（402px 显示 + 1.045 焦点缩放）、歌曲行 `w=128`（60px 显示）、`.wash` 模糊底 `w=96`。前两排封面 `fetchpriority=high`，其余 `low`，避免首屏入场时和 78 张图抢解码。
+  - 版本：`app.js?v=102`。
+- 实测（1920×1080，清浏览器缓存，3 轮）：
+  - `p95=16.7–16.8ms`，`max=16.8 / 33.3 / 33.3ms`，`>33ms=0–1` 帧，`longtask=0`；
+  - 首屏 `78` 张图，解码完成 `77–78` 张；焦点卡 `--tint` 已取色（如 `96,78,62`）。
+  - 对照修复前：`longtask 105–121ms`，`max 100–116.7ms`。
+- 脚本：`test-script/music-first-entry-perf.py`（3 轮，判定 p95≤20ms、max≤60ms、无 longtask、图片≥70 张解码、tint 已取色）；证据：`test-script/shots/music-first-entry-perf.png`。
+- 风险/边界：缩图参数由封面 CDN 解释，若某张图不支持会回退原图，不影响显示；`applyTint` 改为焦点触发后，焦点卡底色在封面加载完成时才落色，非焦点卡保持 `--tint` 默认灰 + `.wash` 模糊封面。单帧偶发 33.3ms 仍在 60Hz 两帧内，未再出现 33ms 以上长任务。
+
 ## 7. 版本记录
+- 2026-12-06 当前（第一次进 Music 掉帧）
+  - 78 张卡片全量 `drawImage + getImageData` 改为只算焦点卡；封面走 `/img?w=` 缩图（卡 480、行 128、wash 96）
+  - 首次进入 3 轮：p95 16.7–16.8ms，max 16.8–33.3ms，longtask 0；修复前 longtask 105–121ms
+  - 版本 `app.js?v=102`；脚本 `music-first-entry-perf.py`；证据 `music-first-entry-perf.png`
 - 2026-12-06 当前（网易云音源播放失败）
   - `/audio` 从整首 buffer 改为流式透传，Range 可拖动；preview 首次被浏览器 abort 后 140ms 重试
   - 脚本 `netease-audio-check.py`；证据 `netease-audio-playing.png`

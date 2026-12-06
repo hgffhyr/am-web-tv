@@ -1183,11 +1183,18 @@ async function lyricsFor({ name, artist, album, duration }) {
 }
 
 /* ---------------- 封面代理：同源后才能取色 ---------------- */
-async function proxyImage(u, res) {
+async function proxyImage(u, res, width) {
   try {
     let target;
     try { target = new URL(u); } catch { res.writeHead(400).end("bad url"); return; }
     if (!/(^|\.)(mzstatic|music\.126\.net|126\.net|127\.net)$/.test(target.hostname)) { res.writeHead(403).end("forbidden"); return; }
+    /* 首页 78 张 1080px 封面同时解码会顶出 100ms 级长任务；按 CDN 自己的
+       缩图参数取小图（网易云 param=NyN，Apple ...NxNbb.jpg），显示尺寸不变。 */
+    const w = Math.max(0, Math.min(1024, parseInt(width, 10) || 0));
+    if (w) {
+      if (/music\.126\.net$/.test(target.hostname)) target.searchParams.set("param", w + "y" + w);
+      else if (/mzstatic/.test(target.hostname)) target.pathname = target.pathname.replace(/\d+x\d+bb/, w + "x" + w + "bb");
+    }
     const referer = /126\.net$/.test(target.hostname) ? "https://music.163.com/" : "https://music.apple.com/";
     let r;
     try {
@@ -1488,7 +1495,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (u.pathname === "/json/charts") return json(res, { items: await charts(u.searchParams.get("type") || "albums") });
-    if (u.pathname === "/img") return proxyImage(u.searchParams.get("u") || "", res);
+    if (u.pathname === "/img") return proxyImage(u.searchParams.get("u") || "", res, u.searchParams.get("w"));
 
     /* ---- 航拍视频中转（Apple CDN 证书链本机不认，服务端代取并透传 Range） ---- */
     if (u.pathname === "/aerial") {

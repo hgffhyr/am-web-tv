@@ -57,7 +57,10 @@
   var menuTarget = null;
 
   /* ---------------- 工具 ---------------- */
-  function proxy(u) { return "/img?u=" + encodeURIComponent(u || ""); }
+  /* w 交给服务端按封面 CDN 的规则缩图；不传则保持原图。 */
+  function proxy(u, w) {
+    return "/img?u=" + encodeURIComponent(u || "") + (w ? "&w=" + w : "");
+  }
   /* ---------------- 按键音（和 Aerial 主页同一套 blip） ---------------- */
   var ACTX = null, SND = { on: true, vol: 75 };
   function sndWarm() {
@@ -245,6 +248,10 @@
     im.src = src;
   }
 
+  /* 卡片 info 的 tint 只给“当前焦点卡”算：78 张 1080px 封面一次性
+     drawImage + getImageData 会把首次进音乐的主线程卡出 100ms 级长任务。
+     非焦点卡的 .wash 已经是同一张封面的模糊图，颜色够用；焦点卡等到
+     自己的 480px 封面加载完再取一次色，只算一张，代价可以忽略。 */
   function applyTint(imgEl, cardEl) {
     var src = imgEl.getAttribute("src");
     if (!src) return;
@@ -277,8 +284,8 @@
     var a = it.attributes || {};
     var art = artOf(a);
     return '<div class="card" data-row="' + (j + 1) + '" data-col="' + i + '" data-id="' + esc(it.id) + '">' +
-      '<div class="art"><img decoding="async" loading="eager" src="' + proxy(art) + '" alt=""></div>' +
-      '<div class="info"><div class="wash" style="background-image:url(' + proxy(art) + ')"></div>' +
+      '<div class="art"><img decoding="async" loading="eager" fetchpriority="' + (j < 2 ? "high" : "low") + '" src="' + proxy(art, 480) + '" alt=""></div>' +
+      '<div class="info"><div class="wash" style="background-image:url(' + proxy(art, 96) + ')"></div>' +
       '<div class="t">' + esc(a.name) + '</div>' +
       '<div class="s">' + esc(a.artistName || a.curatorName || "") + '</div></div></div>';
   }
@@ -288,7 +295,7 @@
     var art = artOf(a);
     return '<div class="trow" data-row="' + (j + 1) + '" data-col="' + i + '" data-id="' + esc(it.id) + '">' +
       '<div class="no">' + (i + 1) + '</div>' +
-      '<div class="art"><img decoding="async" loading="eager" src="' + proxy(art) + '" alt=""></div>' +
+      '<div class="art"><img decoding="async" loading="eager" fetchpriority="' + (j < 2 ? "high" : "low") + '" src="' + proxy(art, 128) + '" alt=""></div>' +
       '<div class="meta"><div class="t">' + esc(a.name) + '</div>' +
       '<div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
   }
@@ -397,10 +404,6 @@
       /* 首屏刚插进 DOM 时图还没"失败"，上面的 complete 判断抓不到；
          下一拍再扫一遍，专门救 iframe 隐藏期间被 Chromium 丢掉的封面。 */
       setTimeout(function () { retryBrokenCovers(inner); }, 360);
-      $$(".card", inner).forEach(function (card) {
-        var img = $("img", card);
-        if (img) applyTint(img, card);
-      });
       buildRows();
       requestAnimationFrame(syncShelfNavs);
       if (opts && opts.after) opts.after();
@@ -680,6 +683,10 @@
     if (!el) { el = row[0]; if (el) state.col = 0; }
     if (!el) return;
     el.classList.add("focus");
+    if (el.classList.contains("card")) {
+      var ci = $("img", el);
+      if (ci) applyTint(ci, el);
+    }
     if (state.row > 0 && !noGridScroll) keepVisible(el);
     syncShelfNavs();
   }

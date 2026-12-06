@@ -812,3 +812,17 @@
 - `test-script/netease-audio-check.py`：真实搜索 + 受信任鼠标点第一行，断言 `audio.currentSrc` 走 `/audio`、`paused=false`、`currentTime>1`、`duration>60`、无媒体错误、无「音源获取失败」。
 - 自测：`netease-audio-check.py` 6 项 PASS（`currentTime≈3.7s`、`duration≈275.9s`、`readyState=4`）；拖动到 120s 后 4s 播到 123.8s；`music-search-player-back-check.py` PASS；`node --check server.js` / `public/app.js` 通过。
 - 证据：`test-script/shots/netease-audio-playing.png`。
+
+## 2026-12-06 当前 修复第一次进 Music 掉帧
+- 用户反馈：第一次从 Aerial 桌面进入 Apple Music 掉帧。
+- 复现：CDP 清缓存后首次 `openMusic()`，父页面 rAF 4s：`p95=16.7–16.8ms`、`max=100–116.7ms`、`>33ms=3–4` 帧；`longtask` 105–121ms，归属 same-origin iframe `/music?embed=1`。
+- 定位：`renderShelves()` 对 5 排 78 张卡全部同步 `applyTint()`，每张把 800–1080px 封面 `drawImage` 到 12×12 canvas 再 `getImageData`；CPU profile 首次进入后 `getImageData` 占主线程大头。`.wash` 又引用同一张原图做模糊底。
+- `public/app.js`：
+  - `applyTint()` 改为只在 `paintFocus()` 对当前焦点 `.card` 执行，按 `src` 缓存，封面加载完再取色，一次只算一张。
+  - `proxy(u,w)` 支持 `/img?w=`；卡片封面 `480`、歌曲行 `128`、`.wash` `96`；前两排 `fetchpriority=high`，其余 `low`。
+- `server.js`：`proxyImage(u,res,width)` 按 CDN 规则缩图：网易云 `param=NyN`，Apple mzstatic `NxNbb.jpg`；`/img` 读取 `w` 参数。
+- `public/index.html`：`app.js?v=102`。
+- 新增 `test-script/music-first-entry-perf.py`：3 轮清缓存首进，断言 p95≤20ms、max≤60ms、无 longtask、≥70 张图解码、焦点 tint 已取色；截图 `test-script/shots/music-first-entry-perf.png`。
+- 自测：3 轮 `p95=16.7–16.8ms`、`max=16.8/33.3/33.3ms`、`longtask=0`、78 张图 77–78 张解码；`music-search-player-back-check.py` PASS；`netease-audio-check.py` 6 项 PASS；`node --check public/app.js` / `server.js` 通过。
+- 回归说明：`boot-animation-check.py` 仍是旧的 0.8s/1.8s 启动屏预期，与当前 §6.27 的 360ms 首次 hold 不一致，本次未改该脚本；本次未触碰启动屏时序。
+- 云端：`git push github feature/music-home-boot` 失败（`Recv failure: Connection was reset`），当前仅本地提交，未推送成功。
