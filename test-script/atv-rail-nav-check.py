@@ -45,6 +45,7 @@ def main():
       const row=r.querySelector('.row'), nav=r.querySelector('.rail-nav'),
             b=nav.getBoundingClientRect(), caps=[...nav.querySelectorAll('.navCap')];
       return {
+        index:rails.indexOf(r),
         title:(r.querySelector('h2')||{}).textContent||'',
         rowLeft:row.scrollLeft, rowMax:row.scrollWidth-row.clientWidth,
         box:{x:Math.round(b.x),y:Math.round(b.y),w:Math.round(b.width),h:Math.round(b.height)},
@@ -60,24 +61,32 @@ def main():
     assert info["caps"][0]["dir"] == "-1" and info["caps"][1]["dir"] == "1", info
     assert info["caps"][0]["disabled"] is True and info["caps"][1]["disabled"] is False, info
     assert all(x["w"] == 44 and x["h"] == 30 and x["svg"] == 18 for x in info["caps"]), info
-    c.shot("atv-rail-nav")
 
-    right = info["caps"][1]
+    # 货架可能位于首屏以下：先把这一行滚到视口中间，再按真实鼠标坐标点
+    idx = info["index"]
+    ev(f"document.querySelectorAll('.rail')[{idx}].scrollIntoView({{block:'center'}})")
+    time.sleep(0.5)
+    right = ev(f"""(()=>{{const b=document.querySelectorAll('.rail')[{idx}].querySelector('.rail-nav [data-dir="1"]');const r=b.getBoundingClientRect();
+      return {{x:r.x+r.width/2,y:r.y+r.height/2,inView:r.top>=0&&r.bottom<=innerHeight}}}})()""")
+    assert right["inView"], right
+    c.shot("atv-rail-nav")
     c.cmd("Input.dispatchMouseEvent", {"type": "mousePressed", "x": right["x"], "y": right["y"], "button": "left", "clickCount": 1})
     c.cmd("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": right["x"], "y": right["y"], "button": "left", "clickCount": 1})
     time.sleep(1.0)
-    after = ev("""(()=>{const r=document.querySelector('.rail .row'),n=document.querySelector('.rail .rail-nav');
-      return {left:r.scrollLeft,max:r.scrollWidth-r.clientWidth,
-        btns:[...n.querySelectorAll('.navCap')].map(x=>({dir:x.dataset.dir,disabled:x.disabled}))}})()""")
+    after = ev(f"""(()=>{{const r=document.querySelectorAll('.rail')[{info['index']}].querySelector('.row'),n=document.querySelectorAll('.rail')[{info['index']}].querySelector('.rail-nav');
+      return {{left:r.scrollLeft,max:r.scrollWidth-r.clientWidth,
+        btns:[...n.querySelectorAll('.navCap')].map(x=>({{dir:x.dataset.dir,disabled:x.disabled}}))}}}})()""")
     assert after["left"] > 500 and after["left"] <= after["max"] + 2, after
     assert after["btns"][1]["disabled"] is True, after
     c.shot("atv-rail-nav-scrolled")
 
-    left = info["caps"][0]
+    left = ev(f"""(()=>{{const b=document.querySelectorAll('.rail')[{idx}].querySelector('.rail-nav [data-dir="-1"]');const r=b.getBoundingClientRect();
+      return {{x:r.x+r.width/2,y:r.y+r.height/2,inView:r.top>=0&&r.bottom<=innerHeight}}}})()""")
+    assert left["inView"], left
     c.cmd("Input.dispatchMouseEvent", {"type": "mousePressed", "x": left["x"], "y": left["y"], "button": "left", "clickCount": 1})
     c.cmd("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": left["x"], "y": left["y"], "button": "left", "clickCount": 1})
     time.sleep(1.0)
-    back = ev("(()=>{const r=document.querySelector('.rail .row');return {left:r.scrollLeft}})()")
+    back = ev(f"(()=>{{const r=document.querySelectorAll('.rail')[{info['index']}].querySelector('.row');return {{left:r.scrollLeft}}}})()")
     assert back["left"] < 2, back
 
     print("PASS atv rail nav: 44x30 capsules, right -> max, left -> 0")

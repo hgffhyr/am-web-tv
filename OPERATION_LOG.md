@@ -608,4 +608,4 @@
 - 实测（9333 无头 Edge，1920×1080）：首行胶囊 `[1749,825,102,30]`，单钮 44×30、svg 18；右滚到 max 804、右钮 disabled，左滚回 0；无未捕获异常。
 - `public/appletv.html` 资源升 `appletv.css?v=6`、`appletv.js?v=3`；新增 `test-script/atv-rail-nav-check.py` 通过，`atv-transition-check.py` 继续通过。
 - 证据：`test-script/shots/atv-rail-nav.png`、`atv-rail-nav-scrolled.png`。
-- 提交：本轮待提交；云端推送仍受网络限制，只保留本地 `feature/apple-tv`。
+- 提交：`d6eb2da feat(appletv): 货架增加左右滚动胶囊`；`git push github feature/apple-tv` 70s 无响应，已停止，仍仅本地。
