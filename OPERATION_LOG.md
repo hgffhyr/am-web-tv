@@ -760,3 +760,13 @@
 - `test-script/atv-stream-info-check.py`：新增真实片源信息回归，播放 Apple BipBop 720p60 媒体清单，断言信息行 `720p · 60fps`、`video.videoWidth=1280 / height=720`、不含写死的 `4K` / `25fps`。
 - 自测：`atv-stream-info-check.py` PASS `720p · 60fps (video 1280x720)`；`node --check public/appletv.js` 通过。
 - 证据：`test-script/shots/atv-stream-info-real.png`。
+## 2026-12-06 当前 播放界面移动鼠标唤出控制栏
+- 用户要求：在播放界面移动鼠标，要显示下面控制栏。
+- 现场：`showCtl()` 只被键盘/按钮/播放事件调用，`#player` 没有鼠标移动监听；控制栏 3.2s 自动隐藏后，鼠标移动不会唤回。
+- `public/appletv.js`：
+  - `#player` 新增 `mousemove` 监听；播放中鼠标移动调用 `showCtl()`，80ms 节流，持续移动不断重置自动隐藏计时。
+  - `#psheet` 或 `#pOpt` 打开时不抢层，避免控制栏盖到信息层。
+  - `openPlayer()` 重置 `lastMoveAt`，避免重开播放器后的第一次移动被节流吞掉。
+- `public/appletv.html`：`appletv.js?v=17`。
+- `test-script/atv-player-mousemove-check.py`：播放 Apple BipBop 720p60，等 3.6s 控制栏自动隐藏，再派发 `mouseMoved(960,540)`；断言 `#pBottom.hide` 移除、`opacity≈0.999`，并截 `atv-player-controls-mousemove.png`。
+- 自测：`PASS player controls on mousemove: hidden -> shown`；`node --check public/appletv.js` 通过。

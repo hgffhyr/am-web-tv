@@ -899,6 +899,18 @@
 
   /* ======================= 播放器 ======================= */
   const player = $("#player");
+  /* 播放界面移动鼠标唤出底部控制栏；信息层/二级选项打开时不抢层 */
+  let lastMoveAt = 0;
+  player.addEventListener("mousemove", () => {
+    if (!P.open) return;
+    const sheet = $("#psheet");
+    const opt = $("#pOpt");
+    if ((sheet && sheet.classList.contains("on")) || (opt && opt.classList.contains("on"))) return;
+    const now = performance.now();
+    if (now - lastMoveAt < 80) return;
+    lastMoveAt = now;
+    showCtl();
+  });
   const P = {
     open: false, playing: true, t: 0, dur: 0, item: null, ep: null, real: false,
     raf: 0, last: 0, hideTimer: 0, seekHold: 0, from: "rail", endTimer: 0, filtered: false,
@@ -1165,6 +1177,7 @@
     P.item = it; P.ep = ep;
     P.media = { width: 0, height: 0, fps: 0, range: "" };
     P.fpsProbe++;
+    lastMoveAt = 0;
     const isSeriesEp = it.kind === "series" && ep;
     const saved = it.kind === "series" ? EP[it.id] : null;
     if (isSeriesEp) {
