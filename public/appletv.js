@@ -553,16 +553,70 @@
   }
 
   /* ======================= 顶栏 / 分区 ======================= */
+  let tabSwitching = false;
+  let tabExitHandler = null;
+  let tabEnterHandler = null;
+
+  function finishTabAnimation() {
+    const sc = $("#scroll");
+    if (!sc) return;
+    sc.classList.remove("tab-exit", "tab-enter", "fwd", "back");
+    if (tabExitHandler) { sc.removeEventListener("animationend", tabExitHandler); tabExitHandler = null; }
+    if (tabEnterHandler) { sc.removeEventListener("animationend", tabEnterHandler); tabEnterHandler = null; }
+    tabSwitching = false;
+  }
+
   function setTab(t) {
+    finishTabAnimation();
+    const sc = $("#scroll");
+    if (sc) {
+      /* 分区切换回到顶部；临时关掉 scroll-behavior:smooth，避免新页从旧页底部慢慢滑上来 */
+      const prevBehavior = sc.style.scrollBehavior;
+      sc.style.scrollBehavior = "auto";
+      sc.scrollTop = 0;
+      sc.style.scrollBehavior = prevBehavior;
+    }
     currentTab = t;
     navEls.forEach((el) => el.classList.toggle("on", el.dataset.tab === t));
     document.body.classList.toggle("naked", t === "search" || t === "library");
     buildRails(t);
     if (t === "search") focusSearchInput();
   }
+
+  /* 鼠标点顶栏：旧内容先退、新内容再进，方向按 tab 顺序；单层淡出淡入，不叠两张长列表 */
+  function switchTabAnimated(t) {
+    if (t === currentTab) { setTab(t); return; }
+    if (tabSwitching) return;
+    const forward = tabIndexOf(t) >= tabIndexOf(currentTab);
+    const dirClass = forward ? "fwd" : "back";
+    const sc = $("#scroll");
+    if (!sc) { setTab(t); return; }
+
+    tabSwitching = true;
+    navEls.forEach((el) => el.classList.toggle("on", el.dataset.tab === t));
+    sc.classList.add("tab-exit", dirClass);
+    tabExitHandler = (e) => {
+      if (e.target !== sc || e.animationName !== "tabExit") return;
+      sc.removeEventListener("animationend", tabExitHandler);
+      tabExitHandler = null;
+      setTab(t);
+      tabSwitching = true;
+      sc.classList.add("tab-enter", dirClass);
+      tabEnterHandler = (e2) => {
+        if (e2.target !== sc || e2.animationName !== "tabEnter") return;
+        finishTabAnimation();
+      };
+      sc.addEventListener("animationend", tabEnterHandler);
+    };
+    sc.addEventListener("animationend", tabExitHandler);
+  }
+
   navEls.forEach((el, i) => el.addEventListener("click", () => {
     if (el.id === "navHome") { exitAerial(); return; }
-    F.zone = "nav"; F.nav = i; paint(); setTab(el.dataset.tab);
+    if (tabSwitching) return;
+    F.zone = "nav"; F.nav = i; paint();
+    if (el.dataset.tab === currentTab) setTab(el.dataset.tab);
+    else switchTabAnimated(el.dataset.tab);
   }));
 
   /* 顶栏随滚动变实：tvOS 里内容上滚后标题栏会给一层毛玻璃底 */

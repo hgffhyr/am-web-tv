@@ -611,3 +611,12 @@
 - 提交：`d6eb2da feat(appletv): 货架增加左右滚动胶囊`；`git push github feature/apple-tv` 70s 无响应，已停止，仍仅本地。
 - 追加：`mousedown` 对胶囊 `preventDefault`，点箭头不抢卡片焦点；`appletv.js?v=3 → 4`。测试继续通过。
 - 云端重试：`git push github feature/apple-tv` 返回 `fatal: credential helper 'manager' told us to quit`（user cancelled credential request），未上云；需在本机完成 GitHub 登录后再推。
+
+## 2026-12-06 当前 Apple TV 顶栏分区切换过渡
+- 用户圈出「立即观看 / 资料库 / 搜索」三个 tab，要求点击栏目有过渡动画。
+- `public/appletv.css`：新增 `#scroll.tab-exit` / `.tab-enter`，旧内容 `--dur-page*.3`（约 102ms）淡出并平移 1.2%，新内容 `--dur-page*.85`（约 289ms）反向推入；方向类 `fwd/back`，单层动画。
+- `public/appletv.js`：鼠标点击 `.tab` 走 `switchTabAnimated()`，先退旧内容，`animationend` 后 `setTab()` 构建新分区再进；`tabSwitching` 防连点，`setTab()` 回顶部。`ATV.tab()` / 键盘 Enter 仍同步构建。
+- 实测（9333 无头 Edge，1920×1080）：资料库进入 `tab-exit fwd` opacity 1→0，完成后 body.naked + 资料库标题；回立即观看为 `back`；搜索进入后 `#sInput` 聚焦；过渡结束 class 清空，无未捕获异常。
+- `public/appletv.html` 资源升 `appletv.css?v=7`、`appletv.js?v=6`；新增 `test-script/atv-tab-transition-check.py` 通过；`atv-transition-check.py`、`atv-rail-nav-check.py` 继续通过。
+- 证据：`test-script/shots/atv-tab-library-out.png`、`atv-tab-library.png`、`atv-tab-watch-out.png`、`atv-tab-watch.png`、`atv-tab-search-out.png`、`atv-tab-search.png`。
+- 提交：本轮待提交；云端推送仍受 GitHub 凭据限制，只保留本地 `feature/apple-tv`。

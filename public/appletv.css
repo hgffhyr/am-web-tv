@@ -118,6 +118,13 @@ img{display:block}
 /* ===================== 滚动区 ===================== */
 #scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth;scroll-padding-bottom:9vh}
 #scroll::-webkit-scrollbar{width:0}
+/* 顶栏分区切换：旧内容先淡出并轻微左/右退，新内容再反向推进；单层完成，不做双列表叠化 */
+#scroll.tab-exit{animation:tabExit calc(var(--dur-page)*.3) cubic-bezier(.4,0,1,1) forwards}
+#scroll.tab-enter{animation:tabEnter calc(var(--dur-page)*.85) var(--ease-focus) both}
+#scroll.tab-exit.fwd,#scroll.tab-enter.back{--tab-shift:-1.2%}
+#scroll.tab-exit.back,#scroll.tab-enter.fwd{--tab-shift:1.2%}
+@keyframes tabExit{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(var(--tab-shift))}}
+@keyframes tabEnter{from{opacity:0;transform:translateX(var(--tab-shift))}to{opacity:1;transform:translateX(0)}}
 
 /* ===================== Hero ===================== */
 #hero{position:relative;height:74vh;min-height:420px;display:flex;align-items:flex-end;overflow:hidden}
