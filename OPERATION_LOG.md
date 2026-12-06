@@ -946,3 +946,9 @@
 - 自测：IP 路径返回“武汉 16.1℃”；上海坐标返回“上海 22℃”；无头 Edge 页面 IP 显示“武汉 16℃”，授权坐标后显示“上海 22℃”，`#weather` 仍为 2 个子节点，无页面异常。
 - 证据：`test-script/shots/weather-home.png`；脚本 `test-script/weather-check.py`。
 - 实机：安装版 `C:\Users\24368\AppData\Local\Programs\AM-TV` 已同步 `server.js`、`home.html`、`weather.js` 并重启；WebView2 CDP 9222 读取 `#weatherText = 武汉 16℃`，`#weather` 仍 2 个子节点，`weather.js` 已加载。截图 `test-script/shots/weather-live.png`。
+
+## 2026-12-06 当前 鼠标不在磁贴时隐藏“点击打开”
+- 仅改 `public/home.html` 鼠标逻辑：新增 `setHeroHint()`，页面初始化隐藏 `#hSub`；`mousemove` 只有目标在 `.tile` 且 `pointerIdle()` 时才显示“点击打开”，移到空白/面板或 `mouseleave` 时隐藏。
+- 用 `visibility` 保留 `#hSub` 原占位，不新增 CSS、不改 DOM 结构、不加动画；Top Shelf 的标题/图标和焦点逻辑不变。
+- 实机 WebView2（CDP 9222）：初始 `hidden` 且空文本；鼠标移到 Apple Music 磁贴显示“点击打开”；移到背景恢复 `hidden`；无页面异常。
+- 证据：`test-script/shots/hero-hint-off.png`、`hero-hint-on.png`、`hero-hint-off2.png`；回归脚本 `test-script/hero-hint-mouse-check.py`。

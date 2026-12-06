@@ -1551,6 +1551,13 @@ function paintHero(app, instant){
   clearTimeout(heroTimer);
   heroTimer = setTimeout(() => { apply(); hero.classList.remove('swap'); }, 120);
 }
+/* 只在鼠标真正停在磁贴上时显示“点击打开”；用 visibility 保留原布局，不加动画 */
+function setHeroHint(on){
+  const el = document.getElementById('hSub');
+  if (!el) return;
+  el.textContent = on ? '点击打开' : '';
+  el.style.visibility = on ? '' : 'hidden';
+}
 /* 有面板压在上面时 Top Shelf 让位（tvOS 里打开面板，主屏内容同样是被盖住的） */
 function syncHeroVis(){
   const tv = document.getElementById('tv');
@@ -2652,6 +2659,7 @@ document.addEventListener('mousemove', e => {
   const t = e.target;
   if (!t || !t.closest) return;
   const tileNow = t.closest('.tile');
+  setHeroHint(!!tileNow && pointerIdle());
   if (!tileNow) pointerTileKey = '';
   const keyOf = el => el.dataset.focus || el.dataset.name || el.className;
   const hit = el => {
@@ -2727,6 +2735,7 @@ document.addEventListener('mousemove', e => {
   const i = focusables.findIndex(f => f.el === tile);
   if (i >= 0 && i !== focusIdx) setFocus(i, true);
 }, { passive: true });
+document.addEventListener('mouseleave', () => setHeroHint(false));
 
 /* 鼠标也能点（方便电脑上试） */
 document.addEventListener('click', e => {
@@ -3433,6 +3442,7 @@ function tick(){
   document.getElementById('time').textContent = hh + ':' + mm;
 }
 tick(); setInterval(tick, 1000 * 10);
+setHeroHint(false);
 
 /* 初始焦点：从音乐应用返回时落在 Apple Music 磁贴上，否则第一排第一个 */
 const backTo = new URLSearchParams(location.search).get("focus");
