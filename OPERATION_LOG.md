@@ -770,3 +770,15 @@
 - `public/appletv.html`：`appletv.js?v=17`。
 - `test-script/atv-player-mousemove-check.py`：播放 Apple BipBop 720p60，等 3.6s 控制栏自动隐藏，再派发 `mouseMoved(960,540)`；断言 `#pBottom.hide` 移除、`opacity≈0.999`，并截 `atv-player-controls-mousemove.png`。
 - 自测：`PASS player controls on mousemove: hidden -> shown`；`node --check public/appletv.js` 通过。
+
+## 2026-12-06 当前 播放器返回键移到右上角
+- 用户要求：返回键改到右边，用主页的胶囊返回键样式。
+- `public/appletv.html`：`.p-top` 调整为先标题、后返回；返回键 SVG 换成主页/详情同款 U 形回转箭头，保留 `data-p="back"`。
+- `public/appletv.css`：
+  - `.p-top` 改为 `align-items:flex-start`，左 padding `3.4vw`、右 padding `47dp`、上 padding `26dp`。
+  - 返回键从 2.5vw 圆钮改为 `44×30dp` 玻璃胶囊（1920 下 88×60、圆角 30px），`rgba(255,255,255,.11)` + 1px 内描边 + `blur(22px) saturate(180%)`。
+  - hover/focus 白底黑箭头 `scale(1.05)`，active `scale(.96)`；`.meta` 长标题省略号。
+- `public/appletv.html`：`appletv.css?v=16`。
+- `test-script/atv-player-back-check.py`：播放 Apple BipBop 720p60，断言返回键 `x=1738,y=52,w=88,h=60,right=1826,radius=30px`、两个 SVG path、opacity 1，并点击验证关闭播放器。
+- 自测：`PASS player back capsule`、`PASS player back click closes player`；`node --check public/appletv.js` 通过。
+- 证据：`test-script/shots/atv-player-back-right.png`。

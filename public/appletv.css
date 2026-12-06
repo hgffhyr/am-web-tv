@@ -538,18 +538,29 @@ body.player-open #detail{opacity:.42}
 /* 控制层：上标题 + 下进度 */
 .p-top{
   position:absolute;top:0;left:0;right:0;z-index:20;
-  display:flex;align-items:center;gap:1vw;padding:4.2vh 3.4vw 0;
+  display:flex;align-items:flex-start;gap:1vw;
+  padding:calc(var(--u)*26) calc(var(--u)*47) 0 3.4vw;
   transition:opacity var(--dur-focus) var(--ease-focus),transform var(--dur-focus) var(--ease-focus);
 }
+.p-top .meta{min-width:0}
+.p-top .t{font-size:1vw;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-top .s{margin-top:.35vh;font-size:.75vw;color:rgba(255,255,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 播放器返回：与主页/详情右上角同一颗 44×30dp 玻璃胶囊 + U 形回转箭头 */
 .p-top .back{
-  width:2.5vw;height:2.5vw;border-radius:50%;background:rgba(255,255,255,.14);
-  backdrop-filter:blur(12px);display:grid;place-items:center;
-  transition:background var(--dur-focus),transform var(--dur-focus) var(--ease-focus);
+  margin-left:auto;flex:none;width:calc(var(--u)*44);height:calc(var(--u)*30);border-radius:calc(var(--u)*15);
+  display:grid;place-items:center;color:#fff;cursor:pointer;
+  background:rgba(255,255,255,.11);
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 8px 24px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.16);
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  backdrop-filter:blur(22px) saturate(180%);
+  transition:background var(--dur-focus),color var(--dur-focus),transform var(--dur-focus) var(--ease-focus);
 }
-.p-top .back svg{width:1.05vw;height:1.05vw;stroke:#fff;stroke-width:2.2;fill:none}
-.p-top .back.f{background:rgba(255,255,255,.3);transform:scale(1.08)}
-.p-top .t{font-size:1vw;font-weight:600}
-.p-top .s{margin-top:.35vh;font-size:.75vw;color:rgba(255,255,255,.55)}
+.p-top .back svg{width:calc(var(--u)*17);height:calc(var(--u)*17);display:block;fill:none}
+.p-top .back:hover,.p-top .back.f,.p-top .back:focus-visible{
+  background:#fff;color:#17171a;transform:scale(1.05);outline:none;
+}
+.p-top .back:active{background:#fff;color:#17171a;transform:scale(.96)}
 
 .p-bottom{
   position:absolute;left:0;right:0;bottom:0;z-index:20;

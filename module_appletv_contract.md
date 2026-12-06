@@ -19,6 +19,7 @@
 - `test-script/atv-edge-check.js`（边界按键动画专项 + 右侧末端不拖整页，11 项）
 - `test-script/atv-stream-info-check.py`（播放器「信息」行真实分辨率/帧率，公开 720p60 片源）
 - `test-script/atv-player-mousemove-check.py`（播放界面移动鼠标唤出底部控制栏）
+- `test-script/atv-player-back-check.py`（播放器返回键右上角胶囊几何 + 点击关闭）
 - `test-script/atv-search-check.js`（搜索确定提交专项，5 项）
 - `test-script/atv-card-hover-check.py`（鼠标磁贴专项：hover/focus 均 1.045 + 4px 白环 + 内图 1.04）
 - `test-script/atv-moreinfo-transition-check.py`（Hero 更多信息进出：100% 滑入/滑出、底层 -1.4% 视差、回到 Hero 焦点）
@@ -197,6 +198,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
    - 只显示播放器顶部标题层与底部进度/控制栏，不改变键盘焦点；底部控制栏带原 `.hide` 过渡回弹。
    - 信息层 `#psheet` 或右侧二级选项 `#pOpt` 打开时不抢层，避免鼠标移动把控制栏盖到信息层上。
    - `public/appletv.html` 资源升到 `appletv.js?v=17`；脚本 `test-script/atv-player-mousemove-check.py` 实测控制栏先自动隐藏，移动鼠标后 `#pBottom.hide` 移除且 `opacity≈1`，证据 `test-script/shots/atv-player-controls-mousemove.png`。
+26. 播放器返回键移到右上角（2026-12-06）：
+   - 播放器顶栏改为「标题在左、返回在右」：`.p-top` 左 padding `3.4vw`，右 padding `47dp`，上 padding `26dp`，与主页/详情返回键同一右上角基线。
+   - 返回键从 2.5vw 圆形 chevron 改为详情页同款 `44×30dp` 玻璃胶囊（1920 下 88×60、圆角 30px），U 形回转箭头；默认 `rgba(255,255,255,.11)` + 1px 内描边 + `blur(22px) saturate(180%)`，hover/focus 白底黑箭头并 `scale(1.05)`，active `scale(.96)`。
+   - `data-p="back"`、点击 `closePlayer()` 不变；标题区 `.meta` 增加省略号，长片名不挤压返回键。
+   - `public/appletv.html` 资源升到 `appletv.css?v=16` / `appletv.js?v=17`；脚本 `test-script/atv-player-back-check.py` 实测 `x=1738, y=52, w=88, h=60, radius=30px`，并验证点击关闭播放器；证据 `test-script/shots/atv-player-back-right.png`。
 9. 信息层行可用 ↑↓ 走位；音效行 OK 打开右侧二级选项（`#pOpt`），选中后回写行值、应用 XSound 预设并 toast；`←`/返回关闭二级层。播放器内 `#pScrim` 遮罩压暗画面。信息行不再写死，按当前真实片源显示「分辨率 · HDR（有才显示）· 帧率」：HLS 清单优先取 `RESOLUTION` / `FRAME-RATE` / `VIDEO-RANGE`，再用 `video.videoWidth/videoHeight` 校正；清单没有帧率时用实际播放帧数 / 媒体时间实测并吸附到 24/25/30/60 等标准值，例如 `720p · 24fps`。
 10. 磁贴焦点框：`.card.f` 与 hover 统一为 Music 磁贴语言：`scale(1.045)`、`box-shadow:0 0 0 4px #fff,0 24px 60px rgba(0,0,0,.6)`，海报内部 `.art img` `scale(1.04)`；不再保留 1.08 缩放和 brightness 提亮。
 11. 货架 ↑ 导航：`rail` 内先逐排上移（`F.row--`，列号按目标排长度收敛）；只有已在第一排货架时，才按分区语义去主视觉（立即观看）或顶栏（资料库/搜索）。禁止从中间/底部货架直接跳到主视觉/顶栏。
@@ -223,6 +229,11 @@ ATV.state(); // {open, playing, t, dur, real, zone, tab, hero, ep, epT, sound}
 8. 单排货架不再需要第二排焦点缓冲区：`.rail.cont` 已删除；卡片 1.045 缩放与 4px 白环由 `.row` 的顶部内边距和 `overflow-y:hidden` 保住，左右胶囊仍按 `.row` 横向滚动。
 
 ## 7. 版本记录
+- 2026-12-06 当前（播放器返回键移到右上角）
+  - `.p-top` 改为标题左、返回右；返回键与详情页/主页同一颗 `44×30dp` 玻璃胶囊，U 形回转箭头，位置 `(1738,52)`（1920×1080）。
+  - 胶囊默认 `rgba(255,255,255,.11)` + 1px 内描边 + `blur(22px) saturate(180%)`；hover/focus 白底黑箭头 `scale(1.05)`，active `scale(.96)`。
+  - 长片名在 `.meta` 内省略号截断，不挤压右上角胶囊。
+  - `appletv.css?v=16`；`atv-player-back-check.py` 实测 `88×60 / 圆角 30px / right=1826`，点击返回关闭播放器；证据 `atv-player-back-right.png`。
 - 2026-12-06 当前（播放界面移动鼠标唤出控制栏）
   - `#player` 新增 `mousemove`：播放中鼠标一移动就 `showCtl()`，80ms 节流；持续移动会不断重置 3.2s 自动隐藏。
   - 只唤出顶部标题层和底部进度/控制栏，不改键盘焦点；`#psheet` / `#pOpt` 打开时不抢层。
