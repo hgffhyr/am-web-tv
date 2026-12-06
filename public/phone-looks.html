@@ -47,7 +47,8 @@
   .groupHead span{font-size:12px;color:var(--sec);font-variant-numeric:tabular-nums}
   .walls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:0 12px 12px}
   .wall{position:relative;min-width:0;aspect-ratio:16/9;border:0;border-radius:10px;overflow:hidden;background:#000;padding:0;
-    transform:scale(1);transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease;cursor:pointer}
+    transform:scale(1);transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease;cursor:pointer;
+    touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   .wall:active{transform:scale(.96)}
   .wall img,.wall video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
   .wall.on{box-shadow:0 0 0 2.5px var(--tint)}
@@ -90,6 +91,19 @@
     background:rgba(40,40,44,.96);color:#fff;font-size:13.5px;padding:9px 16px;border-radius:20px;max-width:82vw;
     text-align:center;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s cubic-bezier(.2,.8,.2,1);z-index:20}
   .toast.on{opacity:1;transform:translate(-50%,0)}
+  .sheetMask{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;
+    padding:0 8px calc(8px + env(safe-area-inset-bottom));background:rgba(0,0,0,.26);
+    opacity:0;pointer-events:none;transition:opacity .22s ease}
+  .sheetMask.on{opacity:1;pointer-events:auto}
+  .sheet{width:100%;max-width:520px;transform:translateY(18px) scale(.985);opacity:0;
+    transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+  .sheetMask.on .sheet{transform:none;opacity:1}
+  .sheetBtn{display:block;width:100%;border:0;border-radius:14px;margin:8px 0 0;padding:16px;
+    background:var(--card);color:var(--tint);font:inherit;font-size:18px;line-height:1.15;text-align:center;
+    box-shadow:var(--shadow);backdrop-filter:blur(24px) saturate(180%)}
+  .sheetBtn:active{background:var(--card2)}
+  .sheetBtn.danger{color:var(--danger);font-weight:600}
+  .sheetBtn.cancel{font-weight:600}
   @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -144,6 +158,12 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div class="sheetMask" id="wallSheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="壁纸操作">
+    <button class="sheetBtn danger" id="wallSheetDel" type="button">删除壁纸</button>
+    <button class="sheetBtn cancel" id="wallSheetCancel" type="button">取消</button>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -152,6 +172,7 @@
   var API = PREFIX ? PREFIX + "api/" : "/json/";
   var state = { settings: {}, walls: [] };
   var remote = false, toastT = null, dimT = null;
+  var pressT = null, pressStart = null, suppressClickUntil = 0, suppressClickSrc = "", sheetWall = null;
 
   function $(s) { return document.querySelector(s); }
   function toast(msg) {
@@ -169,6 +190,36 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     });
+  }
+
+  function clearPress() {
+    clearTimeout(pressT);
+    pressT = null;
+    pressStart = null;
+  }
+
+  function openWallSheet(w) {
+    sheetWall = w;
+    $("#wallSheet").classList.add("on");
+    $("#wallSheet").setAttribute("aria-hidden", "false");
+  }
+
+  function closeWallSheet() {
+    $("#wallSheet").classList.remove("on");
+    $("#wallSheet").setAttribute("aria-hidden", "true");
+    sheetWall = null;
+  }
+
+  function deleteWall(w) {
+    closeWallSheet();
+    toast("删除中…");
+    api("wall/delete", { src: w.src }).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+      if (r.settings) state.settings = r.settings;
+      if (r.walls) state.walls = r.walls;
+      paint();
+      toast("壁纸已删除");
+    }).catch(function (e) { toast(e.message || "删除失败"); });
   }
 
   function paintWalls() {
@@ -189,11 +240,39 @@
       d.innerHTML = media + '<span class="nm">' + (w.name || "") + '</span>';
       d.addEventListener("click", function (ev) {
         if (ev.target.closest(".del")) return;
+        if (Date.now() < suppressClickUntil && suppressClickSrc === w.src) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
         setWall(w);
       });
       d.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setWall(w); }
       });
+      d.addEventListener("pointerdown", function (ev) {
+        if (ev.target.closest(".del")) return;
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        clearPress();
+        pressStart = { x: ev.clientX, y: ev.clientY };
+        pressT = setTimeout(function () {
+          pressT = null;
+          pressStart = null;
+          suppressClickUntil = Date.now() + 900;
+          suppressClickSrc = w.src;
+          try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+          if (w.own) openWallSheet(w);
+          else toast("系统自带壁纸不能删除");
+        }, 520);
+      });
+      d.addEventListener("pointermove", function (ev) {
+        if (!pressStart) return;
+        if (Math.abs(ev.clientX - pressStart.x) > 9 || Math.abs(ev.clientY - pressStart.y) > 9) clearPress();
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) {
+        d.addEventListener(t, clearPress);
+      });
+      d.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
       if (w.own) {
         var del = document.createElement("button");
         del.type = "button";
@@ -202,14 +281,7 @@
         del.setAttribute("aria-label", "删除壁纸");
         del.addEventListener("click", function (ev) {
           ev.stopPropagation();
-          if (!confirm("删除这张壁纸？正在用的话电视会退回默认航拍")) return;
-          api("wall/delete", { src: w.src }).then(function (r) {
-            if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
-            if (r.settings) state.settings = r.settings;
-            if (r.walls) state.walls = r.walls;
-            paint();
-            toast("壁纸已删除");
-          }).catch(function (e) { toast(e.message || "删除失败"); });
+          openWallSheet(w);
         });
         d.appendChild(del);
       }
@@ -277,6 +349,16 @@
   });
 
   $("#pick").addEventListener("click", function () { $("#file").click(); });
+  $("#wallSheetCancel").addEventListener("click", closeWallSheet);
+  $("#wallSheetDel").addEventListener("click", function () {
+    if (sheetWall) deleteWall(sheetWall);
+  });
+  $("#wallSheet").addEventListener("pointerdown", function (ev) {
+    if (ev.target === this) closeWallSheet();
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && $("#wallSheet").classList.contains("on")) closeWallSheet();
+  });
   $("#file").addEventListener("change", function () {
     var f = this.files && this.files[0];
     if (!f) return;

@@ -958,3 +958,12 @@
 - 仅改鼠标逻辑：新增 `heroPointerOn`，`paintHero()` 尊重该状态（键盘焦点不会把整块强行显示）；`setHeroVisible()` 只切 `visibility`，无 CSS、无 DOM 结构、无动画改动。
 - 实机 WebView2（CDP 9222）：初始 `#hero` 和 `#hSub` 均 hidden；移到 Apple Music 磁贴后整块 visible 且显示“点击打开”；移回背景整块 hidden；无异常。
 - 证据：`test-script/shots/hero-hint-off.png`、`hero-hint-on.png`、`hero-hint-off2.png`；回归 `test-script/hero-hint-mouse-check.py`。
+
+## 2026-12-06 当前 手机外观页壁纸长按删除
+- `public/phone-looks.html`：壁纸缩略图支持 520ms 长按，自己的上传图弹底部操作表「删除壁纸/取消」；内置 Aerial 1/2/默认航拍提示不能删。
+- 保留左上角 ✕，点击也打开同一操作表；删除继续走 `POST /r/<token>/api/wall/delete`，删当前壁纸后回落默认航拍。
+- 长按用 pointerdown/pointermove/pointercancel，移动 >9px 取消；长按后抑制一次 click；禁用图片系统长按菜单与文本选择。
+- 遮罩用 pointerdown 关闭，避免长按松手合成 click 把操作表立刻关掉；移除原生 confirm。
+- 测试（无头 Edge 9342，390×844，触摸模拟，隔离 8792 服务）：✕ 开操作表、取消关；长按 1.4s 操作表保持；删除后 walls 7→6、当前壁纸回落 /wall.png；内置图长按只提示。
+- 安装版 8787 的 `public/phone-looks.html` 已同步，触摸模拟长按「我的壁纸 1」操作表保持，取消可关，未删除用户壁纸。
+- 证据：`test-script/shots/phone-wall-longpress.png`、`phone-wall-deleted.png`；回归 `test-script/phone-wall-delete-check.py`；契约 `module_shell_contract.md`。

@@ -13,6 +13,7 @@
 - `tools/launcher.cs`（C# WinForms 启动器，csc 编译成 `AM-TV.exe`）
 - `tools/aerial-window.ps1`（窗口收放兜底脚本，全 ASCII）
 - `public/home.html` 里与窗口收放、进入提示相关的少量代码（`minimizeToDesktop()`、启动提示）
+- `public/phone-looks.html`（手机「外观」页：壁纸选择/上传/长按删除、暗化、屏保设置）
 - `server.js` 的 `/json/minimize`、`/json/aerial/show` 两个路由与 `ctlFast()` 辅助函数
 - 本文档
 
@@ -74,7 +75,7 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - 依赖 `am-web-tv/tools/aerial-window.ps1` 作为控制口不可用时的兜底
 
 ## 6. 修改范围与风险
-改动文件：`tools/launcher.cs`、`public/home.html`（仅两处）、`server.js`（两处路由 + `ctlFast`）、本文档
+改动文件：`tools/launcher.cs`、`public/home.html`（仅两处）、`public/phone-looks.html`（手机外观页）、`server.js`（两处路由 + `ctlFast`）、本文档
 
 风险点：
 1. 控制口 8788 被其它程序占用 → 启动器只记 `control port fail`，页面自动回落 ps1（慢约 1s）
@@ -90,6 +91,14 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 11. 屏保鼠标唤醒：`document` 的 `mousemove` 监听最前面判断 `saverOpen`，真实鼠标移动先 `closeSaver()` + `noteActivity()`，并写 `saverDismissAt` 吞掉唤醒余波，然后 `return`，避免醒来同一帧又把指针吸到磁贴上。键盘唤醒路径不变（`keydown` 里的 `saverOpen` 分支）。
 
 ## 7. 版本记录
+- 2026-12-06 当前（手机壁纸长按删除）
+  - `public/phone-looks.html` 壁纸缩略图支持 520ms 长按：自己的上传图弹出底部操作表「删除壁纸 / 取消」；内置 Aerial 1/2 与默认航拍提示「系统自带壁纸不能删除」。
+  - 原有左上角 ✕ 保留，点击也打开同一操作表；删除继续走已有的 `POST /r/<token>/api/wall/delete`，删当前壁纸后服务端回落默认航拍。
+  - 长按用 `pointerdown/pointermove/pointercancel`，移动超过 9px 取消；长按后抑制一次 click，避免顺带切换壁纸；图片禁用系统长按菜单与文本选择。
+  - 操作表遮罩用 `pointerdown` 关闭（不用 click），避免长按松手产生的合成 click 把刚弹出的操作表立刻关掉；无原生 `confirm()`。
+  - 实测（无头 Edge 9342，390×844，触摸模拟）：长按 1.4s 操作表保持；✕ 打开操作表、取消可关；删除后 `walls` 7→6、当前壁纸回落 `/wall.png`；内置图长按只提示不弹删除。
+  - 安装版 8787 页面已同步；实机触摸模拟长按「我的壁纸 1」操作表保持，取消可关，未删除用户壁纸。
+  - 证据：`test-script/shots/phone-wall-longpress.png`、`phone-wall-deleted.png`；回归脚本 `test-script/phone-wall-delete-check.py`。
 - 2026-12-06 当前（Aerial 屏保鼠标唤醒）
   - 症状：屏保/休眠壁纸铺满时，移动鼠标只让指针在壁纸上走，屏保不退出。
   - `public/home.html` 的 `document mousemove` 最前面加 `saverOpen` 分支：真实鼠标移动立即 `closeSaver()`、`noteActivity()`、记录 `saverDismissAt`，并 `return` 消费这一下；键盘唤醒路径保持原样。
