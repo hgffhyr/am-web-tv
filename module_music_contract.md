@@ -44,7 +44,8 @@
 
 ## 5. 依赖
 - 依赖 `server.js` 的 `/json/home` 取首页货架（§3.1）
-- 依赖 `server.js` 的 `/json/preview?id=` 取音源
+- 依赖 `server.js` 的 `/json/preview?id=` 取音源，返回的 `stream` 指向 `/audio?id=`
+- 依赖 `server.js` 的 `/audio?id=` 流式代理（带 Range，见 §6.32）
 - 依赖 `server.js` 的 `/json/nm/state` 判断登录
 - 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
@@ -308,7 +309,22 @@
 - 实测 1920×1080：搜索「李荣浩」30 行时 `#backBtn` 隐藏（由 home 槽位承担返回）；点第一行进播放页，`#backBtn class="on" / opacity 1 / aria-hidden=false`；点击返回关闭播放页。
 - 版本：`app.js?v=101`；脚本 `test-script/music-search-player-back-check.py`；证据 `test-script/shots/music-search-player-back.png`。
 
+## 6.32 网易云音源播放失败（2026-12-06 补）
+- 症状：搜索「李荣浩」点《恋人》进播放页，封面/歌词正常，底部 toast「音源获取失败」，进度停在 0:00。
+- 根因（两处叠加）：
+  1. 搜索结果一屏 30 张封面还在 `/img` 下载，播放页收层后第一个 `/json/preview` 请求被 Chromium 以 `net::ERR_ABORTED` 打断，`fetch` 直接进 `.catch` 弹「音源获取失败」；
+  2. `/audio` 先 `await r.arrayBuffer()` 把整首 8~15MB 拉完才回写，`<audio>` 已收到 200 头但拿不到字节，`networkState=LOADING / readyState=0`，即使 preview 成功也一直不出声。
+- 修复：
+  - `public/app.js`：`loadAudio()` 抽 `getPreview(id)`；首次 preview 失败后隔 140ms 重试一次，成功才 `go()`，两次都失败才 toast；`previewSeq` 保证快速切歌时旧请求不覆盖新歌。
+  - `server.js` `/audio`：改为 `Readable.fromWeb(r.body).pipe(res)` 边下边发；保留 Range / `content-range` / `content-length`；上游 20s 超时返回 504、非 2xx 返回 502；`req/res close` 时销毁上游流，支持拖动进度。
+- 实测 1920×1080（真实网易云账号）：搜索「李荣浩」→ 受信任鼠标点第一行《恋人》，`audio.currentSrc=/audio?id=2600493765`，`paused=false`，4s 后 `currentTime≈3.56s`、`duration≈275.91s`、`readyState=4`、无 `error`；拖到 120s 后 4s 播到 123.8s。
+- 版本：`app.js`、`server.js`；脚本 `test-script/netease-audio-check.py`；证据 `test-script/shots/netease-audio-playing.png`。
+- 风险/边界：preview 重试只处理一次性浏览器中断，不吞真实错误；无版权/未登录仍按 `p.reason` 原样提示；`/audio` 依赖上游 Range，若上游拒绝 Range 会退化为 200 全量流。
+
 ## 7. 版本记录
+- 2026-12-06 当前（网易云音源播放失败）
+  - `/audio` 从整首 buffer 改为流式透传，Range 可拖动；preview 首次被浏览器 abort 后 140ms 重试
+  - 脚本 `netease-audio-check.py`；证据 `netease-audio-playing.png`
 - 2026-12-06 当前（搜索进入播放页恢复右上角返回键）
   - `searchActive` 只在 `grid` 搜索态才算 inlineSearch；进播放页/详情后恢复独立 `#backBtn`，不再被搜索态永久压掉
   - 版本 `app.js?v=101`；脚本 `music-search-player-back-check.py`；证据 `music-search-player-back.png`

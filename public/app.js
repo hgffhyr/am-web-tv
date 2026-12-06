@@ -1079,11 +1079,20 @@
 
   /* 取音源：stream / preview 现成的直接用，否则问 /json/preview。
      autoplay=false 用于"恢复上次播放"——先把封面歌名摆出来，等用户按播放键再出声 */
+  var previewSeq = 0;
+  function getPreview(id) {
+    return fetch("/json/preview?id=" + encodeURIComponent(id)).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
   function loadAudio(idx, autoplay) {
     var t = queue[idx];
     if (!t) return;
     var a = t.attributes || {};
+    var seq = ++previewSeq;
     function go(src) {
+      if (seq !== previewSeq) return;      // 已经切到别的歌，旧请求别抢
       audio.src = src;
       t.stream = src;
       if (autoplay) audio.play().catch(function () { toast("音源播放失败"); });
@@ -1093,16 +1102,23 @@
     if (a.previewUrl) { go(a.previewUrl); return; }
     if (t.previewUrl) { go(t.previewUrl); return; }   // 上次播放恢复进来的那首，音源直接挂在元素上
     if (!t.id) { audio.removeAttribute("src"); return; }
-    fetch("/json/preview?id=" + encodeURIComponent(t.id))
-      .then(function (r) { return r.json(); })
-      .then(function (p) {
-        if (p.reason) { toast(p.reason); return; }
-        if (!p.stream && !p.previewUrl) { toast("这首没有可用音源"); return; }
-        queue[idx].attributes = Object.assign({}, queue[idx].attributes, p);
-        if (p.durationInMillis) $("#p-t1").textContent = "-" + fmt(p.durationInMillis / 1000);
-        go(p.stream || p.previewUrl);
-      })
-      .catch(function () { toast("音源获取失败"); });
+    /* 搜索结果一屏几十张封面还在下载时，播放页收层会让第一个 preview 请求被浏览器
+       以 ERR_ABORTED 打断（界面表现为「音源获取失败」）。隔 140ms 重试一次，
+       第一次真失败（断网/接口 500）也还有第二次机会。 */
+    getPreview(t.id).catch(function () {
+      return new Promise(function (resolve) { setTimeout(resolve, 140); }).then(function () {
+        return getPreview(t.id);
+      });
+    }).then(function (p) {
+      if (seq !== previewSeq) return;
+      if (p.reason) { toast(p.reason); return; }
+      if (!p.stream && !p.previewUrl) { toast("这首没有可用音源"); return; }
+      queue[idx].attributes = Object.assign({}, queue[idx].attributes, p);
+      if (p.durationInMillis) $("#p-t1").textContent = "-" + fmt(p.durationInMillis / 1000);
+      go(p.stream || p.previewUrl);
+    }).catch(function () {
+      if (seq === previewSeq) toast("音源获取失败");
+    });
   }
 
   /* ---------------- 上次播放（下次进来点「播放中」能接着听） ---------------- */

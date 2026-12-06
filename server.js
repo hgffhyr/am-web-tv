@@ -22,6 +22,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const net = require("net");
+const { Readable } = require("stream");
 const { URL } = require("url");
 const appletv = require("./appletv-source");
 
@@ -1457,7 +1458,18 @@ const server = http.createServer(async (req, res) => {
       if (!url) { res.writeHead(404).end("no source"); return; }
       const headers = { "user-agent": UA, referer: "https://music.163.com/" };
       if (req.headers.range) headers.range = req.headers.range;
-      const r = await fetch(url, { headers });
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 20000);
+      let r;
+      try {
+        r = await fetch(url, { headers, signal: ac.signal });
+      } catch (e) {
+        clearTimeout(timer);
+        res.writeHead(504).end("upstream timeout");
+        return;
+      }
+      clearTimeout(timer);
+      if (!r.ok) { res.writeHead(502).end("upstream " + r.status); return; }
       res.writeHead(r.status, {
         "content-type": r.headers.get("content-type") || "audio/mpeg",
         "accept-ranges": r.headers.get("accept-ranges") || "bytes",
@@ -1465,8 +1477,14 @@ const server = http.createServer(async (req, res) => {
         ...(r.headers.get("content-length") ? { "content-length": r.headers.get("content-length") } : {}),
         "cache-control": "no-store"
       });
-      const buf = Buffer.from(await r.arrayBuffer());
-      res.end(buf);
+      /* 直接边下边发：一首歌 8~15MB，先 arrayBuffer() 会让 <audio> 一直 networkState=LOADING、readyState=0。
+         客户端断开时把上游流一起关掉，避免网易连接泄漏。 */
+      const body = r.body ? Readable.fromWeb(r.body) : Readable.from([]);
+      const close = () => { try { body.destroy(); } catch (e) {} };
+      req.on("close", close);
+      res.on("close", close);
+      body.on("error", () => { try { res.destroy(); } catch (e) {} });
+      body.pipe(res);
       return;
     }
     if (u.pathname === "/json/charts") return json(res, { items: await charts(u.searchParams.get("type") || "albums") });

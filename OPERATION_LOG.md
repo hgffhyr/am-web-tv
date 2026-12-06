@@ -802,3 +802,13 @@
 - `test-script/saver-mouse-wake-check.py`：打开发屏保，断言 `#saver.open` / display block，再派发 `mouseMoved(960,540)`，断言 class 移除 / display none。
 - 自测：`PASS saver mouse wake`。
 - 证据：`test-script/shots/saver-mouse-wake-before.png`、`saver-mouse-wake-after.png`。
+
+## 2026-12-06 当前 修复网易云音源播放失败
+- 用户反馈：搜索「李荣浩」点《恋人》进播放页，封面/歌词正常，底部 toast「音源获取失败」，进度停在 0:00。
+- 复现：CDP 监听 Network，点击搜索结果后 `/json/preview?id=2600493765` 返回 `net::ERR_ABORTED`，`loadAudio()` 直接进 catch；绕过 preview 后 `/audio` 又一直 `networkState=LOADING / readyState=0`。
+- 根因一：搜索结果 30 行封面仍在 `/img` 下载，播放页收层把第一个 preview fetch 打断；根因二：`/audio` 先 `await r.arrayBuffer()` 拉完整首 8~15MB 才回写，媒体元素拿不到首包。
+- `public/app.js`：抽出 `getPreview(id)`；preview 首次失败隔 140ms 重试一次，两次都失败才 toast；新增 `previewSeq`，快速切歌时旧请求不覆盖新歌。
+- `server.js`：`/audio` 改为 `Readable.fromWeb(r.body).pipe(res)` 流式透传，保留 Range / Content-Range / Content-Length；上游 20s 超时 504、非 2xx 502；连接关闭销毁上游流。
+- `test-script/netease-audio-check.py`：真实搜索 + 受信任鼠标点第一行，断言 `audio.currentSrc` 走 `/audio`、`paused=false`、`currentTime>1`、`duration>60`、无媒体错误、无「音源获取失败」。
+- 自测：`netease-audio-check.py` 6 项 PASS（`currentTime≈3.7s`、`duration≈275.9s`、`readyState=4`）；拖动到 120s 后 4s 播到 123.8s；`music-search-player-back-check.py` PASS；`node --check server.js` / `public/app.js` 通过。
+- 证据：`test-script/shots/netease-audio-playing.png`。
