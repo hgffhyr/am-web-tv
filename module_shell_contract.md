@@ -96,6 +96,13 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
   - `#clock` 从 `top:38u + padding:9u 0` 改为 `top:30u + padding:0`，并将 `align-items` 改为 `flex-start`，让时钟、天气、右上状态图标一起顶部对齐；1920×1080 实测 `#clock`/`#time`/`#weather`/`#status` 顶部均为 y=60。
   - 实测：1920×1080 页面 `#hero display=none`；鼠标移到 Apple Music 磁贴后仍为 `none`；截图无红色框内元素。
   - 证据：`test-script/shots/home-topbar-clean.png`；回归脚本 `test-script/home-topbar-check.py`。
+- 2026-12-06 当前（手机壁纸全部可删，至少保留一张）
+  - 壁纸缩略图不再区分内置/上传：Aerial 1~4、默认航拍、我的壁纸都可长按或点左上角 ✕ 打开「删除壁纸 / 取消」操作表。
+  - 上传图仍走物理删除；内置图写入 `data/hidden-walls.json` 隐藏清单，刷新后不再出现在壁纸目录，重装应用前不会自己回来。
+  - `POST /r/<token>/api/wall/delete` 在目录只剩 1 张时返回 400 `至少保留一张壁纸`；手机页 `openWallSheet()`、`deleteWall()` 也先拦截并 toast，长按最后一张不弹操作表。
+  - 删除当前壁纸后接上目录里第一张；只剩一张时保持选中，不再退纯色（至少保留一张）。
+  - 实测（无头 Edge 9342，390×844，触摸模拟，隔离 8792）：5 张内置壁纸连续长按删除到 1 张，每轮操作表松手保持；最后一张长按/✕ 只 toast「至少保留一张壁纸」；直接打删除 API 返回 400；截图 `phone-all-longpress.png`、`phone-all-one-left.png`；脚本 `test-script/phone-wall-all-delete-check.py`。
+  - 安装版 8787 已同步并重启服务；页面有 5 张内置壁纸、5 个删除按钮，长按操作表可开可取消，未删除用户壁纸。
 - 2026-12-06 当前（手机壁纸长按删除）
   - `public/phone-looks.html` 壁纸缩略图支持 520ms 长按：自己的上传图弹出底部操作表「删除壁纸 / 取消」；内置 Aerial 1/2 与默认航拍提示「系统自带壁纸不能删除」。
   - 原有左上角 ✕ 保留，点击也打开同一操作表；删除继续走已有的 `POST /r/<token>/api/wall/delete`，删当前壁纸后服务端回落默认航拍。

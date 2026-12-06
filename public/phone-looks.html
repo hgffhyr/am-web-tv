@@ -199,6 +199,10 @@
   }
 
   function openWallSheet(w) {
+    if ((state.walls || []).length <= 1) {
+      toast("至少保留一张壁纸");
+      return;
+    }
     sheetWall = w;
     $("#wallSheet").classList.add("on");
     $("#wallSheet").setAttribute("aria-hidden", "false");
@@ -211,6 +215,11 @@
   }
 
   function deleteWall(w) {
+    if ((state.walls || []).length <= 1) {
+      closeWallSheet();
+      toast("至少保留一张壁纸");
+      return;
+    }
     closeWallSheet();
     toast("删除中…");
     api("wall/delete", { src: w.src }).then(function (r) {
@@ -227,7 +236,7 @@
     var cur = state.settings.wallSrc;
     var walls = state.walls || [];
     box.innerHTML = "";
-    $("#wallCount").textContent = walls.length ? walls.length + " 张" : "";
+    $("#wallCount").textContent = walls.length + " 张";
     walls.forEach(function (w) {
       var d = document.createElement("div");
       d.className = "wall" + (w.src === cur ? " on" : "");
@@ -261,8 +270,7 @@
           suppressClickUntil = Date.now() + 900;
           suppressClickSrc = w.src;
           try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
-          if (w.own) openWallSheet(w);
-          else toast("系统自带壁纸不能删除");
+          openWallSheet(w);
         }, 520);
       });
       d.addEventListener("pointermove", function (ev) {
@@ -273,18 +281,16 @@
         d.addEventListener(t, clearPress);
       });
       d.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
-      if (w.own) {
-        var del = document.createElement("button");
-        del.type = "button";
-        del.className = "del";
-        del.textContent = "✕";
-        del.setAttribute("aria-label", "删除壁纸");
-        del.addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          openWallSheet(w);
-        });
-        d.appendChild(del);
-      }
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "del";
+      del.textContent = "✕";
+      del.setAttribute("aria-label", "删除壁纸");
+      del.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        openWallSheet(w);
+      });
+      d.appendChild(del);
       box.appendChild(d);
     });
   }

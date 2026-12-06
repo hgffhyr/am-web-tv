@@ -974,3 +974,10 @@
 - `#clock` 改为 `top:30u; padding:0`，与 `#status` 的 `top:30u` 对齐；再设 `align-items:flex-start`，让时钟、天气、右上状态图标一起顶部对齐。1920×1080 实测 clock/time/weather/status 顶部都是 60px。
 - 测试：无头 Edge 1920×1080，`#hero display:none`；鼠标移到磁贴后仍 none；截图 `test-script/shots/home-topbar-clean.png`；脚本 `test-script/home-topbar-check.py`。
 - 安装版 `public/home.html` 已同步。
+
+## 2026-12-06 当前 手机壁纸全部可删，至少保留一张
+- `public/phone-looks.html`：所有壁纸缩略图都显示 ✕，长按任意一张（含内置 Aerial 1~4、默认航拍）都弹「删除壁纸 / 取消」；删除自己的上传图仍是物理删，内置图改为写隐藏清单。
+- `server.js`：新增 `data/hidden-walls.json` 隐藏清单；`wallCatalog()` 过滤隐藏项；`POST /r/<token>/api/wall/delete` 支持内置图，只剩 1 张时返回 400「至少保留一张壁纸」。
+- 手机页 `openWallSheet()`、`deleteWall()` 双重拦截最后一张：长按/✕ 都只 toast，不弹操作表；删除当前壁纸后自动接上剩下第一张，始终保留 1 张。
+- 实测（无头 Edge 9342，390×844，触摸模拟，隔离 8792）：5 张内置壁纸连续长按删除到 1 张，操作表松手保持；最后一张长按/✕ 只 toast；直接 API 删最后一张返回 400。截图 `test-script/shots/phone-all-longpress.png`、`phone-all-one-left.png`；脚本 `test-script/phone-wall-all-delete-check.py`。
+- 安装版 `server.js`、`public/phone-looks.html` 已同步；8787 服务已重启（PID 20212），页面 5 张内置壁纸均有删除按钮，长按操作表可开可取消，未删除用户壁纸。

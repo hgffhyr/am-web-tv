@@ -185,9 +185,18 @@ function ctlFast(cmd) {
 const DATA_DIR = path.join(__dirname, "data");
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+const HIDDEN_WALLS_FILE = path.join(DATA_DIR, "hidden-walls.json");
 const NOW_FILE = path.join(DATA_DIR, "now-playing.json");
 const PHONE_TOKEN_FILE = path.join(DATA_DIR, "phone-token");
 try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
+let HIDDEN_WALLS = [];
+try {
+  const hidden = JSON.parse(fs.readFileSync(HIDDEN_WALLS_FILE, "utf8"));
+  if (Array.isArray(hidden)) HIDDEN_WALLS = Array.from(new Set(hidden.filter(x => typeof x === "string" && x.startsWith("/"))));
+} catch (e) {}
+function saveHiddenWalls() {
+  try { fs.writeFileSync(HIDDEN_WALLS_FILE, JSON.stringify(HIDDEN_WALLS, null, 2), "utf8"); } catch (e) {}
+}
 
 const DEFAULTS = {
   cols: 5, rows: 1, gap: 34, scale: 1,      // 网格：每排 4/5/6、底板 1/2 排、间距、缩放
@@ -247,7 +256,7 @@ function wallCatalog() {
   const out = [];
   const seen = new Set();
   const push = (src, name, own) => {
-    if (!src || seen.has(src)) return;
+    if (!src || seen.has(src) || HIDDEN_WALLS.includes(src)) return;
     seen.add(src);
     out.push({ src, name, own: !!own, video: /\.mp4$/i.test(src) });
   };
@@ -268,6 +277,28 @@ function wallCatalog() {
     }
   } catch (e) {}
   return out;
+}
+
+/** 内置壁纸不能物理删（重装会回来），用隐藏清单让它从目录消失 */
+function isBuiltinWallSrc(src) {
+  if (src === "/wall.png") return true;
+  if (!/^\/walls\/[^/]+$/.test(src)) return false;
+  try {
+    const f = decodeURIComponent(src.slice(7));
+    return !!f && f !== "." && f !== ".." && !/[\\/]/.test(f);
+  } catch (e) { return false; }
+}
+
+/** 当前壁纸被删后，优先接上目录里第一张；一张不剩就退纯色，避免 404 黑屏 */
+function chooseFallbackWall() {
+  const left = wallCatalog();
+  if (left.length) {
+    SETTINGS.wallSrc = left[0].src;
+    SETTINGS.wallMode = left[0].video ? "video" : "jpg";
+  } else {
+    SETTINGS.wallSrc = "";
+    SETTINGS.wallMode = "color";
+  }
 }
 
 /* ---- 手机页 token：8 位，去掉了 0/o/1/l/i 这些容易看错的字符 ---- */
@@ -1846,19 +1877,39 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    /* ---- 手机删掉自己传上来的壁纸（内置的 /walls 与 /wall.png 不给删） ---- */
+    /* ---- 手机删除任意壁纸：上传的物理删，内置的写入隐藏清单 ---- */
     if (u.pathname === PHONE_PREFIX + "/api/wall/delete" && req.method === "POST") {
       const body = await readBody(req);
       const src = String((body && body.src) || u.searchParams.get("src") || "");
-      const file = src.replace(/^\/u\//, "");
-      if (!src.startsWith("/u/") || !/^[a-f0-9]{12}\.(jpe?g|png|webp|mp4)$/i.test(file)) {
-        return json(res, { ok: false, error: "只能删自己上传的壁纸" }, 400);
+      const wallsNow = wallCatalog();
+      if (!wallsNow.some(w => w.src === src)) {
+        return json(res, { ok: false, error: "壁纸不存在" }, 404);
       }
-      try { fs.unlinkSync(path.join(UPLOAD_DIR, file)); }
-      catch (e) { if (e.code !== "ENOENT") return json(res, { ok: false, error: String(e.message || e) }, 500); }
-      /* 删的正是当前在用那张：退回默认航拍，别留一个 404 的黑底 */
+      if (wallsNow.length <= 1) {
+        return json(res, { ok: false, error: "至少保留一张壁纸" }, 400);
+      }
+      if (src.startsWith("/u/")) {
+        const file = src.replace(/^\/u\//, "");
+        if (!/^[a-f0-9]{12}\.(jpe?g|png|webp|mp4)$/i.test(file)) {
+          return json(res, { ok: false, error: "壁纸地址不对" }, 400);
+        }
+        try { fs.unlinkSync(path.join(UPLOAD_DIR, file)); }
+        catch (e) { if (e.code !== "ENOENT") return json(res, { ok: false, error: String(e.message || e) }, 500); }
+        if (HIDDEN_WALLS.includes(src)) {
+          HIDDEN_WALLS = HIDDEN_WALLS.filter(x => x !== src);
+          saveHiddenWalls();
+        }
+      } else if (isBuiltinWallSrc(src)) {
+        if (!HIDDEN_WALLS.includes(src)) {
+          HIDDEN_WALLS.push(src);
+          saveHiddenWalls();
+        }
+      } else {
+        return json(res, { ok: false, error: "壁纸地址不对" }, 400);
+      }
+      /* 删的正是当前在用那张：接上剩下的第一张，全部删光就退纯色 */
       if (SETTINGS.wallSrc === src) {
-        Object.assign(SETTINGS, { wallMode: "builtin", wallSrc: "/wall.png" });
+        chooseFallbackWall();
         saveSettings();
       }
       broadcast();
