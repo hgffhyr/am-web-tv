@@ -25,6 +25,7 @@ const net = require("net");
 const { Readable } = require("stream");
 const { URL } = require("url");
 const appletv = require("./appletv-source");
+const appleUserApi = require("./apple-music-user-api");
 
 const PORT = Number(process.env.AM_PORT || 8787);
 let TOKEN = process.env.AM_TOKEN || "";            // 官方 API 的 Developer Token
@@ -1425,6 +1426,15 @@ const server = http.createServer(async (req, res) => {
 
     /* ---- Apple TV 应用：keke1 真实片源（目录 / 详情 / m3u8 与分片转发） ---- */
     if (await appletv.handleAppletv(u, req, res)) return;
+
+    /* ---- MusicKit 用户会话：Developer Token + Music-User-Token 代理 ---- */
+    if (u.pathname.startsWith("/json/apple/")) {
+      return appleUserApi.handle(req, res, u, {
+        token: TOKEN,
+        storefront: SF,
+        sessions: authSessions
+      });
+    }
 
     /* ---- 登录（电视扫码 / 电视直接授权） ---- */
     if (u.pathname === "/json/auth/state") {

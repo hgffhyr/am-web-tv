@@ -987,3 +987,12 @@
 - 桌面副本更新为 `C:\Users\24368\Desktop\Aerial TV 安装包.exe`，与 build 产物哈希一致。
 - 静默安装到临时目录验证退出码 0；安装后 `server.js`、`public/phone-looks.html` 与源码哈希一致。
 - 未把 `build/` 产物提交 Git；安装器仍未签名，首次运行可能触发 SmartScreen。
+
+## 2026-12-07 10:30 MusicKit 用户会话 API
+- 从 `main` 0608a2e 拉出 `feature/musickit-api`；未改 main。
+- 新增 `apple-music-user-api.js`：把现有扫码会话 `authSessions` 的 `Music-User-Token` 接到 Apple Music API；同时支持 HttpOnly cookie 会话。
+- 新增 `/json/apple/*`：status/config/session、me、search、charts、album、playlist、library、recent、recommendations；目录接口可匿名，个人资料库必须登录。
+- `server.js` 只加 1 个 require 和 1 个路由挂载；现有 `/json/auth` 扫码流程、播放器 UI 未改。
+- 新增 `public/apple-api.js` 浏览器客户端；新增 `module_musickit_api_contract.md`。
+- 本地 mock Apple API 验证：cookie 创建/查询/删除、`me`、`library`、`search`、`?k=` 扫码会话均通过；CORS 同源 LAN 与白名单校验通过。
+- 真实 Apple API 仍需 Apple Developer 的 MusicKit 私钥/Developer Token 和 Apple Music 订阅；无 token 时 API 返回 503，不能绕过 Apple 登录。
