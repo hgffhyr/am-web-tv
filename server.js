@@ -1158,9 +1158,19 @@ async function nmLibrary() {
   const uid = await nmSelf();
   if (NM_MODE === "friend") {
     const fr = await nmFriendSongs();
+    /* 朋友模式的专辑只从 musicapi 歌单里归纳，不读取朋友原有收藏专辑 */
+    const seen = new Set();
+    const albums = [];
+    fr.cards.forEach(s => {
+      const a = s.attributes || {};
+      const alId = a.albumId;
+      if (!alId || seen.has(alId)) return;
+      seen.add(alId);
+      albums.push({ id: "al:" + alId, name: a.albumName || a.name, sub: a.artistName, art: artOf2(a) });
+    });
     return {
       loggedIn: true, mode: "friend", uid, playlistId: fr.pid, playlistName: NM_FRIEND_PLAYLIST_NAME,
-      playlists: [], albums: [], albumNote: "", artists: [], liked: fr.cards, likedIds: fr.likedIds
+      playlists: [], albums, albumNote: albums.length ? "来自喜欢的歌" : "", artists: [], liked: fr.cards, likedIds: fr.likedIds
     };
   }
   const [likes, alSub, arSub] = await Promise.all([

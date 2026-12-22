@@ -1016,3 +1016,8 @@
 - 前端：`public/app.js` 门禁与账号弹窗二维码下加自己/朋友账号选项，账号面板已登录可切换模式；喜欢缓存键隔离 `am_likes_self`/`am_likes_friend`；`public/index.html`、`public/style.css` 仅加模式控件；`app.js?v=114 → 115`。
 - 自测：模拟上游后端 20/20 PASS；无头 Edge 浏览器端到端 11/11 PASS。未改原有动画/交互。
 - 文档：同步 `module_music_contract.md` §3.1/§3.2/§5 与版本记录、`README.md` 登录态说明。
+
+## 2026-12-22 修 bug：朋友模式资料库「专辑」识别不出来
+- 现象：朋友账号点喜欢后，资料库「歌曲」有歌，但默认「专辑」分类为空（`/json/nm/library` 朋友分支 `albums: []`）。
+- 修法（`server.js` 仅朋友分支）：`nmLibrary()` 从 `musicapi` 歌单的 `fr.cards` 取每首歌 `attributes.albumId`，去重归纳为 `albums`，`albumNote:"来自喜欢的歌"`；仍不读取朋友原有收藏专辑/艺人。未改任何 CSS/动画/交互。
+- 实测（新电脑正式服务 8787，朋友账号 1 首喜欢「嗜好」）：`/json/nm/library` 返回 `albums:[{id:"al:81762080",name:"嗜好",sub:"颜人中",...}], albumNote:"来自喜欢的歌"`；`/json/album?id=al:81762080` 返回专辑名「嗜好」、2 首曲目。
