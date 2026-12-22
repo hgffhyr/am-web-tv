@@ -1068,6 +1068,11 @@
 
 ## 2026-12-22 流动歌曲墙中间行改为向左移动
 - 需求：三行里中间那行改成往左流动。
-- 实现：enderFlow() 给 low-r1 加 low-rev 并交换该行的 primary/ghost DOM 顺序（primary 在左起步、ghost 在右补位）；style.css 新增 .flow-row.flow-rev{animation-name:flowDriftLeft} 和   → -50% 关键帧。第一、三行继续向右。
-- 自测：
-ode --check public/app.js 通过；其余布局、动画速度、悬停/点击逻辑不变。
+- 实现：renderFlow() 给 flow-r1 加 flow-rev 并交换该行的 primary/ghost DOM 顺序（primary 在左起步、ghost 在右补位）；style.css 新增 .flow-row.flow-rev{animation-name:flowDriftLeft} 和 0 → -50% 关键帧。第一、三行继续向右。
+- 自测：node --check public/app.js 通过；其余布局、动画速度、悬停/点击逻辑不变。
+
+## 2026-12-22 资料库删除专辑功能
+- 需求：资料库 → 专辑支持删除专辑，沿用现有样式/动画。
+- 服务端：server.js 新增 nmUnlikeIds()、nmRemoveAlbum() 与 /json/nm/album/remove；friend 模式取消该专辑歌曲红心后从 musicapi 移除，self 模式已收藏专辑走 /album/sub?t=0，否则取消该专辑喜欢歌曲红心；成功后清 cache。
+- 前端：专辑卡悬停/聚焦出现右上角玻璃 ✕ 按钮；点击、右键长按 600ms、键盘 Delete 弹确认框「从资料库删除这张专辑？」→「删除专辑」；确认后调用接口并从本地资料库移除、toast 提示、再 loadLibrary(true) 对账；底部提示专辑内容区为「Delete 删除专辑 · Esc 返回上一级」。
+- 自测：node --check 通过；真实账号 song 215382（专辑 21774）→ 资料库 1 专辑/1 喜欢 → /json/nm/album/remove?id=21774 返回 {ok:true,action:"friend",count:1} → 资料库 0 专辑/0 喜欢、musicapi 0 首；真实 Edge 窗口验证悬停按钮、确认框、删除后 0 项、toast、资料库保持打开；测试数据已清理，资料库恢复为空。

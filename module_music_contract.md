@@ -46,13 +46,14 @@
 | GET | `/json/nm/like` | `id`, `like=1\|0` | self：只调 `/like`；friend：`/playlist/tracks` 增删 + `/like` 红心，任一步失败回滚并返回 `{ok:false,error}` |
 | GET | `/json/nm/library` | — | self：原收藏/红心逻辑，`playlists:[]`；friend：`liked/likedIds` 只取 musicapi 歌单（新加在前），`albums` 从 musicapi 歌单歌曲的 `albumId` 去重归纳（`albumNote:"来自喜欢的歌"`），`artists/playlists` 为空，附 `playlistId/playlistName` |
 | GET | `/json/nm/liked` | — | self：`/likelist`；friend：musicapi 歌单曲目与 id |
+| GET | `/json/nm/album/remove` | `id`（纯数字专辑 id，可带 `al:` 前缀） | `{ok, action:"friend"\|"unlike"\|"uncollect", count?}`；friend：从 musicapi 移除该专辑全部歌曲并取消红心（取消红心失败回滚，歌单删除失败补回红心）；self：已收藏专辑走 `/album/sub?t=0` 取消收藏，收藏为空时「来自喜欢的歌」的专辑取消该专辑喜欢歌曲的红心。成功后清空 `cache` |
 | GET | `/json/nm/logout` | — | 清 cookie，模式重置为 `self`（保留 `.nm-mode` 记住的 friendUid/friendPid 供重登复用） |
 
 - 持久化：`.nm-mode` 保存 `{mode,friendUid,friendPid}`；旧版纯文本 `self/friend` 兼容读取。重登只复用应用自己创建并记住的那个 `musicapi`，朋友账号原有同名歌单不会被当作隔离歌单（首次进入一定新建，保证初始为空）。
 - 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库「歌曲」只从 `musicapi` 取数据，「专辑」从 `musicapi` 歌单歌曲的 `albumId` 去重归纳。
 - 前端：门禁 `#gate` 二维码下方与账号弹窗二维码下方都有「自己账号 / 朋友账号」切换（`modeDesc()` 文案说明）；门禁支持 ← → / Enter 切换；账号弹窗已登录时可切换模式并自动刷新页面。
 - 本地喜欢缓存完全隔离：`localStorage` 使用 `am_likes_self` / `am_likes_friend`（self 首次兼容读取旧 `am_likes`）。
-- 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`。
+- 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/album/sub`、`/artist/sublist`。
 
 ## 4. 页面内变量（`app.js` 作用域内，外部不要直接依赖）
 - `queue`：当前播放队列 `[{id, attributes, previewUrl?, stream?}]`
@@ -68,7 +69,7 @@
 - 依赖 `server.js` 的 `/json/nm/mode` 切换/记住自己或朋友账号模式
 - 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态与模式变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
-- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/playlist/detail`、`/personalized/newsong`、`/top/song`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/playlist/detail`、`/personalized/newsong`、`/top/song`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/album/sub`、`/artist/sublist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -874,8 +875,15 @@
   - 自测：静态规则核对 .flow-wall::after 已无残留；页面加载后 #flow-wall 不再有边缘渐变层，悬停任意行时四边无暗带。
 
 - 2026-12-22（中间行改为向左流动）
-  - 需求：流动歌曲墙三行中，中间那行（第 2 行 low-r1）改成往左移动。
-  - 实现（public/app.js）：enderFlow() 对  === 1 的行加 low-rev 类，并把该行 DOM 段序改为 primary 在前、ghost 在后（保证   → -50% 向左动画起始时屏幕内可见的是已预热的 primary，镜像 ghost 在右侧补位）；其余两行仍为 ghost + primary、-50% → 0 向右。uildRows() 保持 primary 在前、ghost 在后的焦点/悬停映射，镜像卡滚入后仍可正常悬停点击。
+  - 需求：流动歌曲墙三行中，中间那行（第 2 行 flow-r1）改成往左移动。
+  - 实现（public/app.js）：renderFlow() 对 idx === 1 的行加 flow-rev 类，并把该行 DOM 段序改为 primary 在前、ghost 在后（保证 0 → -50% 向左动画起始时屏幕内可见的是已预热的 primary，镜像 ghost 在右侧补位）；其余两行仍为 ghost + primary、-50% → 0 向右。buildRows() 保持 primary 在前、ghost 在后的焦点/悬停映射，镜像卡滚入后仍可正常悬停点击。
   - 实现（public/style.css）：新增 .flow-row.flow-rev{animation-name:flowDriftLeft} 与 @keyframes flowDriftLeft{from{translate3d(0,0,0)}to{translate3d(-50%,0,0)}}；速度、行高、圆角、悬停白环和投影均未改。
-  - 自测：
-ode --check public/app.js 通过；三行 nimation-name 为 Right / Left / Right，方向与首帧可见段一致。
+  - 自测：node --check public/app.js 通过；三行 animation-name 为 Right / Left / Right，方向与首帧可见段一致。
+
+- 2026-12-22（资料库支持删除专辑）
+  - 需求：资料库 → 专辑中增加删除专辑功能，保留原有样式、动画与交互逻辑，只做最小增量。
+  - 服务端（server.js）：新增 nmUnlikeIds()、nmRemoveAlbum() 与路由 GET /json/nm/album/remove?id=；friend 模式先取消该专辑歌曲红心（失败回滚已取消项）再从 musicapi 歌单删除（删除失败补回红心）；self 模式已收藏专辑走 /album/sub?t=0 取消收藏，否则对「来自喜欢的歌」归纳出的专辑取消该专辑喜欢歌曲红心；成功后 cache.clear()。
+  - 前端（public/app.js）：通用确认层 CARD_CONFIRM 扩展 kind/action/labels 并新增 showCardConfirm(cfg)；专辑卡悬停/聚焦显示右上角删除按钮 .ldel，点击、右键长按 600ms、键盘 Delete/Del 均弹出确认框（说明与按钮「保留 / 删除专辑」）；确认后调用删除接口，成功先从 LIB.data.albums 移除并调整 LIB.r/LIB.c、清 contentSig 并 renderLibrary()，toast 提示后 loadLibrary(true) 云端回对。
+  - 样式（public/style.css）：#library .lcard .a 增加 position:relative；新增 .ldel 玻璃圆形按钮（36×36，opacity 0→1 on focus/hover，悬停变红）。
+  - 依赖接口：新增上游 /album/sub；在 §3.2 登记 /json/nm/album/remove，§5 依赖同步补齐。
+  - 自测：node --check public/app.js / server.js 通过；真实账号添加歌曲 215382（专辑「黑色彩虹」21774）→ 资料库 albums=1/liked=1 → 删除接口返回 {ok:true,action:"friend",count:1} → albums=0/liked=0、musicapi 歌单 0 首；真实 Edge 窗口验证悬停出 ✕、点击出确认框、确认后卡片 0 项、toast「已从资料库删除专辑」、资料库保持打开。
