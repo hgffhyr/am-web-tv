@@ -34,7 +34,7 @@
 - 融合规则：取 `/personalized?limit=8` 的推荐歌单（失败用 `/top/playlist?order=hot&limit=8` 兜底），并行取每个歌单 `/playlist/detail` 的前 12 首，按轮询交错（各歌单第 1 首 → 各歌单第 2 首……）合并、按歌曲 id 去重，上限 72 首；少于 24 首时用 `/personalized/newsong`、`/top/song` 补齐。
 - 可用性门槛：**`flow.items.length >= 8`**；不足时返回 `error`，不把半成品按成功缓存，并优先回退 10 分钟内的上次成功结果。
 - 缓存：组合结果 20s；`/personalized` 5 分钟、`/playlist/detail` 10 分钟、补歌接口 2 分钟；登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
-- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 15.5 / 14.25 / 15 px/s，为原 31 / 28.5 / 30 px/s 的一半，负偏移错位；**第一、三行向右 `-50%→0`，中间行反向向左 `0→-50%`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
+- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 15.5 / 14.25 / 15 px/s，为原 31 / 28.5 / 30 px/s 的一半，负偏移错位；**三行统一向右 `-50%→0`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27）。
 - 进入等待门（2026-12-22 补）：`paintHome()` 调 `waitFlowCovers(12000)` 等 `.flow-seg-primary img` 全部 `load` 且 `decode()` 完成；单张 `error` 重挂 `src` 重试一次，排队中的 `complete=true / naturalWidth=0` 最多给 5s 兜底；全部就绪后 `notifyHomeReady()` 隐藏 `#loading` 并在两帧 rAF 后向父页发 `am-ready`（外壳另有 15s 兜底，见 `module_shell_contract.md` §3.5）。primary 封面统一 `fetchpriority="high"`；`primeCoverImg()` 跳过 `.flow-mode`、`primeFlowImg()` 不重挂 `src`，避免打断/取消在途封面。`boot()` 把 `restoreLast()/syncFlowNow()` 延后到 `homeCoverReady.then(...)` 之后，防止恢复上次播放的播放页大图/歌词请求抢占并取消主页封面；镜像段仍 900ms 后复用同 URL 缓存补齐。
 - 首页数据缓存（2026-12-22 补）：`localStorage["am_home_cache_v1"]` 存上次成功的首页数据（TTL 7 天，要求 `flow.items.length >= 8`）；`loadHomeStable()` cache-first，命中即 `paintHome(cached)` 走等待门，同时后台最多重试 2 次刷新写回缓存、不重绘当前墙；无缓存仍走原 3 次重试 + 每 4s 后台补拉。
@@ -453,7 +453,7 @@
 - 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
 
 ## 6.42 资料库只保留歌曲栏 + 大封面网格（2026-12-22 回退到 4855ddc 后重做）
-- 基线：`git reset --hard 4855ddc`（回退 74f5bc0 的专辑删除功能和 d502744 的资料库流动墙）；首页仍保持 4855ddc 的流动歌曲墙（三行速度 [15.5, 14.25, 15] px/s，中间行向左）。
+- 基线：`git reset --hard 4855ddc`（回退 74f5bc0 的专辑删除功能和 d502744 的资料库流动墙）；首页仍保持 4855ddc 的流动歌曲墙（三行速度 [15.5, 14.25, 15] px/s；中间行已按 §6.44 改为与其余两行同向右流动）。
 - 分类：`LIB.cats` 只保留 `[{k:"songs", t:"歌曲"}]`，删除「专辑」分类及所有专辑删除相关前端逻辑（`openAlbumConfirm` / `deleteAlbumFromLibrary` / `ALBUM_DELETING` / `.ldel` 按钮 / 右键长按 / Delete 键 / 确认框 kind、action、labels 扩展）。
 - 服务端（`server.js`）：移除 `nmUnlikeIds()`、`nmRemoveAlbum()` 与 `/json/nm/album/remove` 路由（返回 404）；`/json/nm/library` 的 `liked/likedIds` 数据链路不变。
 - 歌曲展示（`public/app.js`）：`LIB.items` 的歌曲项补上 `id/name/sub/art`（`sub` 为艺人，`art` 取 `artOf(attributes)`）；`libIsList()` 恒为 false，歌曲改走原专辑栏同款 `.lgrid > .lcard` 大封面网格（5 列、封面 `proxy(art, 480)`、下方显示歌名 + 艺人）。`libActivate()` 点击/Enter 从该首开始播放喜欢队列；`libHoverAt()` / FSM `music.lib.content` 按 5 列网格映射 `LIB.r/LIB.c` 与 `i<idx>`；`syncHint()` 资料库只显示「Esc 返回上一级」。
@@ -477,7 +477,19 @@
 - 自测（无头 Edge 1920×1080，临时服务 8797）：全新 profile 冷启动 `ready ms=655 / primOk=72`，稍后镜像段 72/72；热缓存 `ready ms=461 / primOk=72`，稍后镜像段 72/72；加载中回桌面再进 `ms=264 / vis=true / primOk=72`；已就绪再进 `ms=32`；临时服务 8799 重启后 `/img` 命中磁盘缓存 `x-img-cache=disk`（200 / 22633 字节 JPEG）；`node --check public/app.js server.js` 通过。
 - 风险/边界：`waitFlowCovers` 只等首屏可见的 primary 段，屏幕外镜像段继续 900ms 后复用同一 URL 缓存补；外层 12s、外壳 15s 兜底，坏图/网络极慢时最多等待兜底时间；首页缓存刷新只在后台写 `localStorage`，本次启动已画的墙不重绘；清站点数据或换 profile 后首次仍需回源，之后命中 `/img` 磁盘缓存。
 
+## 6.44 首页流动歌曲墙三行统一向右（2026-12-22 补）
+- 需求：首页三行封面都往右边走，保持现有速度（15.5 / 14.25 / 15 px/s，为原速度的一半）。
+- 实现（`public/app.js`）：`renderFlow()` 移除 `rev = (r === 1)` 与 `flow-rev` 分支，三行统一采用「ghost 在左 + primary 在右」段序和 `-50% → 0` 向右动画；行首错位 `shifts = [12, -96, -48]`、各行时长 `segW / speeds[r]` 均未改。
+- 实现（`public/style.css`）：删除 `.flow-row.flow-rev{animation-name:flowDriftLeft}` 与 `@keyframes flowDriftLeft`，三行共用 `.flow-row` 的 `flowDriftRight`；行高、圆角、间距、悬停白环/缩放/投影、`prefers-reduced-motion` 关闭流动均保持不变。
+- 资源版本（`public/index.html`）：`style.css?v=84 → 85`、`app.js?v=124 → 125`。
+- 自测：`node --check public/app.js` 通过；无头 Chromium 1920×1080 实测三行 `animation-name` 均为 `flowDriftRight`、无 `flow-rev` 节点，`animation-duration` 为 `489.3s / 532.2s / 505.6s`（对应 15.5 / 14.25 / 15 px/s），0.9s 内三行 `left` 位移 `+13.95 / +12.83 / +13.50px` 均为向右。
+- 风险/边界：仅影响首页流动歌曲墙的方向；点击/悬停映射仍按 `buildRows()` 的 primary 在前顺序，与镜像段 DOM 顺序无关，保持正常。
+
 ## 7. 版本记录
+- 2026-12-22 当前（首页流动歌曲墙三行统一向右，速度不变）
+  - `public/app.js`：`renderFlow()` 去掉中间行 `flow-rev` 反向分支，三行均 ghost + primary、`-50% → 0` 向右；`speeds=[15.5,14.25,15]` 与错位不变
+  - `public/style.css`：移除 `.flow-row.flow-rev` 与 `@keyframes flowDriftLeft`；`public/index.html` `style.css?v=84 → 85`、`app.js?v=124 → 125`
+  - 自测：`node --check public/app.js` 通过；三行动画名均为 `flowDriftRight`、无 `.flow-rev`
 - 2026-12-22 当前（主页等封面全部就绪再进入；首页数据 + `/img` 两级封面缓存）
   - `public/app.js`：新增 `waitCoverReady()/waitFlowCovers()/notifyHomeReady()` 与 `am_home_cache_v1` 首页缓存（cache-first、7 天 TTL、后台刷新写缓存）；`paintHome()` 等封面 ready 后发 `am-ready`；`boot()` 延后 `restoreLast()/syncFlowNow()`；primary 全 high、`primeCoverImg` 跳过 flow、`primeFlowImg` 不重挂 src；`flowCardHTML` 调整见 §6.43
   - `server.js`：`/img` 内存 LRU + `data/img-cache` 磁盘两级缓存、并发合并、30 天 immutable、`x-img-cache` 调试头

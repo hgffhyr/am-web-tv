@@ -1101,3 +1101,11 @@
   - 契约：module_music_contract.md §2/§3.1/§5/§6.43/§7、module_shell_contract.md §3.5/§7 同步更新。
   - 自测（无头 Edge 1920×1080，临时服务 8797）：全新 profile 冷启动 ready ms=655/primOk=72，镜像段稍后 72/72；热缓存 ready ms=461/primOk=72，镜像段稍后 72/72；加载中回桌面再进 ms=264/vis=true/primOk=72；已就绪再进 ms=32；临时服务 8799 重启后 /img 命中 x-img-cache=disk（200/22633 字节 JPEG）；node --check public/app.js server.js 通过。
   - 风险/边界：等待门只等首屏可见 primary 段，屏幕外镜像段继续 900ms 后复用缓存；12s 内层与 15s 外壳兜底；清站点数据或换 profile 后首次回源。
+
+- 2026-12-22（首页流动歌曲墙三行统一向右，速度不变）
+  - 需求：在云端仓库修改，首页三行封面都往右边走，保持现在的速度，完成后提交到云端。
+  - 代码（public/app.js）：renderFlow() 移除中间行 rev/flow-rev 分支，三行统一 ghost + primary 段序、-50% → 0 向右流动；speeds [15.5, 14.25, 15] px/s、shifts [12, -96, -48]、时长公式和封面加载逻辑均不改。
+  - 样式（public/style.css）：删除 .flow-row.flow-rev 与 @keyframes flowDriftLeft，三行共用 flowDriftRight；其余悬停、缩放、白环、投影与 prefers-reduced-motion 规则不变。
+  - 资源版本（public/index.html）：style.css?v=84 → 85、app.js?v=124 → 125。
+  - 契约：module_music_contract.md §3.1/§6.42/§6.44/§7 同步更新。
+  - 自测：node --check public/app.js 通过；无头 Chromium 1920×1080 实测三行 animation-name 均为 flowDriftRight、无 flow-rev 节点，animation-duration 为 489.3s / 532.2s / 505.6s（对应 15.5 / 14.25 / 15 px/s），0.9s 内三行 left 位移 +13.95 / +12.83 / +13.50px 均为向右。

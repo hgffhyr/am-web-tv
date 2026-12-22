@@ -579,16 +579,11 @@
       var primary = "", ghost = "";
       ids.forEach(function (gi, k) { primary += flowCardHTML(items[gi], gi, r, k, false); });
       ids.forEach(function (gi, k) { ghost += flowCardHTML(items[gi], gi, r, ids.length + k, true); });
-      /* 第一、三行向右（轨道 -50% → 0，ghost 在左、primary 在右起步），
-         中间行反向向左（轨道 0 → -50%，primary 在左起步、ghost 在右补位）；
-         两种方向都从 primary 开始可见，首屏只抢可见的 72 张，镜像段 900ms 后复用缓存。 */
-      var rev = (r === 1);
-      var segs = rev
-        ? '<div class="flow-seg flow-seg-primary">' + primary + '</div>' +
-          '<div class="flow-seg flow-seg-ghost" aria-hidden="true">' + ghost + '</div>'
-        : '<div class="flow-seg flow-seg-ghost" aria-hidden="true">' + ghost + '</div>' +
-          '<div class="flow-seg flow-seg-primary">' + primary + '</div>';
-      html += '<div class="flow-row flow-r' + r + (rev ? ' flow-rev' : '') + '" style="margin-left:' + shifts[r] + 'px;animation-duration:' + dur + '">' +
+      /* 三行统一向右（轨道 -50% → 0，ghost 在左、primary 在右起步）；
+         都从 primary 开始可见，首屏只抢可见的 72 张，镜像段 900ms 后复用缓存。 */
+      var segs = '<div class="flow-seg flow-seg-ghost" aria-hidden="true">' + ghost + '</div>' +
+        '<div class="flow-seg flow-seg-primary">' + primary + '</div>';
+      html += '<div class="flow-row flow-r' + r + '" style="margin-left:' + shifts[r] + 'px;animation-duration:' + dur + '">' +
         segs + '</div>';
     }
     html += '</div>';
