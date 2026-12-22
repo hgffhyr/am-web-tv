@@ -837,6 +837,38 @@ const NM_COOKIE_FILE = path.join(__dirname, ".nm-cookie");
 let NM_COOKIE = "";
 try { if (fs.existsSync(NM_COOKIE_FILE)) NM_COOKIE = fs.readFileSync(NM_COOKIE_FILE, "utf8").trim(); } catch (e) {}
 
+/* 账号模式：self = 自己账号（正常资料库）；friend = 朋友账号（资料库/歌单不同步，
+   喜欢只写入朋友账号下名为 musicapi 的专属歌单，持久化在 .nm-mode）
+   .nm-mode 保存 { mode, friendUid, friendPid }：记住我们创建的那个 musicapi，
+   重登复用；朋友账号原有同名歌单不会被误当成隔离歌单。 */
+const NM_MODE_FILE = path.join(__dirname, ".nm-mode");
+const NM_FRIEND_PLAYLIST_NAME = "musicapi";
+let NM_MODE = "self";
+let NM_FRIEND_UID = 0;
+let NM_FRIEND_SAVED_PID = "";
+try {
+  if (fs.existsSync(NM_MODE_FILE)) {
+    const raw = fs.readFileSync(NM_MODE_FILE, "utf8").trim();
+    if (raw === "self" || raw === "friend") {
+      NM_MODE = raw;
+    } else if (raw) {
+      const st = JSON.parse(raw);
+      if (st && (st.mode === "self" || st.mode === "friend")) NM_MODE = st.mode;
+      if (st && st.friendUid) NM_FRIEND_UID = Number(st.friendUid) || 0;
+      if (st && st.friendPid) NM_FRIEND_SAVED_PID = String(st.friendPid);
+    }
+  }
+} catch (e) {}
+function persistNmState() {
+  try {
+    fs.writeFileSync(NM_MODE_FILE, JSON.stringify({ mode: NM_MODE, friendUid: NM_FRIEND_UID, friendPid: NM_FRIEND_SAVED_PID }), "utf8");
+  } catch (e) {}
+}
+function saveNmMode(mode) {
+  NM_MODE = mode === "friend" ? "friend" : "self";
+  persistNmState();
+}
+
 /* 网易返回的 cookie 里混着 Set-Cookie 属性，得只留 name=value，否则请求被判风控 */
 function cleanCookie(raw) {
   const out = new Map();
@@ -920,11 +952,10 @@ function nmSongCard(s0, i) {
   };
 }
 
-/* 首页：推荐歌单 / 我的歌单（新歌速递、每日推荐、官方榜单已下线）
+/* 首页：推荐歌单（新歌速递、每日推荐、官方榜单、我的歌单已下线）
    1) 组合结果短缓存 20s，重复进入/并发请求不再重复打网易云；
-   2) 首次构建时账号与公共货架并行，只有「我的歌单」依赖 uid；
-   3) 任一货架失败不清空整页，保留其他货架，并用热歌榜兜底推荐；
-   4) 失败时回退到上一次成功结果，避免启动瞬间接口没就绪把主页刷成空白。 */
+   2) 任一货架失败不清空整页，推荐接口失败时用热歌榜兜底；
+   3) 失败时回退到上一次成功结果，避免启动瞬间接口没就绪把主页刷成空白。 */
 const NM_HOME_TTL = 20 * 1000;
 let nmHomeCache = null;       // { at, data }
 let nmHomeLastGood = null;
@@ -932,25 +963,13 @@ let nmHomeLastGoodAt = 0;
 let nmHomeInflight = null;
 
 async function buildNmHome() {
-  const uidP = NM_COOKIE ? nmSelf().catch(() => 0) : Promise.resolve(0);
-  const jobs = [
-    nm("/personalized", { limit: 12 })
-  ];
-  const [recS, uidS] = await Promise.allSettled([...jobs, uidP]);
+  const recS = await Promise.allSettled([nm("/personalized", { limit: 12 })]);
   const val = r => (r.status === "fulfilled" ? (r.value || {}) : {});
-  const uid = val(uidS) || 0;
-  const rec = val(recS);
-  const names = ["personalized"];
-  const fails = [recS]
-    .map((r, i) => r.status === "rejected" ? names[i] + ": " + String(r.reason && r.reason.message || r.reason) : "")
-    .filter(Boolean);
+  const rec = val(recS[0]);
+  const fails = recS[0].status === "rejected"
+    ? ["personalized: " + String(recS[0].reason && recS[0].reason.message || recS[0].reason)]
+    : [];
   let failed = fails.length;
-
-  let mine = {};
-  if (uid) {
-    try { mine = await nm("/user/playlist", { uid, limit: 12 }); }
-    catch (e) { failed++; fails.push("mine: " + String(e.message || e)); }
-  }
 
   let recItems = (rec.result || []).map(p => nmCard("pl:" + p.id, p.name, "", p.picUrl, (p.playCount ? Math.round(p.playCount / 10000) + " 万次播放" : "")));
   /* 推荐接口偶发失败时用公共热歌榜兜底，保证首屏至少有一排可点的内容 */
@@ -964,12 +983,8 @@ async function buildNmHome() {
   const shelves = [];
   if (recItems.length) shelves.push({ id: "rec", title: "推荐歌单", note: "根据你的口味", style: "poster", items: recItems });
 
-  const mineItems = ((mine.playlist || []).filter(p => p.id)).slice(0, 12)
-    .map(p => nmCard("pl:" + p.id, p.name, String(p.trackCount) + " 首", p.coverImgUrl, ""));
-  if (mineItems.length) shelves.push({ id: "mine", title: "我的歌单", note: "你的资料库", style: "poster", items: mineItems });
-
   if (failed) console.log("[nm/home] " + failed + " 个上游接口失败，已保留 " + shelves.length + " 个货架 · " + fails.join(" | "));
-  return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, shelves, failed, cachedAt: Date.now() };
+  return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, mode: NM_MODE, shelves, failed, cachedAt: Date.now() };
 }
 
 async function nmHome() {
@@ -978,7 +993,7 @@ async function nmHome() {
 
   const p = (async () => {
     const data = await buildNmHome();
-    /* 首页只保留「推荐歌单」（登录后另有「我的歌单」），有推荐货架即算可用；
+    /* 首页只保留「推荐歌单」，有推荐货架即算可用；
        无推荐货架说明接口刚起或失败，不能按成功缓存 20s，否则页面会一直停在残缺首页。 */
     const usable = data.shelves.some(s => s.id === "rec");
     if (usable) {
@@ -1066,14 +1081,16 @@ async function nmDetail(id) {
   };
 }
 
-/* ================= 资料库（登录账号的真实收藏） =================
-   前端资料库的五项全部落在这里：
-     播放列表 → 我的歌单（/user/playlist）+ 曲目（/playlist/track/all）
-     专辑/艺人 → 收藏（/album/sublist、/artist/sublist）
-     歌曲/最近喜欢 → 喜欢列表（/likelist + /song/detail 分批补字段）
-   收藏专辑为空时用"喜欢的歌所属专辑"兜底：歌曲对象里带真实的 al.id，
-   比对专辑名反查可靠得多。 */
+/* ================= 资料库（登录账号） =================
+   自己账号（mode=self）：专辑/艺人收藏（/album/sublist、/artist/sublist）+ 红心喜欢
+     （/likelist + /song/detail 分批补字段）；收藏专辑为空时用喜欢的歌所属专辑兜底。
+   朋友账号（mode=friend）：只从专属歌单 musicapi 取歌曲，不读取朋友原有歌单/收藏/红心；
+     首次进入朋友模式时创建（或复用 .nm-mode 记住的）musicapi，喜欢/取消同时写歌单和红心。
+   首页「我的歌单」货架已下线，不再拉 /user/playlist 分歌单。 */
 let nmUid = 0;
+let nmFriendPid = "";
+let nmFriendPidUid = 0;
+function resetNmFriend() { nmFriendPid = ""; nmFriendPidUid = 0; }
 async function nmSelf() {
   if (nmUid) return nmUid;
   const a = await nm("/user/account", {}, 5 * 60 * 1000).catch(() => ({}));
@@ -1092,27 +1109,67 @@ async function nmSongsByIds(ids) {
   return out;
 }
 
-async function nmLibrary() {
-  if (!NM_COOKIE) return { loggedIn: false, playlists: [], albums: [], artists: [], liked: [], likedIds: [] };
+/* 朋友账号专属歌单 musicapi：登录后立即创建；
+   重登只复用 .nm-mode 里记住的、由本应用创建的那个歌单（朋友原有同名歌单不算） */
+async function nmFriendEnsure(force) {
+  if (!NM_COOKIE) throw new Error("not logged in");
   const uid = await nmSelf();
-  const [pls, likes, alSub, arSub] = await Promise.all([
-    nm("/user/playlist", { uid, limit: 200 }, 60 * 1000).catch(() => ({ playlist: [] })),
+  if (!uid) throw new Error("无法获取网易云账号");
+  if (!force && nmFriendPid && nmFriendPidUid === uid) return nmFriendPid;
+  const pls = await nm("/user/playlist", { uid, limit: 200 }, 0);
+  const own = (pls.playlist || []).filter(p => p && p.id && String((p.creator || {}).userId || "") === String(uid));
+  let pid = "";
+  if (NM_FRIEND_UID === uid && NM_FRIEND_SAVED_PID) {
+    const hit = own.find(p => String(p.id) === String(NM_FRIEND_SAVED_PID));
+    if (hit) pid = String(hit.id);
+  }
+  if (!pid) {
+    const cr = await nm("/playlist/create", { name: NM_FRIEND_PLAYLIST_NAME, privacy: "0" }, 0);
+    pid = String((cr && (cr.id || (cr.playlist && cr.playlist.id))) || "");
+    if (!pid) throw new Error("创建 musicapi 歌单失败");
+    NM_FRIEND_UID = uid;
+    NM_FRIEND_SAVED_PID = pid;
+    persistNmState();
+  }
+  nmFriendPid = pid;
+  nmFriendPidUid = uid;
+  return pid;
+}
+
+/* 上游 playlist/tracks 会把请求结果再包一层 body，这里统一识别两层里的业务码，避免失败被当成成功 */
+async function nmPlaylistOp(op, pid, trackId) {
+  const r = await nm("/playlist/tracks", { op, pid, tracks: trackId }, 0);
+  const inner = (r && r.body) || r || {};
+  const code = Number(inner.code != null ? inner.code : (r && r.code != null ? r.code : 200));
+  if (code && code !== 200) throw new Error(inner.message || inner.msg || ("歌单操作失败(" + op + ")"));
+  return r;
+}
+
+async function nmFriendSongs() {
+  const pid = await nmFriendEnsure();
+  const all = await nm("/playlist/track/all", { id: pid, limit: 1000 }, 0).catch(() => ({ songs: [] }));
+  /* 歌单按加入先后排序；资料库「最近喜欢」在前，所以倒序返回 */
+  const cards = (all.songs || []).map(nmSongCard).reverse();
+  return { pid, cards, likedIds: cards.map(s => String(s.id)) };
+}
+
+async function nmLibrary() {
+  if (!NM_COOKIE) return { loggedIn: false, mode: NM_MODE, playlists: [], albums: [], artists: [], liked: [], likedIds: [] };
+  const uid = await nmSelf();
+  if (NM_MODE === "friend") {
+    const fr = await nmFriendSongs();
+    return {
+      loggedIn: true, mode: "friend", uid, playlistId: fr.pid, playlistName: NM_FRIEND_PLAYLIST_NAME,
+      playlists: [], albums: [], albumNote: "", artists: [], liked: fr.cards, likedIds: fr.likedIds
+    };
+  }
+  const [likes, alSub, arSub] = await Promise.all([
     nm("/likelist", { uid }, 30 * 1000).catch(() => ({ ids: [] })),
     nm("/album/sublist", { limit: 100 }, 60 * 1000).catch(() => ({})),
     nm("/artist/sublist", { limit: 100 }, 60 * 1000).catch(() => ({ data: [] }))
   ]);
-  const list = (pls.playlist || []).filter(p => p && p.id);
   const likedIds = (likes.ids || []).map(String);
   const liked = await nmSongsByIds(likedIds.slice(0, 300));
-
-  const playlists = list.map(p => ({
-    id: String(p.id),
-    name: p.name || "歌单",
-    sub: (p.trackCount || 0) + " 首" + (p.creator && p.creator.nickname ? " · " + p.creator.nickname : ""),
-    art: nmPic(p.coverImgUrl),
-    trackCount: p.trackCount || 0,
-    mine: !!(p.creator && String(p.creator.userId) === String(uid))
-  }));
 
   const subAlbums = ((alSub.data || [])).map(a => ({
     id: "al:" + a.id, name: a.name, sub: (a.artists || []).map(x => x.name).join(" / "),
@@ -1137,7 +1194,7 @@ async function nmLibrary() {
     id: a.id, name: a.name, sub: "艺人", art: nmPic(a.picUrl || (a.img1v1Url || ""))
   }));
 
-  return { loggedIn: true, uid, playlists, albums, albumNote, artists, liked, likedIds };
+  return { loggedIn: true, mode: "self", uid, playlists: [], albums, albumNote, artists, liked, likedIds };
 }
 
 const artOf2 = a => (a && a.artwork && a.artwork.url) || "";
@@ -1462,7 +1519,29 @@ const server = http.createServer(async (req, res) => {
       if (NM_COOKIE) {
         try { const d = await nm("/user/account", {}, 30 * 1000); nick = (d.profile || {}).nickname || ""; } catch (e) {}
       }
-      return json(res, { loggedIn: !!NM_COOKIE, nickname: nick });
+      return json(res, { loggedIn: !!NM_COOKIE, nickname: nick, mode: NM_MODE });
+    }
+    /* 账号模式切换：self 自己账号 / friend 朋友账号；未登录时先记住选择，登录成功后生效 */
+    if (u.pathname === "/json/nm/mode") {
+      const mode = (u.searchParams.get("mode") || "").trim().toLowerCase();
+      if (mode !== "self" && mode !== "friend") return json(res, { ok: false, error: "bad mode" }, 400);
+      const prevMode = NM_MODE;
+      saveNmMode(mode);
+      resetNmFriend();
+      let playlistId = "";
+      let err = "";
+      if (NM_COOKIE && NM_MODE === "friend") {
+        try { playlistId = await nmFriendEnsure(true); }
+        catch (e) {
+          err = String(e.message || e);
+          saveNmMode(prevMode);
+          resetNmFriend();
+        }
+      }
+      nmHomeCache = null;
+      nmHomeLastGood = null;
+      nmHomeLastGoodAt = 0;
+      return json(res, { ok: !err, mode: NM_MODE, playlistId, error: err });
     }
     // Aerial 主页「Windows 桌面」磁贴：把这个全屏窗口收起来，露出系统桌面
     if (u.pathname === "/json/minimize" || u.pathname === "/json/aerial/show") {
@@ -1489,6 +1568,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === "/json/nm/qr/check") {
       const key = u.searchParams.get("k") || "";
+      const wantMode = (u.searchParams.get("mode") || "").trim().toLowerCase();
       const c = await getJSON(`${NM_BASE}/login/qr/check?key=${encodeURIComponent(key)}&timestamp=${Date.now()}`, 0);
       // 803 = 授权成功，网易把会话 cookie 放在返回里
       if (c.code === 803) {
@@ -1496,15 +1576,27 @@ const server = http.createServer(async (req, res) => {
         if (ck) {
           NM_COOKIE = ck;
           try { fs.writeFileSync(NM_COOKIE_FILE, ck, "utf8"); } catch (e) {}
+          if (wantMode === "self" || wantMode === "friend") saveNmMode(wantMode);
           cache.clear();
           nmUid = 0;
+          resetNmFriend();
           nmHomeCache = null;
           nmHomeLastGood = null;
           nmHomeLastGoodAt = 0;
         }
         let nick = "";
-        try { const d = await nm("/user/account", {}, 0); nick = (d.profile || {}).nickname || ""; } catch (e) {}
-        return json(res, { state: "ok", nickname: nick });
+        try {
+          const d = await nm("/user/account", {}, 0);
+          nick = (d.profile || {}).nickname || "";
+          if (d.profile && d.profile.userId) nmUid = d.profile.userId;
+        } catch (e) {}
+        /* 朋友账号模式：登录成功立刻创建（或复用）musicapi 歌单 */
+        let friendErr = "";
+        if (NM_COOKIE && NM_MODE === "friend") {
+          try { await nmFriendEnsure(true); }
+          catch (e) { friendErr = String(e.message || e); }
+        }
+        return json(res, { state: "ok", nickname: nick, mode: NM_MODE, friendError: friendErr });
       }
       if (c.code === 800) return json(res, { state: "expired" });
       return json(res, { state: c.code === 802 ? "scanned" : "waiting", msg: c.message || "" });
@@ -1515,8 +1607,22 @@ const server = http.createServer(async (req, res) => {
       if (!/^\d+$/.test(id)) return json(res, { ok: false, error: "bad id" }, 400);
       if (!NM_COOKIE) return json(res, { ok: false, error: "not logged in" }, 401);
       try {
+        if (NM_MODE === "friend") {
+          /* 朋友模式：喜欢 = 往 musicapi 歌单加歌 + 在网易云点红心；
+             取消 = 从歌单删歌 + 取消网易云红心。两步任一失败都回滚，避免状态分叉 */
+          const pid = await nmFriendEnsure();
+          const op = like === "true" ? "add" : "del";
+          await nmPlaylistOp(op, pid, id);
+          try {
+            await nm("/like", { id, like, timestamp: Date.now() }, 0);
+          } catch (e) {
+            await nmPlaylistOp(op === "add" ? "del" : "add", pid, id).catch(() => {});
+            throw e;
+          }
+          return json(res, { ok: true, mode: "friend", playlistId: pid });
+        }
         await nm("/like", { id, like, timestamp: Date.now() }, 0);
-        return json(res, { ok: true });
+        return json(res, { ok: true, mode: "self" });
       } catch (e) {
         return json(res, { ok: false, error: String(e.message || e) });
       }
@@ -1524,8 +1630,10 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/json/nm/logout") {
       NM_COOKIE = "";
       try { fs.writeFileSync(NM_COOKIE_FILE, "", "utf8"); } catch (e) {}
+      saveNmMode("self");
       cache.clear();
       nmUid = 0;
+      resetNmFriend();
       nmHomeCache = null;
       nmHomeLastGood = null;
       nmHomeLastGoodAt = 0;
@@ -1542,10 +1650,14 @@ const server = http.createServer(async (req, res) => {
     /* 喜欢列表：只拿歌曲卡片（最近喜欢/歌曲两页共用） */
     if (u.pathname === "/json/nm/liked") {
       try {
+        if (NM_MODE === "friend") {
+          const fr = await nmFriendSongs();
+          return json(res, { ok: true, mode: "friend", ids: fr.likedIds, songs: fr.cards });
+        }
         const uid = await nmSelf();
         const lk = await nm("/likelist", { uid }, 30 * 1000).catch(() => ({ ids: [] }));
         const songs = await nmSongsByIds((lk.ids || []).slice(0, 300));
-        return json(res, { ok: true, ids: lk.ids || [], songs });
+        return json(res, { ok: true, mode: "self", ids: lk.ids || [], songs });
       } catch (e) { return json(res, { ok: false, error: String(e.message || e), ids: [], songs: [] }); }
     }
     /* 歌单全量曲目：从歌单播放时队列要是整单，不能只有首屏那几首 */

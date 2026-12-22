@@ -1471,9 +1471,28 @@
     }, 250);
   }
 
-  /* 喜欢：本地先记，顺手同步给网易云 */
-  var LIKES = {};
-  try { LIKES = JSON.parse(localStorage.getItem("am_likes") || "{}") || {}; } catch (e) { LIKES = {}; }
+  /* 喜欢：本地先记，顺手同步给网易云；自己 / 朋友账号本地缓存完全隔离 */
+  var LIKE_MODE = "self";
+  function likesKey(m) { return m === "friend" ? "am_likes_friend" : "am_likes_self"; }
+  function readLikesFor(m) {
+    try {
+      var raw = localStorage.getItem(likesKey(m));
+      if (raw == null && m === "self") raw = localStorage.getItem("am_likes");
+      return JSON.parse(raw || "{}") || {};
+    } catch (e) { return {}; }
+  }
+  function writeLikes() {
+    try { localStorage.setItem(likesKey(LIKE_MODE), JSON.stringify(LIKES)); } catch (e) {}
+  }
+  var LIKES = readLikesFor("self");
+  function setLikeMode(m) {
+    var next = m === "friend" ? "friend" : "self";
+    if (next === LIKE_MODE) return;
+    LIKE_MODE = next;
+    LIKES = readLikesFor(next);
+    SESSION_LIKES = {};
+    syncLike();
+  }
   function curTrackId() { return queue[qi] ? queue[qi].id : ""; }
   function syncLike() {
     var el = $("#p-like"); if (!el) return;
@@ -1487,7 +1506,7 @@
     LIKES[id] = on;
     SESSION_LIKES[id] = on;
     LIB.at = 0;                 // 点过喜欢 / 取消，下次进资料库必须重拉，别拿旧快照
-    try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+    writeLikes();
     syncLike();
     toast(on ? "已喜欢" : "取消喜欢");
     if (!/^\d+$/.test(String(id))) return;
@@ -1499,14 +1518,14 @@
         if (!d || d.ok) { if (LIB.data) LIB.loading = false; return; }
         LIKES[id] = !on;
         SESSION_LIKES[id] = !on;
-        try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+        writeLikes();
         syncLike();
         toast((d.error ? "同步失败：" + d.error : "云端没接受这次喜欢") + "，已撤回");
       })
       .catch(function () {
         LIKES[id] = !on;
         SESSION_LIKES[id] = !on;
-        try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+        writeLikes();
         syncLike();
         toast("云端同步失败，已撤回");
       });
@@ -2226,11 +2245,10 @@
 
   /* ---------------- 资料库 ----------------
      数据全部来自登录账号（/json/nm/library）：
-       播放列表 = 当前队列 + 我的歌单
-       专辑     = 收藏专辑（为空时用"喜欢的歌所属专辑"兜底，id 是真的）
-       艺人     = 收藏艺人，点进去是热门 50 首
-       歌曲     = 喜欢的全部
-       最近喜欢 = 喜欢列表的前 50（网易返回顺序 ≈ 最近喜欢的在前） */
+       专辑     = 收藏专辑（为空时用"喜欢的歌所属专辑"兜底，id 是真的；朋友模式为空）
+       艺人     = 收藏艺人（朋友模式为空），点进去是热门 50 首
+       歌曲     = 喜欢的全部（朋友模式只来自 musicapi 歌单）
+       最近喜欢 = 喜欢列表的前 50（朋友模式取 musicapi 歌单，新加的在前） */
   var LIB = {
     cats: [
       { k: "albums", t: "专辑" },
@@ -2283,7 +2301,7 @@
       if (SESSION_LIKES[id]) next[id] = true; else delete next[id];
     });
     LIKES = next;
-    try { localStorage.setItem("am_likes", JSON.stringify(LIKES)); } catch (e) {}
+    writeLikes();
     syncLike();
   }
 
@@ -2959,7 +2977,56 @@
   }
 
   /* ---------------- 账号（电视内登录，不跳转） ---------------- */
-  var ACC = { poll: null, key: "", i: 1 };
+  var ACC = { poll: null, key: "", i: 1, mode: "self", loggedIn: false };
+
+  function modeDesc(mode) {
+    return mode === "friend"
+      ? "朋友账号：不同步原有资料库与歌单，点喜欢会加入朋友账号的「musicapi」歌单"
+      : "自己账号：正常读取当前账号的资料库与喜欢";
+  }
+  function modeSwitcherHTML(mode) {
+    return '<div class="amode">' +
+      '<div class="abtn mode-opt' + (mode === "friend" ? "" : " on") + '" data-mode="self">自己账号</div>' +
+      '<div class="abtn mode-opt' + (mode === "friend" ? " on" : "") + '" data-mode="friend">朋友账号</div>' +
+      '</div>';
+  }
+  function accountBtnIndex(id) {
+    var abs = $$("#a-body .abtn");
+    for (var i = 0; i < abs.length; i++) if (abs[i].id === id) return i;
+    return 0;
+  }
+  function focusAccountMode(mode) {
+    var abs = $$("#a-body .abtn");
+    for (var i = 0; i < abs.length; i++) {
+      if (abs[i].dataset && abs[i].dataset.mode === mode) { ACC.i = i; return; }
+    }
+  }
+  function bindAccountMode() {
+    $$("#a-body .mode-opt").forEach(function (el) {
+      el.onclick = function () { switchAccountMode(el.dataset.mode); };
+    });
+  }
+  async function switchAccountMode(mode) {
+    mode = mode === "friend" ? "friend" : "self";
+    if (mode === ACC.mode) { paint(); return; }
+    if (!ACC.loggedIn) {
+      ACC.mode = mode;
+      $$("#a-body .mode-opt").forEach(function (el) { el.classList.toggle("on", el.dataset.mode === ACC.mode); });
+      var md = $("#a-mdesc"); if (md) md.textContent = modeDesc(ACC.mode);
+      fetch("/json/nm/mode?mode=" + encodeURIComponent(ACC.mode)).catch(function () {});
+      focusAccountMode(ACC.mode);
+      paint();
+      return;
+    }
+    try {
+      var r = await fetch("/json/nm/mode?mode=" + encodeURIComponent(mode));
+      var d = await r.json();
+      if (!d || !d.ok) { toast((d && d.error) ? ("切换失败：" + d.error) : "切换失败"); return; }
+      ACC.mode = d.mode || mode;
+      toast(ACC.mode === "friend" ? "已切换为朋友账号模式" : "已切换为自己账号模式");
+      setTimeout(function () { location.reload(); }, 450);
+    } catch (e) { toast("切换失败，请稍后再试"); }
+  }
 
   function openAccount() {
     state.mode = "account";
@@ -2983,14 +3050,21 @@
   async function renderAccount() {
     try {
       var st = await (await fetch("/json/nm/state")).json();
+      ACC.loggedIn = !!st.loggedIn;
+      ACC.mode = st.mode === "friend" ? "friend" : "self";
       if (!st.loggedIn) { await renderNMQR(); return; }
+      var friend = ACC.mode === "friend";
       $("#a-body").innerHTML =
         '<div class="astate"><div class="adot ok">✓</div><div>' +
         '<div class="at">' + esc(st.nickname || "已登录") + '</div>' +
-        '<div class="as">网易云音乐 · 已接入，歌单和推荐都能读了</div></div></div>' +
+        '<div class="as">网易云音乐 · ' + (friend ? "朋友账号模式" : "自己账号模式") + '</div></div></div>' +
+        modeSwitcherHTML(ACC.mode) +
         '<div class="abtns"><div class="abtn" id="nm-out">退出登录</div>' +
         '<div class="abtn primary" id="nm-home">回首页刷新</div></div>' +
-        '<div class="anote">资料库（我创建的歌单、收藏）已经接在首页「我的歌单」那一排。退出后回到匿名模式，只能浏览不能播放。</div>';
+        '<div class="anote">' + (friend
+          ? '朋友账号模式：不同步朋友原有的歌单、收藏和喜欢；在播放页点 ♡ 会往朋友账号的「musicapi」歌单加歌并点亮红心，资料库只从「musicapi」取数据。'
+          : '自己账号模式：资料库正常读取当前网易云账号的红心喜欢、收藏专辑和艺人。') + '</div>';
+      bindAccountMode();
       $("#nm-out").onclick = async function () {
         await fetch("/json/nm/logout");
         toast("已退出");
@@ -2999,6 +3073,7 @@
       /* 回首页刷新：直接换成干净的 /music，别 reload 当前地址——带 ?view=account 刷新会又把弹窗打开。
          replace 而不是 assign，历史里也不留这一层，退不回来。 */
       $("#nm-home").onclick = function () { closeAccount(); location.replace("/music"); };
+      ACC.i = accountBtnIndex("nm-home");
     } catch (e) { toast("账号服务连接失败"); }
   }
 
@@ -3006,26 +3081,31 @@
     var r = await (await fetch("/json/nm/qr")).json();
     if (!r.img) { $("#a-body").innerHTML = '<div class="as">二维码生成失败，稍后再试</div>'; return; }
     ACC.key = r.key;
+    var mode = ACC.mode === "friend" ? "friend" : "self";
     $("#a-body").innerHTML =
       '<div class="astate"><div class="adot">◍</div><div>' +
       '<div class="at">用网易云音乐 App 扫码</div><div class="as" id="a-st">等待扫码…</div></div></div>' +
       '<div class="aqr"><img decoding="async" src="' + r.img + '" alt="QR" style="object-fit:contain">' +
       '<div class="info"><div class="k">扫码后请在手机上确认</div>' +
       '<div class="u">打开网易云 App → 右上角「扫一扫」</div>' +
-      '<div class="n">登录成功后这一屏会自动跳成「已登录」，首页会刷出你的歌单。</div></div></div>' +
+      '<div class="n">登录成功后这一屏会自动跳成「已登录」，首页会刷出推荐歌单。</div></div></div>' +
+      modeSwitcherHTML(mode) +
+      '<div class="amode-desc" id="a-mdesc">' + modeDesc(mode) + '</div>' +
       '<div class="abtns"><div class="abtn" id="a-new">刷新二维码</div></div>';
-
+    bindAccountMode();
+    focusAccountMode(mode);
     $("#a-new").onclick = renderNMQR;
     clearInterval(ACC.poll);
     ACC.poll = setInterval(async function () {
       if (state.mode !== "account") { clearInterval(ACC.poll); return; }
       try {
-        var s = await (await fetch("/json/nm/qr/check?k=" + encodeURIComponent(ACC.key))).json();
+        var s = await (await fetch("/json/nm/qr/check?k=" + encodeURIComponent(ACC.key) + "&mode=" + encodeURIComponent(ACC.mode))).json();
         var st = $("#a-st");
         if (s.state === "ok") {
           clearInterval(ACC.poll);
           if (st) st.textContent = "登录成功";
-          toast("登录成功：" + (s.nickname || ""));
+          if (s.friendError) toast("登录成功，但 musicapi 歌单创建失败：" + s.friendError);
+          else toast("登录成功：" + (s.nickname || ""));
           setTimeout(function () { closeAccount(); location.reload(); }, 900);
         } else if (s.state === "scanned" && st) st.textContent = "已扫码，请在手机上确认";
         else if (s.state === "expired" && st) st.textContent = "二维码过期，点「刷新二维码」";
@@ -3105,7 +3185,7 @@
 
   /* ---------------- 键盘 ---------------- */
   /* ---------- 登录门禁：没登录就扫码，不登录不让用 ---------- */
-  var GATE = { on: false, key: "", poll: 0, req: 0 };
+  var GATE = { on: false, key: "", poll: 0, req: 0, mode: "self" };
 
   function gateShow(on) {
     GATE.on = !!on;
@@ -3116,6 +3196,22 @@
   function gateStatus(t) {
     var el = $("#g-st");
     if (el) el.textContent = t;
+  }
+
+  function gateModeUI() {
+    $$("#g-mode .gopt").forEach(function (el) {
+      el.classList.toggle("on", el.dataset.mode === GATE.mode);
+    });
+    var d = $("#g-mdesc");
+    if (d) d.textContent = GATE.mode === "friend"
+      ? "朋友账号：不同步原有资料库与歌单，点喜欢会加入朋友账号的「musicapi」歌单"
+      : "自己账号：正常读取当前账号的资料库与喜欢";
+  }
+
+  function gateSetMode(mode, persist) {
+    GATE.mode = mode === "friend" ? "friend" : "self";
+    gateModeUI();
+    if (persist) fetch("/json/nm/mode?mode=" + encodeURIComponent(GATE.mode)).catch(function () {});
   }
 
   function gateQR() {
@@ -3139,11 +3235,11 @@
 
   function gateCheck() {
     if (!GATE.on || !GATE.key) return;
-    fetch("/json/nm/qr/check?k=" + encodeURIComponent(GATE.key)).then(function (r) { return r.json(); }).then(function (s) {
+    fetch("/json/nm/qr/check?k=" + encodeURIComponent(GATE.key) + "&mode=" + encodeURIComponent(GATE.mode)).then(function (r) { return r.json(); }).then(function (s) {
       if (!GATE.on) return;
       if (s.state === "ok") {
         clearInterval(GATE.poll);
-        gateStatus("登录成功，正在进入…");
+        gateStatus(s.friendError ? "登录成功（musicapi 歌单创建失败，稍后重试）" : "登录成功，正在进入…");
         var g = $("#gate");
         if (g) g.classList.add("pulse");
         setTimeout(function () { location.reload(); }, 600);
@@ -3158,6 +3254,10 @@
   }
 
   function gateOpen() {
+    gateModeUI();
+    $$("#g-mode .gopt").forEach(function (el) {
+      el.onclick = function () { gateSetMode(el.dataset.mode, true); };
+    });
     gateShow(true);
     gateQR();
   }
@@ -3199,6 +3299,12 @@
     if (GATE.on) {
       if (["Escape","Backspace","BrowserBack","GoBack","Home","BrowserHome"].indexOf(e.key) > -1) {
         e.preventDefault(); sndBack && sndBack(); gateClose(true); return;
+      }
+      if (["ArrowLeft","ArrowRight","Enter"," "].indexOf(e.key) > -1) {
+        e.preventDefault();
+        gateSetMode(GATE.mode === "friend" ? "self" : "friend", true);
+        sndMove && sndMove();
+        return;
       }
       e.preventDefault(); return;
     }
@@ -4460,7 +4566,9 @@
     },
     onEnter: function (n) {
       if (!n) return;
-      ACC.i = n.id === "a1" ? 1 : 0;
+      var abs = $$("#a-body .abtn");
+      var idx = abs.indexOf(n.el);
+      ACC.i = idx >= 0 ? idx : 0;
     },
     onKey: function (a) {
       if (a === "ok") {
@@ -4750,7 +4858,11 @@
     var homePromise = loadHomeStable();
     try {
       var nmst = await (await fetch("/json/nm/state")).json();
-      if (!nmst.loggedIn) gateOpen();   /* 只盖一层门禁，不再 return：关掉门禁后仍能用未登录界面 */
+      if (nmst) {
+        setLikeMode(nmst.mode);
+        GATE.mode = nmst.mode === "friend" ? "friend" : "self";
+        if (!nmst.loggedIn) gateOpen();   /* 只盖一层门禁，不再 return：关掉门禁后仍能用未登录界面 */
+      }
     } catch (e) {}
     var homeData = await homePromise;
     if (!homeData) return;

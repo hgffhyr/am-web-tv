@@ -27,14 +27,31 @@
 ## 3.1 首页数据（`/json/home`，2026-12-06 补）
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
-| GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,shelves:[],failed?,stale?,error?,cachedAt}` |
+| GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,mode,shelves:[],failed?,stale?,error?,cachedAt}` |
 
-- 货架：`rec`（推荐歌单，必须有）、`mine`（我的歌单，需登录）。`fresh`（新歌速递）、`daily`（每日推荐）、`top`（官方榜单/官方歌单）已按用户要求下线。
-- 服务端来源：`/personalized`、`/user/playlist`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
+- 货架：仅 `rec`（推荐歌单，必须有）。`mine`（我的歌单）、`fresh`（新歌速递）、`daily`（每日推荐）、`top`（官方榜单/官方歌单）已按用户要求下线。
+- 服务端来源：`/personalized`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
 - 可用性门槛：**至少包含 `rec` 货架**（未登录时 `rec` 单排即达标）；无 `rec` 时返回 `error`，不把半成品按成功缓存。
-- 缓存：组合结果 20s；`nm()` 单接口缓存沿用原 TTL（默认 60s）。登录成功/退出会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
+- 缓存：组合结果 20s；`nm()` 单接口缓存沿用原 TTL（默认 60s）。登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` / `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
+
+## 3.2 账号模式：自己账号 / 朋友账号（2026-12-22 补）
+| 方法 | 路径 | 入参 | 返回 |
+|---|---|---|---|
+| GET | `/json/nm/state` | — | `{loggedIn,nickname,mode}`（`mode`: `self` / `friend`） |
+| GET | `/json/nm/mode` | `mode=self\|friend` | `{ok,mode,playlistId?,error?}`；已登录切到 friend 时同步创建/校验 musicapi，失败回滚原模式 |
+| GET | `/json/nm/qr/check` | `k`, `mode=self\|friend` | 803 时保存 cookie 与所选模式；friend 模式随后立即创建（或复用）`musicapi` 歌单，返回 `{state:"ok",nickname,mode,friendError?}` |
+| GET | `/json/nm/like` | `id`, `like=1\|0` | self：只调 `/like`；friend：`/playlist/tracks` 增删 + `/like` 红心，任一步失败回滚并返回 `{ok:false,error}` |
+| GET | `/json/nm/library` | — | self：原收藏/红心逻辑，`playlists:[]`；friend：`liked/likedIds` 只取 musicapi 歌单（新加在前），`albums/artists/playlists` 恒为空，附 `playlistId/playlistName` |
+| GET | `/json/nm/liked` | — | self：`/likelist`；friend：musicapi 歌单曲目与 id |
+| GET | `/json/nm/logout` | — | 清 cookie，模式重置为 `self`（保留 `.nm-mode` 记住的 friendUid/friendPid 供重登复用） |
+
+- 持久化：`.nm-mode` 保存 `{mode,friendUid,friendPid}`；旧版纯文本 `self/friend` 兼容读取。重登只复用应用自己创建并记住的那个 `musicapi`，朋友账号原有同名歌单不会被当作隔离歌单（首次进入一定新建，保证初始为空）。
+- 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库「歌曲/最近喜欢」只从 `musicapi` 取数据。
+- 前端：门禁 `#gate` 二维码下方与账号弹窗二维码下方都有「自己账号 / 朋友账号」切换（`modeDesc()` 文案说明）；门禁支持 ← → / Enter 切换；账号弹窗已登录时可切换模式并自动刷新页面。
+- 本地喜欢缓存完全隔离：`localStorage` 使用 `am_likes_self` / `am_likes_friend`（self 首次兼容读取旧 `am_likes`）。
+- 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`。
 
 ## 4. 页面内变量（`app.js` 作用域内，外部不要直接依赖）
 - `queue`：当前播放队列 `[{id, attributes, previewUrl?, stream?}]`
@@ -46,10 +63,11 @@
 - 依赖 `server.js` 的 `/json/home` 取首页货架（§3.1）
 - 依赖 `server.js` 的 `/json/preview?id=` 取音源，返回的 `stream` 指向 `/audio?id=`
 - 依赖 `server.js` 的 `/audio?id=` 流式代理（带 Range，见 §6.32）
-- 依赖 `server.js` 的 `/json/nm/state` 判断登录
-- 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态变化会清空首页与单接口缓存
+- 依赖 `server.js` 的 `/json/nm/state` 判断登录与账号模式（§3.2）
+- 依赖 `server.js` 的 `/json/nm/mode` 切换/记住自己或朋友账号模式
+- 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态与模式变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
-- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/user/playlist`、`/top/playlist`
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -802,3 +820,9 @@
 - 2026-12-22（删除首页「官方榜单/官方歌单」功能）
   - `server.js` `buildNmHome()`：移除 `/toplist/detail` 请求与 `top`（官方榜单）货架，仅保留 `rec`/`mine`；可用性门槛改为「有 `rec` 货架即可」（未登录时首页仅 `rec` 一排）。
   - `public/app.js` `fetchHomeOnce()` 同步改为校验含 `rec`；`index.html` `app.js?v=113 → 114`。未改任何 CSS/动画/交互。
+
+- 2026-12-22（新增朋友账号模式；删除首页「我的歌单」功能）
+  - `server.js`：`buildNmHome()` 去掉 `mine` 货架和 `/user/playlist` 请求，首页只保留 `rec` 推荐歌单；新增 `.nm-mode` 持久化 `{mode,friendUid,friendPid}`；新增 `nmFriendEnsure()/nmFriendSongs()`：朋友模式登录后立即创建（或复用应用自己记住的）`musicapi` 歌单；`/json/nm/state` 返回 `mode`，新增 `/json/nm/mode` 切换/记忆模式；`/json/nm/qr/check` 支持 `mode` 参数并在 803 后按所选模式建歌单；`/json/nm/like` 朋友模式增删 `musicapi` 曲目并同步 `/like` 红心（失败回滚）；`/json/nm/library` `/json/nm/liked` 朋友模式只从 `musicapi` 取歌，原有收藏/歌单/红心不同步；`/json/nm/logout` 重置 `self` 并保留 friend 歌单映射。
+  - `public/app.js`：门禁与账号弹窗二维码下方新增「自己账号/朋友账号」切换；已登录账号面板可切换模式并刷新；本地喜欢缓存隔离为 `am_likes_self` / `am_likes_friend`（self 兼容旧 `am_likes`）；`index.html` `style.css?v=81 → 82`、`app.js?v=114 → 115`。
+  - `public/style.css` / `index.html`：仅新增模式切换控件样式，不改原有动画与交互。
+  - 自测：模拟网易云上游后端 20/20 通过（登录即建 musicapi、不误用朋友原有同名歌单、朋友资料库初始为空、喜欢=加歌+红心、取消=删歌+取消红心、自己/朋友模式库数据隔离、切回 self 正常、退出重置、重登复用）；浏览器端到端 11/11 通过（门禁点击切朋友模式→扫码登录→仅推荐歌单→空资料库→账号面板显示/切换模式→自己资料库恢复原数据→localStorage 隔离）。

@@ -1009,3 +1009,10 @@
 - 需求：删除官方歌单货架，不改任何动画样式、交互逻辑。
 - 改动：`server.js` `buildNmHome()` 去掉 `/toplist/detail` 请求及 `top`（官方榜单）货架，保留 `rec`/`mine`；可用性门槛改为含 `rec` 即可。`public/app.js` `fetchHomeOnce()` 同步校验含 `rec`；`index.html` `app.js?v=113 → 114`。未改 CSS/动画/交互。
 - 文档：同步 `module_music_contract.md` §3.1/§5 与版本记录。
+
+## 2026-12-22 新增朋友账号模式；删除「我的歌单」功能
+- 需求：扫码登录二维码下方选择自己账号/朋友账号；朋友账号隔离原有歌曲数据/资料库/歌单，首次为空；默认在朋友账号创建 `musicapi` 歌单，喜欢=加歌+点红心，取消=删歌+取消红心，后续资料库从该歌单取数；模式持久化并可在账号面板手动切换，自己/朋友本地缓存完全隔离；保留推荐歌单，删除我的歌单功能。
+- 实现：`server.js` 移除首页 `mine` 货架与 `/user/playlist` 拉取；新增 `.nm-mode` 持久化 `{mode,friendUid,friendPid}` 与 `nmFriendEnsure/nmFriendSongs`；`/json/nm/state` 带 `mode`；新增 `/json/nm/mode`；`/json/nm/qr/check` 支持 `mode` 并在登录成功后立即创建/复用 `musicapi`；`/json/nm/like` 朋友模式同时操作歌单与红心（失败回滚）；`/json/nm/library`、`/json/nm/liked` 朋友模式只读 `musicapi`（收藏/艺人/原歌单为空）；退出重置 self。
+- 前端：`public/app.js` 门禁与账号弹窗二维码下加自己/朋友账号选项，账号面板已登录可切换模式；喜欢缓存键隔离 `am_likes_self`/`am_likes_friend`；`public/index.html`、`public/style.css` 仅加模式控件；`app.js?v=114 → 115`。
+- 自测：模拟上游后端 20/20 PASS；无头 Edge 浏览器端到端 11/11 PASS。未改原有动画/交互。
+- 文档：同步 `module_music_contract.md` §3.1/§3.2/§5 与版本记录、`README.md` 登录态说明。
