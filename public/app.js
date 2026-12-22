@@ -46,6 +46,7 @@
   // 右下角的 build 串已去掉：电视上不需要看到版本号
   var LYRC_HOME = null;   // 歌词原本所在的右栏容器，全屏歌词普完要放回去
   var rows = [];
+  var FLOW = { items: [], active: false };
   var noGridScroll = false;   // 左键点卡片只激活，不因为重画焦点去挪页面位置
   var noDetailScroll = false; // 鼠标悬停只换焦点，曲目列表不跟鼠标滚；上下只走滚轮
   var inner = $("#inner");
@@ -443,6 +444,8 @@
       html += "</div></section>";
     });
     var apply = function () {
+      FLOW.active = false;
+      inner.classList.remove("flow-mode");
       inner.innerHTML = html;
       inner.dataset.ty = "0";
       inner.style.transform = "translate3d(0,0,0)";
@@ -459,10 +462,123 @@
     swapInnerContent(apply, opts && opts.animate, opts && opts.dir);
   }
 
+  /* ---------------- 首页流动歌曲墙 ----------------
+     iPhone Duo 下半屏那套「一整面封面在流动」：三行圆角方形专辑封面首尾相接，
+     每行一条独立匀速轨道（全屏方向一致、速度略有差异形成轻微视差），
+     两段完全相同的轨道做无缝循环；封面只有图，悬停/聚焦才浮出歌名歌手，
+     点击任意一张直接播放（队列 = 首页融合后的全部歌曲）。 */
+  function flowCardHTML(it, idx, row, col, ghost) {
+    var a = (it && it.attributes) || {};
+    var art = artOf(a);
+    var src = proxy(art, 360);
+    return '<div class="flow-card' + (ghost ? ' is-ghost' : '') + '" role="button" tabindex="-1"' +
+      (ghost ? ' aria-hidden="true"' : '') +
+      ' data-row="' + (row + 1) + '" data-col="' + col + '" data-idx="' + idx + '" data-id="' + esc(it.id) + '"' +
+      ' aria-label="' + esc((a.name || "") + (a.artistName ? " - " + a.artistName : "")) + '">' +
+      (ghost
+        ? '<img decoding="async" loading="lazy" data-src="' + src + '" data-art="' + esc(art) + '" alt="">'
+        : '<img decoding="async" loading="eager" fetchpriority="' + (row < 2 ? "high" : "low") + '" src="' + src + '" data-art="' + esc(art) + '" alt="">') +
+      '<div class="flow-info"><div class="t">' + esc(a.name || "") + '</div><div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
+  }
+
+  function renderFlow(flow, opts) {
+    var items = (flow && flow.items) || [];
+    if (!items.length) { FLOW.active = false; return; }
+    FLOW.items = items;
+    var ROWS_N = 3;
+    /* 轮询分配到三行：相邻两张来自不同歌单，墙面颜色/风格更均匀 */
+    var rowIdx = [[], [], []];
+    items.forEach(function (_, i) { rowIdx[i % ROWS_N].push(i); });
+    /* 行首负偏移让三行错位，像视频里那样两侧都有半张封面被裁切 */
+    var shifts = [12, -96, -48];   // 行首错位：三行起点不同、两侧自然裁切；首张卡保持可见
+    var speeds = [31, 28.5, 30];   // px/s：慢速环境流动，和视频里 ~0.1 张封面/秒一致
+    var html = '<div class="flow-wall">';
+    for (var r = 0; r < ROWS_N; r++) {
+      var ids = rowIdx[r];
+      if (!ids.length) continue;
+      var segW = ids.length * (300 + 16);
+      var dur = Math.max(90, segW / speeds[r]).toFixed(1) + "s";
+      var primary = "", ghost = "";
+      ids.forEach(function (gi, k) { primary += flowCardHTML(items[gi], gi, r, k, false); });
+      ids.forEach(function (gi, k) { ghost += flowCardHTML(items[gi], gi, r, ids.length + k, true); });
+      /* 轨道从 -50% 匀速滑到 0：起始时刻可见的是第二段（primary），
+         第一段（ghost）在左侧屏幕外，等主段发完请求后再用同 URL 缓存补上，
+         既保证首屏只抢 72 张真实可见的封面，又不给无缝循环留空窗。 */
+      html += '<div class="flow-row flow-r' + r + '" style="margin-left:' + shifts[r] + 'px;animation-duration:' + dur + '">' +
+        '<div class="flow-seg flow-seg-ghost" aria-hidden="true">' + ghost + '</div>' +
+        '<div class="flow-seg flow-seg-primary">' + primary + '</div></div>';
+    }
+    html += '</div>';
+    var apply = function () {
+      FLOW.active = true;
+      inner.classList.add("flow-mode");
+      inner.innerHTML = html;
+      inner.dataset.ty = "0";
+      inner.style.transform = "translate3d(0,0,0)";
+      if (innerScroll) { innerScroll.jumpTo(0); innerScroll = null; }
+      rowScrolls.clear();
+      /* 首屏只拉屏幕内可见的主段（每行 24 张，共 72 张）；左侧屏幕外的镜像段
+         稍后用同一 URL 命中缓存补上，避免 144 个请求同时排队把后面的行饿死 */
+      var primeFlow = function () {
+        $$(".flow-seg-primary img", inner).forEach(primeCoverImg);
+      };
+      var fillFlowGhost = function () {
+        $$(".flow-seg-ghost img", inner).forEach(function (img) {
+          var s = img.getAttribute("data-src");
+          if (!img.getAttribute("src") && s) { img.setAttribute("src", s); img.removeAttribute("data-src"); }
+        });
+      };
+      primeFlow();
+      setTimeout(function () { primeFlow(); fillFlowGhost(); }, 900);
+      buildRows();
+      syncFlowNow();
+      if (opts && opts.after) opts.after();
+    };
+    swapInnerContent(apply, opts && opts.animate, opts && opts.dir);
+  }
+
+  function renderHomeContent(opts) {
+    if (DATA && DATA.flow && DATA.flow.items && DATA.flow.items.length) renderFlow(DATA.flow, opts);
+    else renderShelves(shelvesForTab(0).filter(Boolean), opts);
+  }
+
+  /* 墙面底部悬浮的玻璃迷你播放条（对应视频里下半屏那条胶囊）：只在有当前歌曲时出现 */
+  function syncFlowNow() {
+    var box = $("#flowNow");
+    if (!box) return;
+    var show = !!(FLOW.active && state.mode === "grid" && !searchActive && queue[qi]);
+    box.classList.toggle("on", show);
+    box.setAttribute("aria-hidden", show ? "false" : "true");
+    if (!show) return;
+    var a = (queue[qi] && queue[qi].attributes) || {};
+    var img = $(".fn-art img", box);
+    var art = artOf(a);
+    if (img && img.getAttribute("src") !== proxy(art, 160)) {
+      img.src = proxy(art, 160);
+      img.setAttribute("data-art", art);
+    }
+    var t = $(".fn-t", box), s = $(".fn-s", box);
+    if (t) t.textContent = a.name || "";
+    if (s) s.textContent = a.artistName || a.albumName || "";
+    box.classList.toggle("paused", audio.paused || !audio.src);
+  }
+
+  function playFlowCard(el) {
+    var idx = +el.dataset.idx;
+    if (!FLOW.items.length || !(idx >= 0)) return;
+    window.__lastArt = artFromImg($("img", el));
+    playAt(FLOW.items, idx, { kind: "flow", id: "flow", title: "为你推荐", from: "grid" });
+  }
+
   function buildRows() {
     rows = [];
     // 第 0 行 = 左侧胶囊 4 个 tab + 右侧「播放中 / 账号」
     rows.push($$("#tabs .tab").concat($$("#top .pill.right .tab")));
+    /* 主段在前（首屏可见、初始焦点落在这里），左侧镜像段排后但仍在 rows 里：
+       等它滚进屏幕后悬停/点击也能正确定位到它自己 */
+    $$(".flow-row", inner).forEach(function (r) {
+      rows.push($$(".flow-seg-primary .flow-card", r).concat($$(".flow-seg-ghost .flow-card", r)));
+    });
     $$(".shelf .row", inner).forEach(function (r) { rows.push($$(".card, .trow", r)); });
     $$(".shelf .stack", inner).forEach(function (st) {
       $$(".trow", st).forEach(function (el) { rows.push([el]); });
@@ -637,6 +753,7 @@
     paintFocus();
     markDisabled();
     syncWave();
+    syncFlowNow();
     syncHint();
     // 播放页：开背景动画，同时把首页停掉省 GPU
     // 正在播淡出动画（挂了 out）时不算"在播放页"，否则首页会被 #stage.playing 一直藏着
@@ -809,6 +926,8 @@
   }
 
   function keepVisible(el) {
+    /* 流动歌曲墙三行同屏，没有纵向/横向滚动可追 */
+    if (el && el.closest && el.closest(".flow-wall")) return;
     var vh = scroller.clientHeight;
     var shelf = el.closest(".shelf");
     var head = shelf ? $(".shelf-head", shelf) : null;
@@ -947,7 +1066,7 @@
     $$("#tabs .tab").forEach(function (t, i) { t.classList.toggle("on", i === tab); });
     if (tab === 2) { openSearch(); return; }
     if (tab === 1) { openLibrary(); return; }
-    renderShelves(shelvesForTab(tab).filter(Boolean));
+    renderHomeContent();
     paint();
   }
 
@@ -1813,10 +1932,11 @@
   audio.addEventListener("play", function () {
     syncPlayIcon();
     syncWave();
+    syncFlowNow();
     var lab = document.getElementById("tab-playing-lab");
     if (lab) lab.textContent = "播放中";
   });
-  audio.addEventListener("pause", function () { syncPlayIcon(); syncWave(); });
+  audio.addEventListener("pause", function () { syncPlayIcon(); syncWave(); syncFlowNow(); });
 
   /* ---------------- 长按：操作菜单 ---------------- */
   var MENU = [
@@ -2188,6 +2308,7 @@
     var el = rows[state.row] && rows[state.row][state.col];
     if (!el) return;
     window.__lastArt = artFromImg($("img", el));
+    if (el.classList.contains("flow-card")) { playFlowCard(el); return; }
     if (el.classList.contains("trow")) {
       var shelf = el.closest(".shelf");
       var st = shelf ? (($(".shelf-head h2", shelf) || {}).textContent || "") : "";
@@ -2602,7 +2723,7 @@
   }
   /* 播放列表还在拖动、弹簧回弹途中，或刚停稳不足 500ms：都不允许点击/确认播放，防止误触播错歌。
      停稳时刻由 kickPLFlow 的每帧检查记录；plMoving 兜底处理没跑到帧的情况 */
-  var PL_REST_MS = 500;
+  var PL_REST_MS = 100;
   function plMoving() {
     var s = plScroller();
     var live = !!(PL.drag || (s && s.moving()));
@@ -3646,7 +3767,7 @@
     var tabs = $$("#tabs .tab");
     var si = -1;
     tabs.forEach(function (t, i) { if (t.dataset && t.dataset.tab === "2") si = i; });
-    renderShelves(shelvesForTab(0).filter(Boolean), {
+    renderHomeContent({
       animate: true,
       dir: -1,
       after: function () {
@@ -3839,6 +3960,8 @@
     if (!items.length) {
       /* 空结果：独立空态，不进货架（否则是一栏空标题） */
       swapInnerContent(function () {
+        FLOW.active = false;
+        inner.classList.remove("flow-mode");
         $("#inner").innerHTML = emptyState("search", "没有找到「" + q + "」",
           "换个说法试试：歌名、歌手、专辑名都可以");
         state.row = 0; state.col = 0;
@@ -3963,7 +4086,7 @@
     if (Date.now() < gridHoverHoldUntil) return;   // 滚轮换行动画期间不抢
     if (CARD_CONFIRM.on) return;
     var hit = document.elementFromPoint(x, y);
-    var gc = hit && hit.closest && hit.closest("#inner .card, #inner .trow");
+    var gc = hit && hit.closest && hit.closest("#inner .card, #inner .trow, #inner .flow-card");
     if (!gc) return;
     var gr = gridRowIndex(gc);
     var gcol = (gc.classList.contains("trow") && gc.closest(".stack")) ? 0 : +gc.dataset.col;
@@ -4038,6 +4161,8 @@
     state.row = next;
     state.col = 0;
     state.wantCol = 0;
+    /* 流动歌曲墙三行同屏，滚轮只换焦点行，不滚动整页 */
+    if (inner.querySelector(".flow-wall")) { paint(); return true; }
     paint();
     var y = gridRowY(next);
     var s = getInnerScroll();
@@ -4163,6 +4288,8 @@
     if (ccb) { closeCardConfirm(+ccb.dataset.cc === 1); return; }
     if (e.target.id === "cardConfirm") { closeCardConfirm(false); return; }
     if (CARD_CONFIRM.on) return;
+    /* 主页流动歌曲墙的玻璃迷你播放条：点一下进播放页 */
+    if (e.target.closest("#flowNow")) { openPlayerOnly(); return; }
     if (CARD_PRESS.fired && e.target.closest("#inner .card") === CARD_PRESS.el &&
         Date.now() < CARD_PRESS.until) {
       e.preventDefault(); e.stopPropagation();
@@ -4243,7 +4370,7 @@
     }
     var qc = e.target.closest("#q-row .qcard");
     if (qc) { rePlay(queue, +qc.dataset.qi); return; }
-    var el = e.target.closest(".card, .trow");
+    var el = e.target.closest(".card, .trow, .flow-card");
     if (el && state.mode === "grid") {
       var gr = gridRowIndex(el);
       var gcol = (el.classList.contains("trow") && el.closest(".stack")) ? 0 : +el.dataset.col;
@@ -4842,9 +4969,10 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       var d = await r.json();
       if (d && d.error) throw new Error(d.error);
+      /* 首页主内容 = 融合后的流动歌曲墙；兼容旧数据里的推荐货架兜底 */
+      var flowItems = (d && d.flow && d.flow.items) || [];
       var shelves = (d && d.shelves) || [];
-      /* 必须有推荐货架（未登录时首页只有这一排）；拿不到就继续重试，不把空首页当成功 */
-      if (!shelves.length || !shelves.some(function (s) { return s.id === "rec"; })) {
+      if (!flowItems.length && !shelves.some(function (s) { return s.id === "rec" && s.items && s.items.length; })) {
         throw new Error("首页数据不完整");
       }
       return d;
@@ -4860,7 +4988,7 @@
     homePainted = true;
     var ld = $("#loading");
     if (ld) ld.style.display = "none";
-    renderShelves(DATA.shelves);
+    renderHomeContent();
     state.row = 1; state.col = 0;
     paint();
     /* 首帧画完再告诉桌面"可以起入场动画了"：两帧 rAF 保证这一帧真的上了屏 */
@@ -4939,7 +5067,7 @@
     if (!homeData) return;
 
     // 上次听的那首还在本地就先摆出来（不自动出声），「播放中」按钮会变成「继续播放」
-    if (!new URLSearchParams(location.search).get("view")) restoreLast();
+    if (!new URLSearchParams(location.search).get("view")) { restoreLast(); syncFlowNow(); }
 
     // 调试入口 ?view=detail|player|play|menu|queue
     var view = new URLSearchParams(location.search).get("view");
@@ -4948,10 +5076,12 @@
     if (!first) return;
     var artUrl = artFromImg($("img", first));
     window.__lastArt = artUrl;
-    var listShelf = DATA.shelves.find(function (s) { return s.style === "list"; });
+    var listShelf = (DATA.shelves || []).find(function (s) { return s.style === "list"; });
+    var firstT = ($(".info .t, .flow-info .t, .meta .t", first) || {}).textContent || "";
+    var firstS = ($(".info .s, .flow-info .s, .meta .s", first) || {}).textContent || "";
 
     if (view === "detail") {
-      openDetail(first.dataset.id, { name: $(".info .t", first).textContent, artist: $(".info .s", first).textContent, art: artUrl });
+      openDetail(first.dataset.id, { name: firstT, artist: firstS, art: artUrl });
     } else if (view === "menu") {
       openMenu(first);
     } else if (view === "library") {
@@ -4965,7 +5095,7 @@
       if (listShelf) playAt(listShelf.items, 0);
       else if (view === "player") {
         state.mode = "player";
-        setPlayerUI({ name: $(".info .t", first).textContent, artistName: $(".info .s", first).textContent, artwork: { url: artUrl } });
+        setPlayerUI({ name: firstT, artistName: firstS, artwork: { url: artUrl } });
         panelIn("player");
         armPlayerArt();
         paint();

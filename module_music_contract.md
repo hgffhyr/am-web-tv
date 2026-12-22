@@ -24,16 +24,17 @@
 - 落盘：`data/now-playing.json`，进程重启自动读回
 - 调用方：`public/app.js` 的 `saveLast()` 每次切歌后写；`restoreLast()` 启动时读
 
-## 3.1 首页数据（`/json/home`，2026-12-06 补）
+## 3.1 首页数据（`/json/home`，2026-12-22 流动歌曲墙改版）
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
-| GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,mode,shelves:[],failed?,stale?,error?,cachedAt}` |
+| GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,mode,shelves:[],flow:{id:"flow",title:"为你推荐",style:"flow",items:[songCard]},failed?,stale?,error?,cachedAt}` |
 
-- 货架：仅 `rec`（推荐歌单，必须有）。`mine`（我的歌单）、`fresh`（新歌速递）、`daily`（每日推荐）、`top`（官方榜单/官方歌单）已按用户要求下线。
-- 服务端来源：`/personalized`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
-- 可用性门槛：**至少包含 `rec` 货架**（未登录时 `rec` 单排即达标）；无 `rec` 时返回 `error`，不把半成品按成功缓存。
-- 缓存：组合结果 20s；`nm()` 单接口缓存沿用原 TTL（默认 60s）。登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
-- 调用方：`public/app.js` 的 `fetchHomeOnce()` / `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
+- 首页只保留 **流动歌曲墙**：`shelves` 恒为 `[]`，不再下发任何歌单卡片 / 货架（`rec` 推荐歌单、`mine`、`fresh`、`daily`、`top` 均已下线）。`flow.items` 是融合后的歌曲卡片数组（结构同 `nmSongCard()`：`{id,type:"songs",attributes:{name,artistName,albumName,albumId,artwork:{url},durationInMillis}}`）。
+- 融合规则：取 `/personalized?limit=8` 的推荐歌单（失败用 `/top/playlist?order=hot&limit=8` 兜底），并行取每个歌单 `/playlist/detail` 的前 12 首，按轮询交错（各歌单第 1 首 → 各歌单第 2 首……）合并、按歌曲 id 去重，上限 72 首；少于 24 首时用 `/personalized/newsong`、`/top/song` 补齐。
+- 可用性门槛：**`flow.items.length >= 8`**；不足时返回 `error`，不把半成品按成功缓存，并优先回退 10 分钟内的上次成功结果。
+- 缓存：组合结果 20s；`/personalized` 5 分钟、`/playlist/detail` 10 分钟、补歌接口 2 分钟；登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
+- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝向右匀速循环（三行速度 31 / 28.5 / 30 px/s，负偏移错位，起始屏幕内为主段、左侧屏幕外为镜像补段）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。`?view=` 调试入口兼容无 `.info` 的流动卡片。
+- 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
 
 ## 3.2 账号模式：自己账号 / 朋友账号（2026-12-22 补）
@@ -60,14 +61,14 @@
 - `saveLast(force)` / `applyLast(raw)` / `restoreLast()`：记录与恢复
 
 ## 5. 依赖
-- 依赖 `server.js` 的 `/json/home` 取首页货架（§3.1）
+- 依赖 `server.js` 的 `/json/home` 取首页流动歌曲墙 `flow.items`（§3.1）
 - 依赖 `server.js` 的 `/json/preview?id=` 取音源，返回的 `stream` 指向 `/audio?id=`
 - 依赖 `server.js` 的 `/audio?id=` 流式代理（带 Range，见 §6.32）
 - 依赖 `server.js` 的 `/json/nm/state` 判断登录与账号模式（§3.2）
 - 依赖 `server.js` 的 `/json/nm/mode` 切换/记住自己或朋友账号模式
 - 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态与模式变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
-- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/playlist/detail`、`/personalized/newsong`、`/top/song`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -857,3 +858,11 @@
 - 2026-12-22（修复点击侧边卡/红框区域未居中直接播放）
   - `public/app.js`：新增 `plCenteredIndex()`，按弹簧实际位置 `Math.round(-s.pos()/PL_PITCH)` 判断当前真正居中的卡片，不再只依赖可能不同步的 `PL.j`；`pi !== cur` 时一律只 `PL.j=pi; paintPL()` 居中不播放。新增 `plCardNearPoint(x,y)`：点击 `#pl-view` 内卡片周围空白（红框范围）时按最近卡片认领目标并居中，空白区永不触发播放；只有实际点到居中卡片才 `playAt`。`public/index.html` `app.js?v=120 → 121`。不改 CSS/动画/样式。
   - 自查：用户截图症状与旧页面缓存/iframe 驻留旧 v119 脚本一致（v119 任意卡片点击直接播放）；v120 已确认可按卡片居中，v121 进一步覆盖红框空白区域并改用实际居中位置判断。无头 Edge 实测：焦点在 2 时点击左侧卡片上方空白 → 焦点变 1 不播放；点击右侧卡片上方空白 → 焦点变 2 不播放；点击居中卡上方空白不播放；点击实际居中卡才播放并关闭列表。
+
+- 2026-12-22（播放列表停稳冷却 500ms → 100ms；主页改版为流动歌曲墙）
+  - 需求：把之前的 500ms 删了改成 100ms；参考上传视频里 iPhone Duo 下半屏的流动歌曲，把主页歌单全部删除，不要歌单，所有歌曲大融合成一个流动歌曲墙，点击直接播放。
+  - `public/app.js`：`PL_REST_MS` 500 → 100（停稳 100ms 后即可点击/Enter 播放，滑动与居中守卫保持原逻辑）。新增 `FLOW` 状态与 `flowCardHTML()/renderFlow()/renderHomeContent()/syncFlowNow()/playFlowCard()`：三行 300px 圆角封面、16px 间距，按 31 / 28.5 / 30 px/s 向右匀速无缝循环（每行 24 首，两段同内容轨道 `-50% → 0`，负 margin 错位，主段首屏 eager、镜像段 900ms 后用同 URL 缓存补齐）；卡片悬停/聚焦放大 1.06 + 白环 + 歌名歌手浮层；点击/Enter 直接 `playAt(FLOW.items, idx)` 播放（队列为全部 72 首融合歌曲）；底部玻璃迷你播放条 `#flowNow` 显示当前歌曲、点按进播放页；`buildRows/gridHoverAt/click/activateFocused/gridWheelStep/keepVisible/paint` 适配流动卡片；`fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec`）；`closeSearch/switchTab(0)/paintHome` 统一走 `renderHomeContent()`；`runSearch` 空态清除 `flow-mode`；`?view=` 调试入口兼容无 `.info` 的卡片。
+  - `public/style.css`：新增 `#inner.flow-mode`、`.flow-wall/.flow-row/.flow-seg/.flow-card/.flow-info`、`@keyframes flowDriftRight`、`#flowNow` 玻璃胶囊（blur 28px saturate 180%）样式；`prefers-reduced-motion` 下停止流动。未改原有任何货架/播放页/播放列表样式与动画。
+  - `public/index.html`：`#content` 内新增 `#flowNow` 迷你播放条；`style.css?v=82 → 83`、`app.js?v=121 → 122`。
+  - `server.js`：`buildNmHome()` 重写为流动歌曲池——推荐歌单详情并行取前排曲目、轮询交错合并去重、上限 72 首，新歌/热歌兜底；`shelves: []` + `flow.items`；可用性门槛改为 `flow.items.length >= 8`；缓存/清理逻辑不变。⚠ 这是跨模块改 `server.js` 网易云数据层，已登记于本契约 §3.1。
+  - 自测（无头 Edge 1920×1080，临时端口 8899 + 本机 API 3001，真实登录态）：`/json/home` 返回 `shelves=0, flowItems=72, failed=0`；首页三行共 144 个 `.flow-card`（主段 72 + 镜像段 72），主段 72/72 加载，三行动画 244.6s / 266.1s / 252.8s 且 `transform` 1.5s 内右移 ~47px；悬停卡片出现白环与歌名「如果呢」；真实鼠标点击后播放页打开、`#p-name` 为「如果呢」、音频 `paused=false`；返回主页后 `#flowNow` 显示「如果呢 / 郑润泽」；切资料库再回首页歌曲墙与迷你条恢复正常；`PL_REST_MS = 100` 已确认。

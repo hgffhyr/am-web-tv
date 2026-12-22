@@ -952,39 +952,94 @@ function nmSongCard(s0, i) {
   };
 }
 
-/* 首页：推荐歌单（新歌速递、每日推荐、官方榜单、我的歌单已下线）
+/* 首页：流动歌曲墙（推荐歌单 / 货架卡片已下线）
+   把推荐歌单里的前排曲目按轮询交错合并、按歌曲 id 去重成一份连续歌单池，
+   每个歌曲直接对应一张流动封面，点击即播；不再返回任何歌单卡片。
    1) 组合结果短缓存 20s，重复进入/并发请求不再重复打网易云；
-   2) 任一货架失败不清空整页，推荐接口失败时用热歌榜兜底；
-   3) 失败时回退到上一次成功结果，避免启动瞬间接口没就绪把主页刷成空白。 */
+   2) 推荐歌单列表失败时用公共热门歌单兜底；歌单详情个别失败保留其它来源；
+   3) 歌曲不足时再用新歌/热歌补足，仍失败则回退上一次成功结果。 */
 const NM_HOME_TTL = 20 * 1000;
+const NM_FLOW_PLAYLISTS = 8;   // 最多融合的推荐歌单数
+const NM_FLOW_PER_PL = 12;     // 每个歌单最多取前排曲目数
+const NM_FLOW_MAX = 72;        // 首页歌曲池上限（3 行 × 24 张，墙面两段循环共 144 个节点）
 let nmHomeCache = null;       // { at, data }
 let nmHomeLastGood = null;
 let nmHomeLastGoodAt = 0;
 let nmHomeInflight = null;
 
 async function buildNmHome() {
-  const recS = await Promise.allSettled([nm("/personalized", { limit: 12 })]);
-  const val = r => (r.status === "fulfilled" ? (r.value || {}) : {});
-  const rec = val(recS[0]);
-  const fails = recS[0].status === "rejected"
-    ? ["personalized: " + String(recS[0].reason && recS[0].reason.message || recS[0].reason)]
-    : [];
-  let failed = fails.length;
+  const fails = [];
+  let playlists = [];
+  try {
+    const rec = await nm("/personalized", { limit: NM_FLOW_PLAYLISTS }, 5 * 60 * 1000);
+    playlists = rec.result || [];
+  } catch (e) { fails.push("personalized: " + String(e && e.message || e)); }
 
-  let recItems = (rec.result || []).map(p => nmCard("pl:" + p.id, p.name, "", p.picUrl, (p.playCount ? Math.round(p.playCount / 10000) + " 万次播放" : "")));
-  /* 推荐接口偶发失败时用公共热歌榜兜底，保证首屏至少有一排可点的内容 */
-  if (!recItems.length) {
+  /* 推荐接口偶发失败时用公共热歌榜兜底，保证首屏仍有内容 */
+  if (!playlists.length) {
     try {
-      const hot = await nm("/top/playlist", { order: "hot", limit: 12, total: true }, 2 * 60 * 1000);
-      recItems = (hot.playlists || []).map(p => nmCard("pl:" + p.id, p.name, "", p.coverImgUrl, (p.playCount ? Math.round(p.playCount / 10000) + " 万次播放" : "")));
-    } catch (e) { failed++; fails.push("hot: " + String(e.message || e)); }
+      const hot = await nm("/top/playlist", { order: "hot", limit: NM_FLOW_PLAYLISTS, total: true }, 2 * 60 * 1000);
+      playlists = hot.playlists || [];
+    } catch (e) { fails.push("hot: " + String(e && e.message || e)); }
+  }
+  playlists = playlists.filter(p => p && (p.id || p.coverImgUrl)).slice(0, NM_FLOW_PLAYLISTS);
+
+  /* 并行取每个歌单的曲目详情（10 分钟缓存，首页 20s 刷新不会反复打上游） */
+  const parts = await Promise.allSettled(playlists.map(p =>
+    nm("/playlist/detail", { id: p.id }, 10 * 60 * 1000)
+  ));
+  const lists = [];
+  parts.forEach((r, i) => {
+    if (r.status !== "fulfilled") {
+      fails.push("pl" + (playlists[i] && playlists[i].id) + ": " + String(r.reason && r.reason.message || r.reason));
+      return;
+    }
+    const p = (r.value && r.value.playlist) || {};
+    const arr = (p.tracks || []).slice(0, NM_FLOW_PER_PL).map(nmSongCard).filter(s =>
+      s && s.id && s.attributes && s.attributes.name && s.attributes.artwork && s.attributes.artwork.url
+    );
+    if (arr.length) lists.push(arr);
+  });
+
+  /* 轮询交错合并：第一名来自各歌单的第一首，第二名来自各歌单第二首……真正“大融合” */
+  const seen = new Set();
+  const songs = [];
+  for (let round = 0; round < NM_FLOW_PER_PL && songs.length < NM_FLOW_MAX; round++) {
+    for (let j = 0; j < lists.length && songs.length < NM_FLOW_MAX; j++) {
+      const t = lists[j][round];
+      if (!t) continue;
+      const sid = String(t.id);
+      if (seen.has(sid)) continue;
+      seen.add(sid);
+      songs.push(t);
+    }
   }
 
-  const shelves = [];
-  if (recItems.length) shelves.push({ id: "rec", title: "推荐歌单", note: "根据你的口味", style: "poster", items: recItems });
+  /* 歌单详情整批失败或数量太少时，用新歌/热歌补足，避免首屏只有零星几张封面 */
+  if (songs.length < 24) {
+    const add = arr => (arr || []).forEach(s => {
+      if (!s || !s.attributes || !s.attributes.name) return;
+      const art = s.attributes.artwork && s.attributes.artwork.url;
+      const sid = String(s.id || "");
+      if (!sid || !art || seen.has(sid) || songs.length >= NM_FLOW_MAX) return;
+      seen.add(sid);
+      songs.push(s);
+    });
+    try {
+      const nw = await nm("/personalized/newsong", { limit: 30 }, 2 * 60 * 1000);
+      add((nw.result || []).map(nmSongCard));
+    } catch (e) { fails.push("newsong: " + String(e && e.message || e)); }
+    if (songs.length < 24) {
+      try {
+        const top = await nm("/top/song", { type: 0 }, 2 * 60 * 1000);
+        add((top.data || []).map(nmSongCard));
+      } catch (e) { fails.push("top/song: " + String(e && e.message || e)); }
+    }
+  }
 
-  if (failed) console.log("[nm/home] " + failed + " 个上游接口失败，已保留 " + shelves.length + " 个货架 · " + fails.join(" | "));
-  return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, mode: NM_MODE, shelves, failed, cachedAt: Date.now() };
+  const flow = { id: "flow", title: "为你推荐", style: "flow", items: songs };
+  if (fails.length) console.log("[nm/home] " + fails.length + " 个上游接口失败，已融合 " + songs.length + " 首歌曲 · " + fails.join(" | "));
+  return { storefront: "cn", source: "netease", loggedIn: !!NM_COOKIE, mode: NM_MODE, shelves: [], flow, failed: fails.length, cachedAt: Date.now() };
 }
 
 async function nmHome() {
@@ -993,9 +1048,9 @@ async function nmHome() {
 
   const p = (async () => {
     const data = await buildNmHome();
-    /* 首页只保留「推荐歌单」，有推荐货架即算可用；
-       无推荐货架说明接口刚起或失败，不能按成功缓存 20s，否则页面会一直停在残缺首页。 */
-    const usable = data.shelves.some(s => s.id === "rec");
+    /* 首页只保留「流动歌曲墙」，歌曲池非空且够撑起墙面才算可用；
+       失败不能按成功缓存 20s，否则页面会一直停在残缺首页。 */
+    const usable = !!(data.flow && data.flow.items && data.flow.items.length >= 8);
     if (usable) {
       nmHomeCache = { at: Date.now(), data };
       nmHomeLastGood = data;
@@ -1003,7 +1058,7 @@ async function nmHome() {
       return data;
     }
     if (nmHomeLastGood && Date.now() - nmHomeLastGoodAt < 10 * 60 * 1000) {
-      console.log("[nm/home] 本次仅 " + data.shelves.length + " 个货架，回退上次成功结果");
+      console.log("[nm/home] 本次仅融合 " + ((data.flow && data.flow.items) || []).length + " 首，回退上次成功结果");
       return Object.assign({}, nmHomeLastGood, { stale: true, cachedAt: Date.now() });
     }
     return Object.assign({}, data, { error: "网易云接口暂时不可用" });

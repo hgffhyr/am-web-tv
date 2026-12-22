@@ -1052,3 +1052,10 @@
 - 排查：v120 已按卡片 `dataset.i !== PL.j` 居中；真实点击复测左右卡片图片/标题/副标题均只居中不播放。推测用户浏览器当时仍运行旧版 v119 脚本（桌面 home.html 用常驻 iframe 加载 /music?embed=1，未刷新/未重开窗口时 iframe 不会重新加载脚本）。
 - 加固：`public/app.js` 新增 `plCenteredIndex()` 用 `ScrollEngine.pos()` 计算实际居中卡；`plCardNearPoint(x,y)` 将卡片周围红框空白点击映射到最近卡片；非居中或空白点击只居中不播放，只有点到实际居中卡才播放。`public/index.html` `app.js?v=120 → 121`。不改 CSS/动画/样式。
 - 自测（无头 Edge，真实登录态）：焦点 2 时点左侧卡片上方空白 -> 焦点 1、列表保持；点右侧卡片上方空白 -> 焦点 2、列表保持；点居中卡上方空白 -> 不播放；点实际居中卡 -> 正常播放。提示用户需彻底关闭旧窗口重开桌面快捷方式（或 Ctrl+R）加载新脚本。
+
+## 2026-12-22 停稳冷却改 100ms；主页改版为流动歌曲墙（iPhone Duo 封面流）
+- 需求：把之前的 500ms 删了改成 100ms；按上传视频里 iPhone Duo 下半屏的流动歌曲，删除主页歌单，所有歌曲大融合成流动歌曲墙，点击直接播放。
+- 实现（`public/app.js`）：`PL_REST_MS` 500 → 100。新增 `renderFlow()` 三行 300px 圆角封面（每行 24 首，行距/卡距 16px，负偏移错位），每行两段相同内容做 `-50% → 0` 无缝向右匀速循环（31 / 28.5 / 30 px/s，与视频约 0.1 张/秒一致）；首屏主段 72 张 eager，左侧屏幕外镜像段 900ms 后复用缓存补上。卡片默认只有封面，悬停/聚焦放大 1.06 + 白环 + 歌名歌手从底部渐显；点击/Enter 直接 `playAt(FLOW.items, idx)` 播这首（队列=全部 72 首融合歌曲）。底部新增玻璃迷你播放条 `#flowNow`（当前歌曲封面/歌名/歌手/播放状态，点按进播放页）。`buildRows / gridHoverAt / click / activateFocused / gridWheelStep / keepVisible / paint / closeSearch / switchTab / fetchHomeOnce / 调试入口` 全部适配流动卡片。
+- 实现（`server.js`）：`buildNmHome()` 改为流动歌曲池：`/personalized` 取 8 个推荐歌单（失败用热歌榜），并行 `/playlist/detail` 各取前 12 首，轮询交错合并、按歌曲 id 去重，上限 72 首；不足 24 首用 `/personalized/newsong`、`/top/song` 补足；返回 `shelves: []` + `flow.items`，可用门槛改为 `flow.items.length >= 8`。不再下发任何歌单卡片。
+- 实现（`public/style.css` / `public/index.html`）：新增 `.flow-wall / .flow-row / .flow-seg / .flow-card / .flow-info`、`@keyframes flowDriftRight`、`#flowNow` 玻璃胶囊（`backdrop-filter: blur(28px) saturate(180%)`）与 `prefers-reduced-motion` 停止流动；`style.css?v=82 → 83`、`app.js?v=121 → 122`。原有货架/播放页/播放列表样式与动画未动。
+- 自测（无头 Edge 1920×1080，临时端口 8899，旧电脑 API 3001，真实登录态）：`/json/home` → `shelves=0, flowItems=72, failed=0`；首页 3 行 144 个 `.flow-card`、主段 72 张全部加载；动画 `244.6s / 266.1s / 252.8s`，1.5s 实际右移 ~47px；悬停「如果呢」白环+歌名浮层显示；真实鼠标点击后进入播放页、`#p-name=如果呢`、音频 `paused=false`；返回首页后 `#flowNow` 显示「如果呢 / 郑润泽」；切资料库再回首页歌曲墙/迷你条正常；`PL_REST_MS=100` 确认。

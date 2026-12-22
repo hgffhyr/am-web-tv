@@ -6,7 +6,7 @@
 <link rel="icon" href="/favicon.ico?v=1" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
-<link rel="stylesheet" href="/style.css?v=82">
+<link rel="stylesheet" href="/style.css?v=83">
 <script>
 addEventListener('keydown', function (e) {
   if (e.key === 'F11' || e.keyCode === 122) { e.preventDefault(); e.stopPropagation(); }
@@ -68,6 +68,15 @@ addEventListener('keydown', function (e) {
 
   <div id="content">
     <div id="scroller"><div id="inner"></div></div>
+    <!-- 流动歌曲墙底部悬浮的玻璃迷你播放条（有当前歌曲时显示，点按进入播放页） -->
+    <div id="flowNow" aria-hidden="true">
+      <div class="fn-art"><img alt=""></div>
+      <div class="fn-meta"><div class="fn-t"></div><div class="fn-s"></div></div>
+      <div class="fn-play" aria-hidden="true">
+        <svg class="ico-pause" viewBox="0 0 24 24"><rect x="7" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/><rect x="13.4" y="4.5" width="3.6" height="15" rx="1.4" fill="currentColor"/></svg>
+        <svg class="ico-play" viewBox="0 0 24 24"><path d="M7.6 4.8 18.4 12 7.6 19.2z" fill="currentColor"/></svg>
+      </div>
+    </div>
     <div id="loading">正在获取 Apple Music 数据…</div>
     <div id="hint"></div>
   </div>
@@ -246,7 +255,7 @@ addEventListener('keydown', function (e) {
 </div>
 <script src="/focusfsm.js"></script>
 <script src="/scroll-engine.js"></script>
-<script src="/app.js?v=121"></script>
+<script src="/app.js?v=122"></script>
 <!-- 心跳：每秒告诉后端页面还在；窗口关掉后后端 3s 内自己退 -->
 <script>
 (function(){
