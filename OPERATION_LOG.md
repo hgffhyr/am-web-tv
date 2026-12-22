@@ -1036,3 +1036,8 @@
 - 需求：停下来后等待 300ms 才能点击播放。
 - 实现：`public/app.js` `PL_REST_MS = 300`，`kickPLFlow` 在弹簧停稳帧记录 `PL.restAt`，`plMoving()` 判断停稳不足 300ms 时拦截卡片点击和 Enter 播放；`public/index.html` `app.js?v=117 → 118`。不改 CSS/动画/样式。
 - 自测（无头 Edge 1920×1080，真实登录态，35 张卡片）：拖动 300px 松手，停稳 ~100ms 点击中间卡被拦截；停稳 ~400ms 点击正常播放。ArrowRight 后同样验证：~100ms Enter 被拦截、~400ms Enter 正常播放。
+
+## 2026-12-22 停稳冷却时间改为 500ms
+- 需求：改成 500ms。
+- 改动：`public/app.js` `PL_REST_MS` 300 → 500；`public/index.html` `app.js?v=118 → 119`。未改 CSS/动画/样式。
+- 自测（无头 Edge）：停稳约 300ms 时点击/Enter 被拦截，停稳超过 500ms 后点击/Enter 正常播放，通过。

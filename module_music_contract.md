@@ -844,3 +844,7 @@
   - `public/app.js`：`PL` 增加 `restAt / movingSeen`；`PL_REST_MS = 300`。`kickPLFlow` 每帧检测弹簧/拖动状态，停稳那一帧记录 `PL.restAt`；`plMoving()` 除判断拖动/回弹外，还要求距离停稳 >= 300ms 才放行点击卡片和 Enter 播放；`stopPLFlow` 清空冷却状态。
   - `public/index.html`：`app.js?v=117 → 118`。不改 CSS、动画参数与视觉样式。
   - 自测（无头 Edge 1920×1080，本机 8787）：拖动 300px 松手，弹簧停稳后 ~100ms 点击中心卡被拦截（列表仍开、歌名不变）；停稳超过 300ms 后点击正常播放并关闭列表；ArrowRight 后停稳 ~100ms 按 Enter 被拦截，停稳超过 300ms 后 Enter 正常播放。
+
+- 2026-12-22（播放列表停稳冷却 300ms → 500ms）
+  - 按用户要求将 `public/app.js` 中 `PL_REST_MS` 从 300 调整为 500，停稳后需等待 500ms 才允许点击卡片或 Enter 播放；`public/index.html` `app.js?v=118 → 119`。
+  - 自测（无头 Edge）：拖动松手后停稳约 300ms（含轮询误差）点击被拦截，停稳超过 500ms（约 620ms+）点击正常播放；ArrowRight 后同样验证。

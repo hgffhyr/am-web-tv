@@ -2600,9 +2600,9 @@
     }
     return plScroll;
   }
-  /* 播放列表还在拖动、弹簧回弹途中，或刚停稳不足 300ms：都不允许点击/确认播放，防止误触播错歌。
+  /* 播放列表还在拖动、弹簧回弹途中，或刚停稳不足 500ms：都不允许点击/确认播放，防止误触播错歌。
      停稳时刻由 kickPLFlow 的每帧检查记录；plMoving 兜底处理没跑到帧的情况 */
-  var PL_REST_MS = 300;
+  var PL_REST_MS = 500;
   function plMoving() {
     var s = plScroller();
     var live = !!(PL.drag || (s && s.moving()));
