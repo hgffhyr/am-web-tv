@@ -839,3 +839,8 @@
   - `public/app.js`：新增 `plMoving()`（`PL.drag` 或 Cover Flow `ScrollEngine.moving()`）；点击 `#pl .pl-card` 或按 Enter 播放前若列表还在拖动/回弹则忽略，必须停稳后再操作；`plDragStart` 记录 `wasMoving`、不再在 pointerdown 时立刻停弹簧，`plDragMove` 真正越过 5px 拖动阈值时才停弹簧并按当前位置重设拖动基点；`plDragEnd` 在“滑动途中点一下未拖动”时把该次 click 吞掉并保留弹簧继续收敛，避免误播或停在半路。
   - `public/index.html`：`app.js?v=116 → 117`。未改任何 CSS/动画参数与视觉样式。
   - 自测（无头 Edge 1920×1080，本机 8787）：拖动 300px 松手后 360ms 内点击中间卡 → `#pl` 保持打开、未播歌；停稳后再次点击 → 正常播放关闭列表；键盘 → 后 80ms 内 Enter 同样被拦住，停稳后 Enter 正常播放。
+
+- 2026-12-22（播放列表停稳后 300ms 冷却再允许播放）
+  - `public/app.js`：`PL` 增加 `restAt / movingSeen`；`PL_REST_MS = 300`。`kickPLFlow` 每帧检测弹簧/拖动状态，停稳那一帧记录 `PL.restAt`；`plMoving()` 除判断拖动/回弹外，还要求距离停稳 >= 300ms 才放行点击卡片和 Enter 播放；`stopPLFlow` 清空冷却状态。
+  - `public/index.html`：`app.js?v=117 → 118`。不改 CSS、动画参数与视觉样式。
+  - 自测（无头 Edge 1920×1080，本机 8787）：拖动 300px 松手，弹簧停稳后 ~100ms 点击中心卡被拦截（列表仍开、歌名不变）；停稳超过 300ms 后点击正常播放并关闭列表；ArrowRight 后停稳 ~100ms 按 Enter 被拦截，停稳超过 300ms 后 Enter 正常播放。

@@ -2367,7 +2367,8 @@
   var PL = {
     open: false, level: 0, i: 0, j: 0, live: false,
     playlists: [], songs: [], title: "", id: "", loading: false, err: "",
-    drag: null, suppressClick: false, clickTimer: 0
+    drag: null, suppressClick: false, clickTimer: 0,
+    restAt: 0, movingSeen: false
   };
 
   function openPL() {
@@ -2599,10 +2600,18 @@
     }
     return plScroll;
   }
-  /* 播放列表还在拖动或弹簧回弹途中：这期间不允许点击/确认播放，防止误触播错歌 */
+  /* 播放列表还在拖动、弹簧回弹途中，或刚停稳不足 300ms：都不允许点击/确认播放，防止误触播错歌。
+     停稳时刻由 kickPLFlow 的每帧检查记录；plMoving 兜底处理没跑到帧的情况 */
+  var PL_REST_MS = 300;
   function plMoving() {
     var s = plScroller();
-    return !!(PL.drag || (s && s.moving()));
+    var live = !!(PL.drag || (s && s.moving()));
+    if (live) { PL.restAt = 0; PL.movingSeen = true; return true; }
+    if (PL.movingSeen) {
+      if (!PL.restAt) PL.restAt = performance.now();
+      PL.movingSeen = false;
+    }
+    return !!PL.restAt && (performance.now() - PL.restAt) < PL_REST_MS;
   }
   function paintPLFocus() {
     $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
@@ -2664,7 +2673,14 @@
       layoutPLCoverflow();
       var s = plScroller();
       var moving = !!(s && s.moving()) || !!(PL.drag && PL.drag.moved);
-      if (moving) { plFlowQuiet = 0; plFlowRAF = requestAnimationFrame(tick); return; }
+      if (moving) {
+        PL.restAt = 0; PL.movingSeen = true;
+        plFlowQuiet = 0; plFlowRAF = requestAnimationFrame(tick); return;
+      }
+      if (PL.movingSeen) {
+        if (!PL.restAt) PL.restAt = performance.now();
+        PL.movingSeen = false;
+      }
       /* 弹簧收敛后再多画两帧，保证最后一帧的 3D 落位也上屏 */
       if (++plFlowQuiet < 2) plFlowRAF = requestAnimationFrame(tick);
       else plFlowQuiet = 0;
@@ -2677,6 +2693,8 @@
     clearTimeout(PL.clickTimer);
     PL.drag = null;
     PL.suppressClick = false;
+    PL.restAt = 0;
+    PL.movingSeen = false;
     var v = $("#pl-view");
     if (v) v.classList.remove("dragging");
   }

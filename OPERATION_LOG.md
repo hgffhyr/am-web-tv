@@ -1031,3 +1031,8 @@
 - 需求：滑动播放列表的时候必须停下来之后才能点击播放，防止误点击。
 - 实现：`public/app.js` 新增 `plMoving()`；点击卡片 / Enter 播放前检查 `PL.drag` 和 `plScroller().moving()`，未停稳直接忽略。拖动真正超过 5px 才停弹簧并重设拖动基点；滑动途中点一下（未拖动）不打断弹簧收敛，该次 click 吞掉，320ms 防抖。`public/index.html` `app.js?v=116 → 117`。不改 CSS、动画参数与视觉样式。
 - 自测（无头 Edge 1920×1080，真实登录态，播放列表 35 张）：拖动 300px 松手后 360ms 点击中心卡被拦截（`plOn:true`，歌名不变）；等待停稳后点击正常播放并关闭列表（`plOn:false`）；键盘 → 后 80ms Enter 被拦截，停稳后 Enter 正常播放。
+
+## 2026-12-22 播放列表停稳后等待 300ms 才能点击播放
+- 需求：停下来后等待 300ms 才能点击播放。
+- 实现：`public/app.js` `PL_REST_MS = 300`，`kickPLFlow` 在弹簧停稳帧记录 `PL.restAt`，`plMoving()` 判断停稳不足 300ms 时拦截卡片点击和 Enter 播放；`public/index.html` `app.js?v=117 → 118`。不改 CSS/动画/样式。
+- 自测（无头 Edge 1920×1080，真实登录态，35 张卡片）：拖动 300px 松手，停稳 ~100ms 点击中间卡被拦截；停稳 ~400ms 点击正常播放。ArrowRight 后同样验证：~100ms Enter 被拦截、~400ms Enter 正常播放。
