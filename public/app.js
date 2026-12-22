@@ -4159,9 +4159,17 @@
     if (e.target.closest("#tab-plist")) { openPL(); return; }
     var plcard = e.target.closest("#pl .pl-card");
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {
-      /* 滑动/回弹没停稳前不响应点按播放（必须停稳后再点一次） */
+      /* 滑动/回弹/停稳冷却期间不响应点按，防止误触 */
       if (plMoving()) { e.preventDefault(); e.stopPropagation(); return; }
-      PL.j = +plcard.dataset.i;
+      var pi = +plcard.dataset.i;
+      /* 点到非居中卡片：先把它吸附居中（不播放），居中停稳后再点一次才进播放页 */
+      if (pi !== PL.j) {
+        e.preventDefault(); e.stopPropagation();
+        PL.j = pi;
+        paintPL();
+        return;
+      }
+      PL.j = pi;
       playAt(PL.songs, PL.j, { kind: "playlist", id: PL.id, title: PL.title, from: "plist" });
       return;
     }
