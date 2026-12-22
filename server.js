@@ -1262,59 +1262,6 @@ async function nmLibrary() {
   return { loggedIn: true, mode: "self", uid, playlists: [], albums, albumNote, artists, liked, likedIds };
 }
 
-/* 取消一组红心；中途失败把已经取消的恢复，避免半取消 */
-async function nmUnlikeIds(ids) {
-  const done = [];
-  try {
-    for (const id of ids) {
-      await nm("/like", { id, like: "false", timestamp: Date.now() }, 0);
-      done.push(id);
-    }
-  } catch (e) {
-    for (const id of done) await nm("/like", { id, like: "true", timestamp: Date.now() }, 0).catch(() => {});
-    throw e;
-  }
-}
-
-/* 从资料库删除一张专辑：
-   - 朋友模式：专辑来自 musicapi 歌单里的喜欢歌曲，移除这张专辑的全部歌曲并取消红心；
-   - 自己账号：已收藏专辑走 /album/sub t=0 取消收藏；没有收藏专辑时专辑由喜欢的歌归纳，
-     则取消这张专辑里喜欢歌曲的红心，让它在资料库消失。 */
-async function nmRemoveAlbum(albumId) {
-  const alKey = String(albumId || "");
-  if (!/^\d+$/.test(alKey)) throw new Error("bad album id");
-  if (NM_MODE === "friend") {
-    const fr = await nmFriendSongs();
-    const ids = fr.cards
-      .filter(s => String((s.attributes && s.attributes.albumId) || "") === alKey)
-      .map(s => String(s.id));
-    if (!ids.length) throw new Error("资料库里没有这张专辑的歌曲");
-    await nmUnlikeIds(ids);
-    try { await nmPlaylistOp("del", fr.pid, ids.join(",")); }
-    catch (e) {
-      for (const id of ids) await nm("/like", { id, like: "true", timestamp: Date.now() }, 0).catch(() => {});
-      throw e;
-    }
-    return { action: "friend", count: ids.length };
-  }
-  const alSub = await nm("/album/sublist", { limit: 100 }, 0).catch(() => ({}));
-  const collected = (alSub.data || []).some(a => String(a.id) === alKey);
-  if (collected) {
-    await nm("/album/sub", { id: alKey, t: 0 }, 0);
-    return { action: "uncollect", count: 1 };
-  }
-  const uid = await nmSelf();
-  const lk = await nm("/likelist", { uid }, 0).catch(() => ({ ids: [] }));
-  const likedIds = (lk.ids || []).map(String);
-  const songs = await nmSongsByIds(likedIds.slice(0, 300));
-  const ids = songs
-    .filter(s => String((s.attributes && s.attributes.albumId) || "") === alKey)
-    .map(s => String(s.id));
-  if (!ids.length) throw new Error("资料库里没有这张专辑的歌曲");
-  await nmUnlikeIds(ids);
-  return { action: "unlike", count: ids.length };
-}
-
 const artOf2 = a => (a && a.artwork && a.artwork.url) || "";
 
 const nmAudioCache = new Map();
@@ -1765,18 +1712,7 @@ const server = http.createServer(async (req, res) => {
       try { return json(res, await nmLibrary()); }
       catch (e) { return json(res, { ok: false, loggedIn: !!NM_COOKIE, error: String(e.message || e), playlists: [], albums: [], artists: [], liked: [], likedIds: [] }); }
     }
-    /* 从资料库删除一张专辑（朋友模式/喜欢的歌归纳 = 移除专辑歌曲并取消喜欢；收藏专辑 = 取消收藏） */
-    if (u.pathname === "/json/nm/album/remove") {
-      if (!NM_COOKIE) return json(res, { ok: false, error: "not logged in" }, 401);
-      try {
-        const out = await nmRemoveAlbum(u.searchParams.get("id") || "");
-        cache.clear();
-        return json(res, Object.assign({ ok: true }, out));
-      } catch (e) {
-        return json(res, { ok: false, error: String(e.message || e) });
-      }
-    }
-    /* 喜欢列表：只拿歌曲卡片（最近喜欢/歌曲两页共用） */
+    /* 喜欢列表：只拿歌曲卡片（资料库「歌曲」与点喜欢共用） */
     if (u.pathname === "/json/nm/liked") {
       try {
         if (NM_MODE === "friend") {

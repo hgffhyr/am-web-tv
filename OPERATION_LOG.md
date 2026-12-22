@@ -1081,3 +1081,13 @@
 - 需求：三行封面的移动速度都改成原来的一半。
 - 实现：public/app.js 的 renderFlow() 中 speeds 由 [31, 28.5, 30] px/s 改为 [15.5, 14.25, 15] px/s，动画时长翻倍；其余样式、方向、布局和交互不变。
 - 自测：node --check public/app.js 通过。
+
+## 2026-12-22 回退到 4855ddc；资料库去掉专辑，只留歌曲栏并改为大封面网格
+- 需求：回退到 4855ddc 版本；删除资料库里的专辑功能，只保留歌曲栏；歌曲展示要像之前专辑内容一样使用大封面。
+- 基线：`git reset --hard 4855ddc`（撤销 74f5bc0 专辑删除、d502744 资料库流动墙）；首页保持 4855ddc 的流动歌曲墙（速度减半、中间行向左）。
+- 前端（`public/app.js`）：`LIB.cats` 仅保留「歌曲」；删除 `openAlbumConfirm` / `deleteAlbumFromLibrary` / `ALBUM_DELETING` 及 `.ldel`、Delete 键、右键长按专辑等删除逻辑，`CARD_CONFIRM` 恢复为只处理主页磁贴；歌曲项补 `name/sub/art/id` 字段，`libIsList()` 返回 false，改用原专辑栏同款 `.lgrid/.lcard` 5 列大封面网格；点击/Enter 从所选歌曲开始播喜欢队列；`libHoverAt`、FSM `music.lib.content`、底部提示同步改为歌曲大封面网格语义。
+- 样式（`public/style.css`）：删除 `.ldel` 删除按钮样式及 `.lcard .a` 的 `position:relative`，其余 `.lgrid/.lcard` 大封面、白环、缩放与 `libIn` 动画保持不变。
+- 服务端（`server.js`）：同步移除 74f5bc0 新增的 `nmUnlikeIds()`、`nmRemoveAlbum()` 与 `/json/nm/album/remove` 路由；`/json/nm/library` 数据链路不变。重启 8787 服务后该路由返回 404。
+- 资源版本（`public/index.html`）：`style.css?v=83 → 84`、`app.js?v=122 → 123`。
+- 自测（无头 Edge 1920×1080，真实账号 4 首喜欢）：左侧只有「歌曲」，`#l-note` 为「4 项」，右侧为 `.lgrid` 5 列、4 张约 250×301 的大封面卡且封面全部加载；悬停第 2 张出现白环焦点；点击《红色高跟鞋》进入播放页且 `audio.paused=false`；Esc 返回资料库仍聚焦原卡；右键长按无删除确认框；`/json/nm/album/remove?id=1` 返回 404；`node --check public/app.js` 与 `server.js` 均通过。
+- 证据：`C:\Users\EDY\AppData\Local\Temp\lib-grid-4songs.png`、`lib-grid-hover.png`。

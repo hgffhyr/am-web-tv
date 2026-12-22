@@ -581,19 +581,10 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 @keyframes libIn{ from{opacity:0; scale:.97} to{opacity:1; scale:1} }
 #library .lgrid,#library .llist{animation:libIn .3s var(--ease-page) both; transform-origin:50% 0}
 #library .lcard{min-width:0;transition:transform var(--dur-focus) var(--ease-focus)}
-#library .lcard .a{position:relative;width:100%;aspect-ratio:1;border-radius:16px;overflow:hidden;background:#232327;
+#library .lcard .a{width:100%;aspect-ratio:1;border-radius:16px;overflow:hidden;background:#232327;
   box-shadow:0 12px 30px rgba(0,0,0,.45);
   transition:box-shadow var(--dur-focus) var(--ease-focus)}
 #library .lcard .a img{width:100%;height:100%;object-fit:cover;display:block}
-/* 专辑卡右上角删除按钮：平时隐藏，悬停/聚焦时浮出（玻璃圆钮），点按弹确认框 */
-#library .lcard .ldel{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:600;line-height:1;
-  background:rgba(20,20,22,.72);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 6px 16px rgba(0,0,0,.35);
-  opacity:0;transform:scale(.86);pointer-events:none;cursor:pointer;
-  transition:opacity .2s ease,transform .24s cubic-bezier(.32,.72,0,1),background .2s ease}
-#library .lcard.focus .ldel,#library .lcard:hover .ldel{opacity:1;transform:scale(1);pointer-events:auto}
-#library .lcard .ldel:hover{background:rgba(255,59,48,.92)}
 #library .lcard .t{font-size:16px;font-weight:600;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #library .lcard .s{font-size:13px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #library .lcard.focus .a{box-shadow:0 0 0 4px #fff,0 20px 44px rgba(0,0,0,.6)}

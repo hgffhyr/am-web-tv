@@ -44,16 +44,15 @@
 | GET | `/json/nm/mode` | `mode=self\|friend` | `{ok,mode,playlistId?,error?}`；已登录切到 friend 时同步创建/校验 musicapi，失败回滚原模式 |
 | GET | `/json/nm/qr/check` | `k`, `mode=self\|friend` | 803 时保存 cookie 与所选模式；friend 模式随后立即创建（或复用）`musicapi` 歌单，返回 `{state:"ok",nickname,mode,friendError?}` |
 | GET | `/json/nm/like` | `id`, `like=1\|0` | self：只调 `/like`；friend：`/playlist/tracks` 增删 + `/like` 红心，任一步失败回滚并返回 `{ok:false,error}` |
-| GET | `/json/nm/library` | — | self：原收藏/红心逻辑，`playlists:[]`；friend：`liked/likedIds` 只取 musicapi 歌单（新加在前），`albums` 从 musicapi 歌单歌曲的 `albumId` 去重归纳（`albumNote:"来自喜欢的歌"`），`artists/playlists` 为空，附 `playlistId/playlistName` |
+| GET | `/json/nm/library` | — | self：原红心逻辑，`playlists:[]`；friend：`liked/likedIds` 只取 musicapi 歌单（新加在前）；`artists/playlists` 为空，附 `playlistId/playlistName`。2026-12-22 起前端资料库只展示 `liked` 歌曲，不再展示专辑/艺人 |
 | GET | `/json/nm/liked` | — | self：`/likelist`；friend：musicapi 歌单曲目与 id |
-| GET | `/json/nm/album/remove` | `id`（纯数字专辑 id，可带 `al:` 前缀） | `{ok, action:"friend"\|"unlike"\|"uncollect", count?}`；friend：从 musicapi 移除该专辑全部歌曲并取消红心（取消红心失败回滚，歌单删除失败补回红心）；self：已收藏专辑走 `/album/sub?t=0` 取消收藏，收藏为空时「来自喜欢的歌」的专辑取消该专辑喜欢歌曲的红心。成功后清空 `cache` |
 | GET | `/json/nm/logout` | — | 清 cookie，模式重置为 `self`（保留 `.nm-mode` 记住的 friendUid/friendPid 供重登复用） |
 
 - 持久化：`.nm-mode` 保存 `{mode,friendUid,friendPid}`；旧版纯文本 `self/friend` 兼容读取。重登只复用应用自己创建并记住的那个 `musicapi`，朋友账号原有同名歌单不会被当作隔离歌单（首次进入一定新建，保证初始为空）。
-- 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库「歌曲」只从 `musicapi` 取数据，「专辑」从 `musicapi` 歌单歌曲的 `albumId` 去重归纳。
+- 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库只保留「歌曲」栏，只读取 `musicapi` 歌单的 `liked` 数据。
 - 前端：门禁 `#gate` 二维码下方与账号弹窗二维码下方都有「自己账号 / 朋友账号」切换（`modeDesc()` 文案说明）；门禁支持 ← → / Enter 切换；账号弹窗已登录时可切换模式并自动刷新页面。
 - 本地喜欢缓存完全隔离：`localStorage` 使用 `am_likes_self` / `am_likes_friend`（self 首次兼容读取旧 `am_likes`）。
-- 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/album/sub`、`/artist/sublist`。
+- 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`。
 
 ## 4. 页面内变量（`app.js` 作用域内，外部不要直接依赖）
 - `queue`：当前播放队列 `[{id, attributes, previewUrl?, stream?}]`
@@ -69,7 +68,7 @@
 - 依赖 `server.js` 的 `/json/nm/mode` 切换/记住自己或朋友账号模式
 - 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态与模式变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
-- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/playlist/detail`、`/personalized/newsong`、`/top/song`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/album/sub`、`/artist/sublist`
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/top/playlist`、`/playlist/detail`、`/personalized/newsong`、`/top/song`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -140,7 +139,7 @@
 
 ## 6.8 资料库右侧鼠标滚轮（2026-12-05 22:06 补）
 - `state.mode === "library"` 时，鼠标滚轮只在指针位于 `#l-content` 内接管；左侧 `#l-cats` 不参与。
-- 滚轮映射到当前右侧容器的 `ScrollEngine`：专辑走 `#l-grid`，歌曲/最近喜欢走 `#l-list`；内容向下滚、视图向上移，范围 `minY..0`，`minY = min(0, lcontent.clientHeight - (paddingTop + wrap.scrollHeight))`。
+- 滚轮映射到当前右侧容器的 `ScrollEngine`：2026-12-22 起资料库只保留歌曲栏，歌曲走 `#l-grid` 大封面网格（不再有 `#l-list` 歌曲列表）；内容向下滚、视图向上移，范围 `minY..0`，`minY = min(0, lcontent.clientHeight - (paddingTop + wrap.scrollHeight))`。
 - 只改内容的 transform，不改 `LIB.cat`/`LIB.r`/`LIB.c`，也不抢占当前焦点；内容未溢出时直接放行。
 - 版本：`app.js?v=75`；`style.css?v=59` 不变。
 - 证据：`test-script/library-wheel-check.js`。
@@ -153,11 +152,11 @@
 - 搜索结果仍保留连续阻尼滚动；资料库右侧滚轮行为不变。
 - 版本：`app.js?v=76`；`style.css?v=59` 不变。
 
-## 6.10 资料库默认焦点与鼠标点击（2026-12-05 22:30 补，23:05 修正）
-- 进入资料库默认停在左侧当前分类（首次进入为「专辑」），`LIB.zone = "cat"`，不自动把焦点落到右侧第一张卡。
+## 6.10 资料库默认焦点与鼠标点击（2026-12-05 22:30 补，23:05 修正；2026-12-22 资料库只保留歌曲）
+- 进入资料库默认停在左侧分类（资料库只保留「歌曲」，首次进入为「歌曲」），`LIB.zone = "cat"`，不自动把焦点落到右侧第一张卡。
 - 鼠标悬停不再改变资料库焦点，避免指针恰好停在内容区时一进来焦点就被卡片抢走。
-- 鼠标点击左侧「专辑 / 歌曲 / 最近喜欢」只把焦点移到被点击的分类行，并切换该分类内容；不会自动跳进右侧内容区。
-- 点击右侧卡片仍是激活动作（播放/进详情），此时才把 `LIB.zone` 置为 `content` 并记住卡片位置。
+- 鼠标点击左侧「歌曲」只把焦点移到该分类行并刷新内容；不会自动跳进右侧内容区。
+- 点击右侧歌曲卡仍是激活动作（从这首歌开始播喜欢队列），此时才把 `LIB.zone` 置为 `content` 并记住卡片位置。
 - 左右方向键仍沿用原键盘语义：右键从分类进入内容区，左键从内容区退回分类。
 - 版本：`app.js?v=79`；`style.css?v=60` 不变。
 
@@ -192,7 +191,7 @@
 - 版本：`style.css?v=62`；`app.js?v=82` 不变。证据：`test-script/shots/back-final.png`。
 
 ## 6.15 资料库右侧鼠标磁铁焦点（2026-12-06 00:40 补）
-- `public/app.js` 新增 `libHoverAt(x,y)`，只在 `state.mode === "library"` 时由全局 `mousemove` 调用；指针落在 `#l-content .lcard, #l-content .lrow` 上时，把 `LIB.zone` 切到 `"content"`，并按 `data-li` 和 5 列规则写 `LIB.r/LIB.c`。
+- `public/app.js` 新增 `libHoverAt(x,y)`，只在 `state.mode === "library"` 时由全局 `mousemove` 调用；指针落在 `#l-content .lcard`（2026-12-22 起歌曲也用大封面 `.lcard`）上时，把 `LIB.zone` 切到 `"content"`，并按 `data-li` 和 5 列规则写 `LIB.r/LIB.c`。
 - 复用主页磁铁的约束：只改焦点和状态，不调 `libKeepVisible()`；`noLibScroll` 标志在 hover 期间屏蔽自动滚动，所以内容区不会追着鼠标跑。进入资料库不动鼠标时仍保持左侧当前分类焦点；真正移动指针到右侧才切到内容区。
 - 磁铁聚焦后同步状态机：当前栈顶是 `music.lib.content` 时 `FSM.sync("i"+idx,...)`，否则 `fsmAlign()` 压入内容层；鼠标停住后按方向键从当前卡片继续走（实测 hover 第 7 张后按 → 到第 8 张）。
 - 左侧分类仍只响应点击，不做悬停抢焦点；点击右侧卡片仍走原 `libActivate()`。
@@ -447,6 +446,16 @@
 - 版本：`app.js?v=110`、`style.css?v=81`。
 - 实测：`test-script/music-playlist-return-check.py` PASS（播放列表入口、播放器 z30、歌单 z29、焦点卡、返回键恢复）；`test-script/music-detail-return-check.py` PASS（详情页入口、曲目焦点、返回键恢复）；`music-coverflow-check.py` / `music-queue-coverflow-check.py` / `music-plist-from-player-check.py` 回归 PASS；`node --check public/app.js` 通过。
 - 证据：`test-script/shots/music-playlist-return-mid.png`、`music-playlist-return-end.png`、`music-detail-return-mid.png`、`music-detail-return-end.png`。
+
+## 6.42 资料库只保留歌曲栏 + 大封面网格（2026-12-22 回退到 4855ddc 后重做）
+- 基线：`git reset --hard 4855ddc`（回退 74f5bc0 的专辑删除功能和 d502744 的资料库流动墙）；首页仍保持 4855ddc 的流动歌曲墙（三行速度 [15.5, 14.25, 15] px/s，中间行向左）。
+- 分类：`LIB.cats` 只保留 `[{k:"songs", t:"歌曲"}]`，删除「专辑」分类及所有专辑删除相关前端逻辑（`openAlbumConfirm` / `deleteAlbumFromLibrary` / `ALBUM_DELETING` / `.ldel` 按钮 / 右键长按 / Delete 键 / 确认框 kind、action、labels 扩展）。
+- 服务端（`server.js`）：移除 `nmUnlikeIds()`、`nmRemoveAlbum()` 与 `/json/nm/album/remove` 路由（返回 404）；`/json/nm/library` 的 `liked/likedIds` 数据链路不变。
+- 歌曲展示（`public/app.js`）：`LIB.items` 的歌曲项补上 `id/name/sub/art`（`sub` 为艺人，`art` 取 `artOf(attributes)`）；`libIsList()` 恒为 false，歌曲改走原专辑栏同款 `.lgrid > .lcard` 大封面网格（5 列、封面 `proxy(art, 480)`、下方显示歌名 + 艺人）。`libActivate()` 点击/Enter 从该首开始播放喜欢队列；`libHoverAt()` / FSM `music.lib.content` 按 5 列网格映射 `LIB.r/LIB.c` 与 `i<idx>`；`syncHint()` 资料库只显示「Esc 返回上一级」。
+- 样式（`public/style.css`）：删除 `.ldel` 专辑删除按钮及 `.lcard .a` 的 `position:relative`，保留原有 `.lgrid/.lcard` 大封面网格样式、白色焦点环、缩放与 `libIn` 入场动画。
+- 资源版本（`public/index.html`）：`style.css?v=83 → 84`、`app.js?v=122 → 123`。
+- 自测（无头 Edge 1920×1080，真实账号资料库 4 首喜欢）：`#l-cats` 只有「歌曲」；`#l-note` 显示「4 项」；`#l-content` 为 `.lcontent.grid`，`#l-grid` 5 列、每卡约 250×301，4 张封面 `complete && naturalWidth>0`；`.ldel` 数量 0；悬停第 2 张卡触发 `.lcard.focus` 白环；点击播放《红色高跟鞋》进入播放页且 `audio.paused=false`；Esc 返回资料库仍聚焦原卡并保持 4 张卡；右键长按歌曲卡不弹确认框；`/json/nm/album/remove?id=1` 返回 404。
+- 风险/边界：账号喜欢歌曲超过 5 首后自动换行，由既有 `libKeepVisible()` + 右侧滚轮纵向滚动；0 首时显示既有空状态「还没有喜欢的歌」。历史版本记录中 74f5bc0 的专辑删除与 d502744 的流动资料库墙均已被本次回退取代。
 
 ## 7. 版本记录
 - 2026-12-06 当前（播放页返回歌单/详情的 push-pop）
@@ -892,3 +901,11 @@
   - 需求：流动歌曲墙三行封面的移动速度都改成原来的一半。
   - 实现（public/app.js）：renderFlow() 的 speeds 由 [31, 28.5, 30] px/s 改为 [15.5, 14.25, 15] px/s，animation-duration 随之翻倍（三行约 489.3s / 532.2s / 505.6s）；方向、行高、错位、悬停与点击逻辑均未改。
   - 自测：node --check public/app.js 通过；页面刷新后三行动画时长与位移速度均为原值的一半。
+
+- 2026-12-22（回退到 4855ddc；资料库删除专辑，只保留歌曲栏并改为大封面网格）
+  - 基线：`git reset --hard 4855ddc`，撤销 74f5bc0（专辑删除功能）和 d502744（资料库流动封面墙）；首页保持 4855ddc 的三行流动歌曲墙。
+  - 资料库（public/app.js）：`LIB.cats` 只留 `{k:"songs",t:"歌曲"}`；删除专辑分类与删除专辑相关逻辑；歌曲项补充 `name/sub/art/id` 字段，`libIsList()` 返回 false，复用原专辑栏 `.lgrid/.lcard` 5 列大封面网格；点击歌曲从该首开始播喜欢队列；鼠标/键盘/FSM/提示同步适配。
+  - 服务端（server.js）：移除 `nmUnlikeIds()`、`nmRemoveAlbum()` 与 `/json/nm/album/remove` 路由，`/json/nm/library` 数据链路保持不变。
+  - 样式与版本（public/style.css、public/index.html）：移除 `.ldel` 样式与 `.lcard .a` 的 `position:relative`，保留原网格/焦点/入场样式；`style.css?v=83 → 84`、`app.js?v=122 → 123`。
+  - 自测：`node --check public/app.js` / `server.js` 通过；真实账号 4 首喜欢 → 资料库只有「歌曲」、4 项、5 列大封面全部加载；悬停白环、点击播放《红色高跟鞋》、Esc 回原卡聚焦均正常；右键长按无确认框；`/json/nm/album/remove` 404。
+  - 证据：`C:\Users\EDY\AppData\Local\Temp\lib-grid-4songs.png`、`lib-grid-hover.png`。

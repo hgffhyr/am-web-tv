@@ -653,11 +653,7 @@
       s = state.collapsed ? "↑ 呼出控制栏 · Esc 收起" : "Esc 收起播放页";
     } else if (m === "queue") s = "Esc 关闭待播清单";
     else if (m === "lyrics") s = "Esc 退出歌词";
-    else if (m === "library") {
-      s = (LIB.cats[LIB.cat] && LIB.cats[LIB.cat].k === "albums" && LIB.zone === "content")
-        ? "Delete 删除专辑 · Esc 返回上一级"
-        : "Esc 返回上一级";
-    }
+    else if (m === "library") s = "Esc 返回上一级";
     else if (m === "detail") s = "Esc 返回";
     else if (m === "menu") s = "Esc 关闭菜单";
     else if (m === "plist") s = "← → 选择 · 按住拖动浏览 · Enter 播放 · Esc 退出";
@@ -1982,7 +1978,7 @@
      Apple Music 的卡片是「点按进入、长按操作」；这里只接管鼠标右键长按，
      不复用键盘 Enter 长按（那条路仍然打开完整操作菜单）。
      确认后只在前端隐藏卡片并写 localStorage，服务端歌单数据不动。 */
-  var CARD_CONFIRM = { on: false, el: null, i: 0, closing: false, timer: null, kind: "tile", action: null, labels: ["保留", "取消磁贴"] };
+  var CARD_CONFIRM = { on: false, el: null, i: 0, closing: false, timer: null };
   function paintCardConfirm() {
     $$("#cardConfirm .qbtn").forEach(function (b, i) {
       b.classList.toggle("focus", i === CARD_CONFIRM.i);
@@ -1996,14 +1992,11 @@
     CARD_CONFIRM.el = cfg.el || null;
     CARD_CONFIRM.i = 0;
     CARD_CONFIRM.closing = false;
-    CARD_CONFIRM.kind = cfg.kind || "tile";
-    CARD_CONFIRM.action = typeof cfg.action === "function" ? cfg.action : null;
-    CARD_CONFIRM.labels = cfg.labels || ["保留", "取消磁贴"];
     $("#cc-title").textContent = cfg.title || "";
     $("#cc-sub").textContent = cfg.sub || "";
     var btns = $$("#cardConfirm .qbtn");
-    if (btns[0]) btns[0].textContent = CARD_CONFIRM.labels[0] || "保留";
-    if (btns[1]) btns[1].textContent = CARD_CONFIRM.labels[1] || "确定";
+    if (btns[0]) btns[0].textContent = "保留";
+    if (btns[1]) btns[1].textContent = "取消磁贴";
     box.classList.remove("out");
     box.classList.add("on");
     box.setAttribute("aria-hidden", "false");
@@ -2014,28 +2007,9 @@
     if (!el || CARD_CONFIRM.on) return;
     var name = (($(".info .t", el) || {}).textContent || "这个磁贴").trim();
     showCardConfirm({
-      kind: "tile", el: el,
+      el: el,
       title: "取消这个磁贴？",
-      sub: "“" + name + "”会从当前页面隐藏，不会删除歌单本身。",
-      labels: ["保留", "取消磁贴"]
-    });
-  }
-  /* 资料库专辑卡删除确认：复用同一个 Apple 风格确认框，动态换标题/按钮文案。
-     朋友模式/「来自喜欢的歌」= 移除这张专辑里的喜欢歌曲；自己账号收藏专辑 = 取消收藏 */
-  function openAlbumConfirm(el, it) {
-    if (!it || it.type !== "al" || CARD_CONFIRM.on) return;
-    var raw = String(it.id || "").replace(/^al:/, "");
-    if (!/^\d+$/.test(raw)) { toast("这张专辑暂时不能删除"); return; }
-    var d = libData();
-    var derived = d.mode === "friend" || d.albumNote === "来自喜欢的歌";
-    showCardConfirm({
-      kind: "album", el: el,
-      title: "从资料库删除这张专辑？",
-      sub: derived
-        ? "会从资料库移除「" + it.name + "」里的歌曲并取消喜欢，网易云上的专辑本身不会删除。"
-        : "会取消收藏「" + it.name + "」并移出资料库，网易云上的专辑本身不会删除。",
-      labels: ["保留", "删除专辑"],
-      action: function () { deleteAlbumFromLibrary(raw, it); }
+      sub: "“" + name + "”会从当前页面隐藏，不会删除歌单本身。"
     });
   }
   function closeCardConfirm(remove) {
@@ -2046,61 +2020,18 @@
     CARD_PRESS.fired = false;
     CARD_PRESS.until = 0;
     var box = $("#cardConfirm"), el = CARD_CONFIRM.el;
-    var kind = CARD_CONFIRM.kind, action = CARD_CONFIRM.action;
     if (box) {
       box.classList.remove("on");
       box.classList.add("out");
       box.setAttribute("aria-hidden", "true");
     }
-    if (remove) {
-      if (kind === "album" && action) setTimeout(action, 130);
-      else if (el) setTimeout(function () { hideCardTile(el); }, 130);
-    }
+    if (remove && el) setTimeout(function () { hideCardTile(el); }, 130);
     setTimeout(function () {
       if (box) box.classList.remove("out");
       CARD_CONFIRM.on = false;
       CARD_CONFIRM.el = null;
       CARD_CONFIRM.closing = false;
-      CARD_CONFIRM.kind = "tile";
-      CARD_CONFIRM.action = null;
-      CARD_CONFIRM.labels = ["保留", "取消磁贴"];
     }, 240);
-  }
-  var ALBUM_DELETING = false;
-  function deleteAlbumFromLibrary(raw, it) {
-    if (ALBUM_DELETING) return;
-    ALBUM_DELETING = true;
-    toast("正在删除专辑…");
-    fetch("/json/nm/album/remove?id=" + encodeURIComponent(raw), { cache: "no-store" })
-      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-      .then(function (res) {
-        ALBUM_DELETING = false;
-        if (!res.ok || !res.d || !res.d.ok) {
-          toast("删除失败：" + ((res.d && res.d.error) || "请稍后再试"));
-          loadLibrary(true);
-          return;
-        }
-        if (LIB.data && LIB.data.albums) {
-          LIB.data.albums = LIB.data.albums.filter(function (a) { return String(a.id) !== String(it.id); });
-        }
-        var n = ((LIB.data && LIB.data.albums) || []).length;
-        if (LIB.cats[LIB.cat].k === "albums") {
-          LIB.r = Math.max(0, Math.min(LIB.r, Math.max(0, Math.ceil(n / COLUMNS) - 1)));
-          var rowCount = Math.min(COLUMNS, Math.max(0, n - LIB.r * COLUMNS));
-          LIB.c = Math.max(0, Math.min(LIB.c, Math.max(0, rowCount - 1)));
-          if (!n) { LIB.zone = "cat"; LIB.r = 0; LIB.c = 0; }
-        }
-        LIB.contentSig = "";
-        LIB.at = Date.now();
-        renderLibrary();
-        toast(res.d.action === "uncollect" ? "已取消收藏并移出资料库" : "已从资料库删除专辑");
-        loadLibrary(true);       /* 再以云端为准对一次，防止本地与账号状态分叉 */
-      })
-      .catch(function (e) {
-        ALBUM_DELETING = false;
-        toast("删除失败：" + (e && e.message || e));
-        loadLibrary(true);
-      });
   }
   function hideCardTile(el) {
     if (!el || !el.parentElement) return;
@@ -2451,12 +2382,10 @@
 
   /* ---------------- 资料库 ----------------
      数据全部来自登录账号（/json/nm/library）：
-       专辑     = 收藏专辑（为空时用"喜欢的歌所属专辑"兜底，id 是真的；朋友模式从 musicapi 歌单的喜欢的歌归纳）
-       艺人     = 收藏艺人（朋友模式为空），点进去是热门 50 首
-       歌曲     = 喜欢的全部（朋友模式只来自 musicapi 歌单） */
+       歌曲 = 喜欢的全部（朋友模式只来自 musicapi 歌单），
+       像之前专辑栏一样用大封面网格展示 */
   var LIB = {
     cats: [
-      { k: "albums", t: "专辑" },
       { k: "songs", t: "歌曲" }
     ],
     cat: 0, zone: "cat", r: 0, c: 0, items: [], filter: "",
@@ -2466,8 +2395,8 @@
   /* 鼠标在资料库右侧磁铁聚焦时，不追着鼠标滚内容（和主页 gridHoverAt 一样） */
   var noLibScroll = false;
 
-  /* 歌曲 是竖排列表，不是网格 */
-  function libIsList(k) { return k === "songs"; }
+  /* 歌曲现在和原专辑栏一样走大封面网格，不再使用竖排列表 */
+  function libIsList(k) { return false; }
 
   function loadLibrary(force) {
     if (LIB.loading) return;
@@ -2541,7 +2470,13 @@
       });
     }
     var liked = d.liked || [];
-    return liked.map(function (s) { return { type: "song", raw: s }; });
+    return liked.map(function (s) {
+      var a = (s && s.attributes) || {};
+      return {
+        type: "song", raw: s, id: s.id,
+        name: a.name || "", sub: a.artistName || "", art: artOf(a)
+      };
+    });
   }
 
   function openLibrary() {
@@ -3055,9 +2990,6 @@
   }
 
   function libNote(cat) {
-    var d = libData();
-    if (LIB.loading) return "读取中…";
-    if (cat === "albums" && d.albumNote === "来自喜欢的歌") return "收藏专辑为空 · 按喜欢的歌归纳";
     return "";
   }
 
@@ -3096,10 +3028,7 @@
     $("#l-note").textContent = note ? note : items.length + " 项";
     if (!items.length) {
       $("#l-note").textContent = "0 项";
-      box.innerHTML = (cat === "albums" || cat === "artists")
-        ? emptyState("music", cat === "albums" ? "还没有收藏专辑" : "还没有收藏艺人",
-            "在专辑页按 ♡ 收藏，会出现在这里")
-        : emptyState("music", "还没有喜欢的歌", "在播放页按 ♡，喜欢的歌会进这里");
+      box.innerHTML = emptyState("music", "还没有喜欢的歌", "在播放页按 ♡，喜欢的歌会进这里");
       return;
     }
 
@@ -3127,10 +3056,7 @@
       }).join("") + "</div>";
     } else {
       box.innerHTML = '<div class="lgrid" id="l-grid">' + items.map(function (it, i) {
-        var del = cat === "albums"
-          ? '<div class="ldel" data-del="' + i + '" role="button" aria-label="从资料库删除专辑" title="从资料库删除专辑">✕</div>'
-          : "";
-        return '<div class="lcard" data-li="' + i + '"><div class="a"><img decoding="async" src="' + proxy(it.art, 480) + '" alt="">' + del + '</div>' +
+        return '<div class="lcard" data-li="' + i + '"><div class="a"><img decoding="async" src="' + proxy(it.art, 480) + '" alt=""></div>' +
           '<div class="t">' + esc(it.name) + '</div><div class="s">' + esc(it.sub || "") + "</div></div>";
       }).join("") + "</div>";
     }
@@ -3631,13 +3557,6 @@
 
     if (state.mode === "library") {
       var catK = LIB.cats[LIB.cat].k, total = LIB.items.length;
-      /* 资料库专辑：键盘 Delete 删除当前焦点专辑（鼠标有卡面 ✕ / 右键长按两条路） */
-      if ((k === "Delete" || k === "Del") && catK === "albums" && LIB.zone === "content") {
-        var lcFocus = $$("#l-content .lcard")[libIndex()];
-        var lcItem = LIB.items[libIndex()];
-        if (lcFocus && lcItem) openAlbumConfirm(lcFocus, lcItem);
-        e.preventDefault(); return;
-      }
       if (k === "Escape") {
         if (LIB.zone === "content") { LIB.zone = "cat"; paint(); } else closeLibrary();
         e.preventDefault(); return;
@@ -4342,14 +4261,7 @@
   }
   document.addEventListener("pointerdown", function (e) {
     if (e.button !== 2 || CARD_CONFIRM.on) return;
-    var el = null, kind = "";
-    if (state.mode === "grid") {
-      el = e.target.closest("#inner .card");
-      kind = "tile";
-    } else if (state.mode === "library" && LIB.cats[LIB.cat] && LIB.cats[LIB.cat].k === "albums") {
-      el = e.target.closest("#l-content .lcard");
-      kind = "album";
-    }
+    var el = state.mode === "grid" ? e.target.closest("#inner .card") : null;
     if (!el) return;
     clearCardPress();
     CARD_PRESS.el = el;
@@ -4359,12 +4271,7 @@
     CARD_PRESS.timer = setTimeout(function () {
       CARD_PRESS.fired = true;
       CARD_PRESS.until = Date.now() + 900;
-      if (kind === "album") {
-        var it = LIB.items[+el.dataset.li];
-        if (it) openAlbumConfirm(el, it);
-      } else {
-        openCardConfirm(el);
-      }
+      openCardConfirm(el);
     }, 600);
   });
   document.addEventListener("pointermove", function (e) {
@@ -4375,7 +4282,7 @@
   document.addEventListener("pointercancel", clearCardPress);
   /* 右键长按不能把系统菜单弹出来；确认框打开时也屏蔽 */
   document.addEventListener("contextmenu", function (e) {
-    if (e.target.closest("#inner .card, #l-content .lcard") || CARD_CONFIRM.on) e.preventDefault();
+    if (e.target.closest("#inner .card") || CARD_CONFIRM.on) e.preventDefault();
   });
 
   document.addEventListener("click", function (e) {
@@ -4397,8 +4304,7 @@
     if (CARD_CONFIRM.on) return;
     /* 主页流动歌曲墙的玻璃迷你播放条：点一下进播放页 */
     if (e.target.closest("#flowNow")) { openPlayerOnly(); return; }
-    if (CARD_PRESS.fired &&
-        (e.target.closest("#inner .card") === CARD_PRESS.el || e.target.closest("#l-content .lcard") === CARD_PRESS.el) &&
+    if (CARD_PRESS.fired && e.target.closest("#inner .card") === CARD_PRESS.el &&
         Date.now() < CARD_PRESS.until) {
       e.preventDefault(); e.stopPropagation();
       CARD_PRESS.fired = false;
@@ -4468,15 +4374,6 @@
       LIB.cat = +lc.dataset.cat; LIB.filter = ""; LIB.r = 0; LIB.c = 0;
       LIB.zone = "cat";
       renderLibrary(); paint(); return;
-    }
-    var ldel = e.target.closest("#l-content .ldel");
-    if (ldel) {
-      e.preventDefault(); e.stopPropagation();
-      var delIdx = +ldel.dataset.del;
-      var delCard = ldel.closest(".lcard");
-      var delItem = LIB.items[delIdx];
-      if (delCard && delItem) openAlbumConfirm(delCard, delItem);
-      return;
     }
     var litem = e.target.closest("#l-content .lcard, #l-content .lrow");
     if (litem) {
@@ -4800,7 +4697,7 @@
     onBlocked: libBlocked
   });
 
-  /* 资料库内容区：卡片 5 列，歌曲是竖列表 */
+  /* 资料库内容区：大封面网格 5 列，和原专辑栏布局一致 */
   FSM.define("music.lib.content", {
     page: "library",
     grid: true,
