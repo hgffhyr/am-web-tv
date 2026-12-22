@@ -2840,17 +2840,17 @@
         }
         if (cat === "playlists") {
           return '<div class="lrow" data-li="' + i + '">' +
-            '<div class="a"><img decoding="async" src="' + proxy(it.art) + '" alt=""></div>' +
+            '<div class="a"><img decoding="async" src="' + proxy(it.art, 128) + '" alt=""></div>' +
             '<div><div class="t">' + esc(it.name) + '</div><div class="s">' + esc(it.sub || "") + "</div></div></div>";
         }
         var a = (it.raw && it.raw.attributes) || {};
         return '<div class="lrow" data-li="' + i + '"><div class="no">' + (i + 1) + "</div>" +
-          '<div class="a"><img decoding="async" src="' + proxy(artOf(a)) + '" alt=""></div>' +
+          '<div class="a"><img decoding="async" src="' + proxy(artOf(a), 128) + '" alt=""></div>' +
           '<div><div class="t">' + esc(a.name) + '</div><div class="s">' + esc(a.artistName || "") + "</div></div></div>";
       }).join("") + "</div>";
     } else {
       box.innerHTML = '<div class="lgrid" id="l-grid">' + items.map(function (it, i) {
-        return '<div class="lcard" data-li="' + i + '"><div class="a"><img decoding="async" src="' + proxy(it.art) + '" alt=""></div>' +
+        return '<div class="lcard" data-li="' + i + '"><div class="a"><img decoding="async" src="' + proxy(it.art, 480) + '" alt=""></div>' +
           '<div class="t">' + esc(it.name) + '</div><div class="s">' + esc(it.sub || "") + "</div></div>";
       }).join("") + "</div>";
     }
