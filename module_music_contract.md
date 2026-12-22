@@ -834,3 +834,8 @@
   - `public/app.js`：`LIB.cats` 移除 `{k:"recent",t:"最近喜欢"}`，资料库左栏只保留「专辑 / 歌曲」；删除 `RECENT_N`、`cat === "recent"` 相关分支，`libIsList` 仅 `songs`，`libActivate` 歌曲播放来源固定 `liked`。
   - `public/index.html`：`app.js?v=115 → 116`。未改任何 CSS、动画样式与交互逻辑，资料库滚动（专辑 `#l-grid`、歌曲 `#l-list`）回归通过。
   - 实测无头浏览器：资料库分类为 `["专辑","歌曲"]`，两类滚轮位移 `0 → -700` 正常。
+
+- 2026-12-22（播放列表滑动停稳前禁止点击播放）
+  - `public/app.js`：新增 `plMoving()`（`PL.drag` 或 Cover Flow `ScrollEngine.moving()`）；点击 `#pl .pl-card` 或按 Enter 播放前若列表还在拖动/回弹则忽略，必须停稳后再操作；`plDragStart` 记录 `wasMoving`、不再在 pointerdown 时立刻停弹簧，`plDragMove` 真正越过 5px 拖动阈值时才停弹簧并按当前位置重设拖动基点；`plDragEnd` 在“滑动途中点一下未拖动”时把该次 click 吞掉并保留弹簧继续收敛，避免误播或停在半路。
+  - `public/index.html`：`app.js?v=116 → 117`。未改任何 CSS/动画参数与视觉样式。
+  - 自测（无头 Edge 1920×1080，本机 8787）：拖动 300px 松手后 360ms 内点击中间卡 → `#pl` 保持打开、未播歌；停稳后再次点击 → 正常播放关闭列表；键盘 → 后 80ms 内 Enter 同样被拦住，停稳后 Enter 正常播放。

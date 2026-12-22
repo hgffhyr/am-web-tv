@@ -2599,6 +2599,11 @@
     }
     return plScroll;
   }
+  /* 播放列表还在拖动或弹簧回弹途中：这期间不允许点击/确认播放，防止误触播错歌 */
+  function plMoving() {
+    var s = plScroller();
+    return !!(PL.drag || (s && s.moving()));
+  }
   function paintPLFocus() {
     $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
   }
@@ -2686,11 +2691,11 @@
     if (PL.drag) return;
     var s = plScroller();
     if (!s) return;
-    s.stop();
+    var wasMoving = s.moving();
     PL.drag = {
       id: e.pointerId, sx: e.clientX, sy: e.clientY,
       pos: s.pos(), x: e.clientX, t: performance.now(), vx: 0,
-      moved: false, target: e.target
+      moved: false, wasMoving: wasMoving, target: e.target
     };
     $("#pl-view").classList.add("dragging");
   }
@@ -2700,16 +2705,20 @@
     var dx = e.clientX - d.sx;
     var dy = e.clientY - d.sy;
     if (!d.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+    var s = plScroller();
+    if (!s) return;
     if (!d.moved) {
       d.moved = true;
       PL.suppressClick = true;
+      /* 真正开始拖动的那一刻才停住弹簧，并按当前屏幕位置重设拖动基点，避免跳一下 */
+      s.stop();
+      d.pos = s.pos() - dx;
+      d.x = e.clientX; d.t = performance.now(); d.vx = 0;
     }
     var now = performance.now();
     var dt = now - d.t;
     if (dt > 0) d.vx = d.vx * .55 + ((e.clientX - d.x) / dt) * .45;
     d.x = e.clientX; d.t = now;
-    var s = plScroller();
-    if (!s) return;
     var m = PL.songs.length;
     var min = -(Math.max(0, m - 1)) * PL_PITCH;
     var want = d.pos + dx;
@@ -2726,7 +2735,15 @@
     if (!d || d.id !== e.pointerId) return;
     PL.drag = null;
     if ($("#pl-view")) $("#pl-view").classList.remove("dragging");
-    if (!d.moved) return;
+    if (!d.moved) {
+      /* 在滑动途中点了一下（没拖动）：不打断正在收敛的弹簧，这一次点击也不播歌 */
+      if (d.wasMoving) {
+        PL.suppressClick = true;
+        clearTimeout(PL.clickTimer);
+        PL.clickTimer = setTimeout(function () { PL.suppressClick = false; }, 320);
+      }
+      return;
+    }
     var s = plScroller();
     if (!s) return;
     var m = PL.songs.length;
@@ -2773,6 +2790,7 @@
     if (k === "ArrowLeft") { PL.j = Math.max(0, PL.j - 1); paintPL(); return; }
     if (k === "ArrowRight") { PL.j = Math.min(Math.max(0, m - 1), PL.j + 1); paintPL(); return; }
     if (k === "Enter" && m) {
+      if (plMoving()) return;
       playAt(PL.songs, PL.j, {
         kind: PL.live ? (queueSrc.kind || "playlist") : "playlist",
         id: PL.id, title: PL.title, from: "plist"
@@ -4123,6 +4141,8 @@
     if (e.target.closest("#tab-plist")) { openPL(); return; }
     var plcard = e.target.closest("#pl .pl-card");
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {
+      /* 滑动/回弹没停稳前不响应点按播放（必须停稳后再点一次） */
+      if (plMoving()) { e.preventDefault(); e.stopPropagation(); return; }
       PL.j = +plcard.dataset.i;
       playAt(PL.songs, PL.j, { kind: "playlist", id: PL.id, title: PL.title, from: "plist" });
       return;
