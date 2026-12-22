@@ -1065,3 +1065,9 @@
 - 原因：流动歌曲墙的 .flow-wall::after 四边黑色渐变遮罩；悬停行 .flow-row:hover{z-index:10} 浮到遮罩上方后，未悬停行仍被压暗，边缘形成阴影断层。
 - 修复（public/style.css）：删除 .flow-wall::after 及 reduced-motion 中对应引用；保留所有卡片悬停缩放、白环、投影和流动动画。
 - 影响：仅去掉墙面四边暗角遮罩，不改动画、交互、布局和颜色。
+
+## 2026-12-22 流动歌曲墙中间行改为向左移动
+- 需求：三行里中间那行改成往左流动。
+- 实现：enderFlow() 给 low-r1 加 low-rev 并交换该行的 primary/ghost DOM 顺序（primary 在左起步、ghost 在右补位）；style.css 新增 .flow-row.flow-rev{animation-name:flowDriftLeft} 和   → -50% 关键帧。第一、三行继续向右。
+- 自测：
+ode --check public/app.js 通过；其余布局、动画速度、悬停/点击逻辑不变。

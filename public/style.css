@@ -202,7 +202,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 
 /* ---------- 首页流动歌曲墙（iPhone Duo 封面流） ----------
    三行 300px 圆角方形封面，行距/卡距 16px，整面缓慢向右流动（视频中同方向、不同行略有速度差）。
-   每行内两段完全相同的卡片做无缝循环：-50% → 0；负 margin 让三行错位、两侧自然裁切。
+   每行内两段完全相同的卡片做无缝循环：第一、三行 -50% → 0 向右，中间行 0 → -50% 向左；负 margin 让三行错位。
    卡片平时只有封面，悬停/聚焦才浮出歌名；底部一条玻璃迷你播放条浮在墙面上。 */
 #inner.flow-mode{height:100%;padding:0}
 .flow-wall{
@@ -213,11 +213,16 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   position:relative;z-index:1;display:flex;width:max-content;flex:none;
   will-change:transform;animation:flowDriftRight linear infinite;
 }
+.flow-row.flow-rev{animation-name:flowDriftLeft}
 .flow-row:hover,.flow-row:focus-within{z-index:10}
 .flow-seg{display:flex;flex:none;gap:16px;padding-right:16px}
 @keyframes flowDriftRight{
   from{transform:translate3d(-50%,0,0)}
   to{transform:translate3d(0,0,0)}
+}
+@keyframes flowDriftLeft{
+  from{transform:translate3d(0,0,0)}
+  to{transform:translate3d(-50%,0,0)}
 }
 .flow-card{
   position:relative;flex:0 0 auto;width:300px;height:300px;border-radius:26px;overflow:hidden;

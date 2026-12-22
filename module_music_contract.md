@@ -33,7 +33,7 @@
 - 融合规则：取 `/personalized?limit=8` 的推荐歌单（失败用 `/top/playlist?order=hot&limit=8` 兜底），并行取每个歌单 `/playlist/detail` 的前 12 首，按轮询交错（各歌单第 1 首 → 各歌单第 2 首……）合并、按歌曲 id 去重，上限 72 首；少于 24 首时用 `/personalized/newsong`、`/top/song` 补齐。
 - 可用性门槛：**`flow.items.length >= 8`**；不足时返回 `error`，不把半成品按成功缓存，并优先回退 10 分钟内的上次成功结果。
 - 缓存：组合结果 20s；`/personalized` 5 分钟、`/playlist/detail` 10 分钟、补歌接口 2 分钟；登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
-- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝向右匀速循环（三行速度 31 / 28.5 / 30 px/s，负偏移错位，起始屏幕内为主段、左侧屏幕外为镜像补段）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
+- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 31 / 28.5 / 30 px/s，负偏移错位；**第一、三行向右 `-50%→0`，中间行反向向左 `0→-50%`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
 
@@ -872,3 +872,10 @@
   - 原因：.flow-wall::after 在墙面四边叠加了上下 9%/12% 与左右 5% 的黑色渐变遮罩；悬停某行时 .flow-row:hover{z-index:10} 把该行提到遮罩之上，导致被遮罩压暗的行与悬停行在四边形成明显阴影断层。
   - 修复（public/style.css）：删除 .flow-wall::after 暗角遮罩及 prefers-reduced-motion 中对它的引用；卡片自身悬停缩放/白环/投影、流动动画参数和其他样式全部保持不变。
   - 自测：静态规则核对 .flow-wall::after 已无残留；页面加载后 #flow-wall 不再有边缘渐变层，悬停任意行时四边无暗带。
+
+- 2026-12-22（中间行改为向左流动）
+  - 需求：流动歌曲墙三行中，中间那行（第 2 行 low-r1）改成往左移动。
+  - 实现（public/app.js）：enderFlow() 对  === 1 的行加 low-rev 类，并把该行 DOM 段序改为 primary 在前、ghost 在后（保证   → -50% 向左动画起始时屏幕内可见的是已预热的 primary，镜像 ghost 在右侧补位）；其余两行仍为 ghost + primary、-50% → 0 向右。uildRows() 保持 primary 在前、ghost 在后的焦点/悬停映射，镜像卡滚入后仍可正常悬停点击。
+  - 实现（public/style.css）：新增 .flow-row.flow-rev{animation-name:flowDriftLeft} 与 @keyframes flowDriftLeft{from{translate3d(0,0,0)}to{translate3d(-50%,0,0)}}；速度、行高、圆角、悬停白环和投影均未改。
+  - 自测：
+ode --check public/app.js 通过；三行 nimation-name 为 Right / Left / Right，方向与首帧可见段一致。
