@@ -244,24 +244,56 @@
     root.style.setProperty("--a3", "rgb(" + colors[2] + ")");
   }
 
-  /* 跟随当前焦点/播放中的封面换色 */
-  function followAura(src) {
-    if (!src || src === auraSrc) return;
-    auraSrc = src;
-    if (paletteCache[src]) { setAura(paletteCache[src]); return; }
+  /* 取色统一用 16×16 采样，坏图/跨域失败返回 null */
+  function palFromImg(im) {
+    try {
+      var c = document.createElement("canvas");
+      c.width = c.height = 16;
+      var ctx = c.getContext("2d");
+      ctx.drawImage(im, 0, 0, 16, 16);
+      return palettize(ctx.getImageData(0, 0, 16, 16).data);
+    } catch (e) { return null; }
+  }
+
+  /* 跟随当前播放中的封面换色（art 传原始封面 URL，缓存也按原始 URL 记）。
+     修 bug：切歌后原本要等 1024 大图 onload 才换 --a1~--a3，加载期间背景动画
+     还在用上一首的配色；图加载失败更是永远卡在上一首。现在：
+     ① 同封面已在页面上有解码好的缩略图（列表/卡片）→ 立即同步取色；
+     ② 没命中先切中性占位色（不再挂着上一首），同时用 128 缩略图取色，失败退回 1024 原图；
+     ③ 旧请求回来时 auraSrc 已经变了，直接丢弃，不覆盖新歌。 */
+  function followAura(art) {
+    if (!art || art === auraSrc) return;
+    auraSrc = art;
+    if (paletteCache[art]) { setAura(paletteCache[art]); return; }
+    var imgs = document.querySelectorAll("img[data-art]");
+    for (var i = 0; i < imgs.length; i++) {
+      if (imgs[i].getAttribute("data-art") === art && imgs[i].complete && imgs[i].naturalWidth) {
+        var p0 = palFromImg(imgs[i]);
+        if (p0) { paletteCache[art] = p0; setAura(p0); return; }
+      }
+    }
+    setAura(["58,58,66", "52,54,66", "48,58,62"]);
     var im = new Image();
     im.onload = function () {
-      try {
-        var c = document.createElement("canvas");
-        c.width = c.height = 16;
-        var ctx = c.getContext("2d");
-        ctx.drawImage(im, 0, 0, 16, 16);
-        var pal = palettize(ctx.getImageData(0, 0, 16, 16).data);
-        paletteCache[src] = pal;
-        if (auraSrc === src) setAura(pal);
-      } catch (e) {}
+      if (auraSrc !== art) return;
+      var pal = palFromImg(im);
+      if (!pal) return;
+      paletteCache[art] = pal;
+      setAura(pal);
     };
-    im.src = src;
+    im.onerror = function () {
+      if (auraSrc !== art) return;
+      var im2 = new Image();
+      im2.onload = function () {
+        if (auraSrc !== art) return;
+        var pal = palFromImg(im2);
+        if (!pal) return;
+        paletteCache[art] = pal;
+        setAura(pal);
+      };
+      im2.src = proxy(art, 1024);
+    };
+    im.src = proxy(art, 128);
   }
 
   /* 卡片 info 的 tint 只给“当前焦点卡”算：78 张 1080px 封面一次性
@@ -288,7 +320,7 @@
         var rgb = (r * .62 | 0) + "," + (g * .62 | 0) + "," + (b * .62 | 0);
         tintCache[src] = rgb;
         cardEl.style.setProperty("--tint", rgb);
-        paletteCache[src] = palettize(d);
+        paletteCache[artFromImg(imgEl)] = palettize(d);
       } catch (e) { /* 跨域失败就保持默认灰 */ }
     };
     if (imgEl.complete && imgEl.naturalWidth) paint();
@@ -622,7 +654,7 @@
       else if (!fs && lyr.parentElement === $("#player")) LYRC_HOME.appendChild(lyr);
       lyr.classList.toggle("fullscreen", fs);
       $("#player").classList.toggle("lyrics-on", fs);
-      if (curArt) followAura(curArt);
+      if (curArtRaw) followAura(curArtRaw);
       syncPlayIcon();
     }
   }
@@ -998,8 +1030,10 @@
   }
 
   var curArt = "";
+  var curArtRaw = "";
   function setPlayerUI(a) {
     var art = artOf(a) || window.__lastArt || "";
+    curArtRaw = art || "";
     curArt = art ? proxy(art, 1024) : "";
     $("#p-art").innerHTML = art ? '<img decoding="async" loading="eager" fetchpriority="high" src="' + proxy(art, 1024) + '&v=2" alt="">' : "";
     $("#p-bg").style.backgroundImage = art ? 'url("' + proxy(art, 1024) + '&v=2")' : "none";
@@ -1017,7 +1051,7 @@
     $("#p-src").textContent = "";   /* 这个是歌词来源标签，别占用来显示队列 */
     syncLike();
     syncLikesOnce();
-    followAura(curArt);
+    followAura(curArtRaw);
   }
 
   /* 歌词：官方 token 优先，未配置时走 LRCLIB（带 LRC 时间轴） */

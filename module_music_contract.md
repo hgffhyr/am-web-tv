@@ -790,3 +790,6 @@
 - 2026-12-05 04:20
   - 音乐页 7：搜索改成独立全屏页（`#s-page`），物理键盘输入、焦点三档、结果区独立滚动、空态复用 `emptyState()`；`style.css?v=47`、`app.js?v=56`
   - 压测第 6 步改走新页面；上键落回搜索框；e2e 24/24、contracts 53/53、压测 1 轮 0 失败
+
+- 2026-12-22（修「切歌背景配色仍上一首/黑」bug，基线 release v2026.12.06）
+  - `app.js`：`followAura()` 改为按原始封面 URL 作 key；优先用页面已解码的同封面缩略图（`img[data-art]`）同步取色，未命中先切中性占位色再用 128 缩略图取色、失败回退 1024；过期请求按 `auraSrc` 丢弃；新增 `curArtRaw` 与 `palFromImg()`；`applyTint()` 改为按原始 URL 写 `paletteCache`。`index.html` `app.js?v=111`。未改任何 CSS/动画/交互。实测慢网+屏蔽 1024 时 200ms 内配色已切换为新歌。

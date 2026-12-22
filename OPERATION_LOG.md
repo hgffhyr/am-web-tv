@@ -987,3 +987,9 @@
 - 桌面副本更新为 `C:\Users\24368\Desktop\Aerial TV 安装包.exe`，与 build 产物哈希一致。
 - 静默安装到临时目录验证退出码 0；安装后 `server.js`、`public/phone-looks.html` 与源码哈希一致。
 - 未把 `build/` 产物提交 Git；安装器仍未签名，首次运行可能触发 SmartScreen。
+
+## 2026-12-22 修 bug：切歌后背景配色停在上一首 / 黑屏（release v2026.12.06 基线）
+- 现象：放到下一首时新封面还没加载出来，播放页背景动画已在动但配色仍是上一首，图标加载失败时更一直停在上一首/发黑。
+- 原因：`setPlayerUI()` 把 1024 代理 URL 传给 `followAura()`，要等 1024 大图 onload 才写 `--a1~--a3`；加载期间变量仍是旧歌；且 `applyTint()` 以 480 代理 URL 写 `paletteCache`，与 1024 key 对不上，命中不了。
+- 修法（`public/app.js`，仅改取色逻辑，未动任何 CSS/动画/交互）：`followAura(art)` 改传原始封面 URL、缓存统一按原始 URL 记；① 同封面在页面上已有解码缩略图（`img[data-art]`）时立即同步取色；② 未命中先切中性占位色（不再残留上一首，也不发黑），同时用 128 缩略图取色、失败退回 1024；③ 旧请求用 `auraSrc` 校验丢弃。`applyTint()` 写入 `paletteCache[artFromImg(imgEl)]`。`index.html` `app.js?v=110 → 111`。
+- 实测（Edge CDP 9338，屏蔽 `*w=1024*` + 限速模拟封面加载慢）：A 歌配色 → 切 B 歌时 `#p-art img` 为 `true/0`（大图未到）但 `--a1~--a3` 在 200ms 内已切成 B 封面色，不再等于 A；无 JS 异常。C 歌恢复正常 1024 加载同样正确换色。
