@@ -1091,3 +1091,13 @@
 - 资源版本（`public/index.html`）：`style.css?v=83 → 84`、`app.js?v=122 → 123`。
 - 自测（无头 Edge 1920×1080，真实账号 4 首喜欢）：左侧只有「歌曲」，`#l-note` 为「4 项」，右侧为 `.lgrid` 5 列、4 张约 250×301 的大封面卡且封面全部加载；悬停第 2 张出现白环焦点；点击《红色高跟鞋》进入播放页且 `audio.paused=false`；Esc 返回资料库仍聚焦原卡；右键长按无删除确认框；`/json/nm/album/remove?id=1` 返回 404；`node --check public/app.js` 与 `server.js` 均通过。
 - 证据：`C:\Users\EDY\AppData\Local\Temp\lib-grid-4songs.png`、`lib-grid-hover.png`。
+
+- 2026-12-22（主页等封面全部就绪再进入；首页数据 + /img 两级封面缓存）
+  - 需求：主页歌曲封面加载好之后才进入，不要一进场看到空黑封面；增加缓存，下次直接读缓存（主页歌曲封面、首页数据）。
+  - 前端等待门（public/app.js）：新增 waitCoverReady()/waitFlowCovers()/notifyHomeReady()；paintHome() 等 .flow-seg-primary img 全部 load + decode 后再隐藏 #loading 并发 am-ready；flowCardHTML() primary 封面统一 fetchpriority="high"；primeCoverImg() 跳过 .flow-mode，primeFlowImg() 不重挂 src；waitCoverReady() error 重挂一次、排队图 5s 兜底；boot() 把 restoreLast()/syncFlowNow() 延后到 homeCoverReady 之后，避免播放页大图/歌词打断在途封面。
+  - 首页缓存（public/app.js）：HOME_CACHE_KEY="am_home_cache_v1"、HOME_CACHE_TTL=7 天、flow.items.length>=8 才可用；fetchHomeOnce() 成功后写入；loadHomeStable() cache-first，命中即 paintHome(cached) 并后台最多 2 次刷新写缓存（不重绘当前墙），无缓存仍走原重试与后台补拉。
+  - 封面服务端缓存（server.js /img）：内存 LRU 240 张 / 32MB + data/img-cache 磁盘缓存（上限 1200、超限清到 800，单图 8MB）；同 key 并发用 imgInflight 合并；只缓存完整读取成功的图；响应 cache-control public, max-age=2592000, immutable 与调试头 x-img-cache: net|mem|disk。
+  - 外壳配合（public/home.html）：新增 musicReady/appReadyWait/appReadyTimer；首次或未收到 am-ready 时保持启动屏，就绪后才 appHostShow + musicBootFinish；15s 兜底；等待中 backHome() 清理等待与定时器且不误置 musicReady；已就绪驻留 iframe 重进走快速路径。public/index.html app.js?v=123 → 124。
+  - 契约：module_music_contract.md §2/§3.1/§5/§6.43/§7、module_shell_contract.md §3.5/§7 同步更新。
+  - 自测（无头 Edge 1920×1080，临时服务 8797）：全新 profile 冷启动 ready ms=655/primOk=72，镜像段稍后 72/72；热缓存 ready ms=461/primOk=72，镜像段稍后 72/72；加载中回桌面再进 ms=264/vis=true/primOk=72；已就绪再进 ms=32；临时服务 8799 重启后 /img 命中 x-img-cache=disk（200/22633 字节 JPEG）；node --check public/app.js server.js 通过。
+  - 风险/边界：等待门只等首屏可见 primary 段，屏幕外镜像段继续 900ms 后复用缓存；12s 内层与 15s 外壳兜底；清站点数据或换 profile 后首次回源。

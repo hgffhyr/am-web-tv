@@ -13,6 +13,7 @@
 - 本次跨模块改动：`server.js` 的网易云数据层（`getJSON` / `nm` / `nmHome` / `/json/home` 预热、登录/退出清理），登记为第 3.1 节
 - 只读：`server.js` 的其它路由、`public/home.html`（Aerial 桌面的音乐磁贴只做入口）
 - 跨模块改动：`server.js` 新增 `/json/now-playing` 两条路由 + `data/now-playing.json`，属于本模块的数据接口，已在第 3 节登记
+- 跨模块改动：`server.js` 的 `/img` 封面代理新增内存 + 磁盘两级缓存（`data/img-cache`），属于本模块封面缓存链路，已登记于 §6.43
 
 ## 3. 对外暴露（HTTP）
 | 方法 | 路径 | 入参 | 返回 |
@@ -34,8 +35,11 @@
 - 可用性门槛：**`flow.items.length >= 8`**；不足时返回 `error`，不把半成品按成功缓存，并优先回退 10 分钟内的上次成功结果。
 - 缓存：组合结果 20s；`/personalized` 5 分钟、`/playlist/detail` 10 分钟、补歌接口 2 分钟；登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
 - 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 15.5 / 14.25 / 15 px/s，为原 31 / 28.5 / 30 px/s 的一半，负偏移错位；**第一、三行向右 `-50%→0`，中间行反向向左 `0→-50%`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
-- 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
-- 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
+- 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27）。
+- 进入等待门（2026-12-22 补）：`paintHome()` 调 `waitFlowCovers(12000)` 等 `.flow-seg-primary img` 全部 `load` 且 `decode()` 完成；单张 `error` 重挂 `src` 重试一次，排队中的 `complete=true / naturalWidth=0` 最多给 5s 兜底；全部就绪后 `notifyHomeReady()` 隐藏 `#loading` 并在两帧 rAF 后向父页发 `am-ready`（外壳另有 15s 兜底，见 `module_shell_contract.md` §3.5）。primary 封面统一 `fetchpriority="high"`；`primeCoverImg()` 跳过 `.flow-mode`、`primeFlowImg()` 不重挂 `src`，避免打断/取消在途封面。`boot()` 把 `restoreLast()/syncFlowNow()` 延后到 `homeCoverReady.then(...)` 之后，防止恢复上次播放的播放页大图/歌词请求抢占并取消主页封面；镜像段仍 900ms 后复用同 URL 缓存补齐。
+- 首页数据缓存（2026-12-22 补）：`localStorage["am_home_cache_v1"]` 存上次成功的首页数据（TTL 7 天，要求 `flow.items.length >= 8`）；`loadHomeStable()` cache-first，命中即 `paintHome(cached)` 走等待门，同时后台最多重试 2 次刷新写回缓存、不重绘当前墙；无缓存仍走原 3 次重试 + 每 4s 后台补拉。
+- 封面缓存：`/img` 为服务端两级缓存（内存 LRU 240 张/32MB + `data/img-cache` 磁盘 1200→800），浏览器 `cache-control: public, max-age=2592000, immutable`，响应头 `x-img-cache: net|mem|disk` 便于排查（§6.43）。
+- 依赖：`module_shell_contract.md` 的 `/music` 静态路由与进入等待；上游 `netease` API 3000。
 
 ## 3.2 账号模式：自己账号 / 朋友账号（2026-12-22 补）
 | 方法 | 路径 | 入参 | 返回 |
@@ -62,6 +66,7 @@
 
 ## 5. 依赖
 - 依赖 `server.js` 的 `/json/home` 取首页流动歌曲墙 `flow.items`（§3.1）
+- 依赖 `server.js` 的 `/img?u=&w=` 封面代理两级缓存（§6.43），首页/播放页封面复用
 - 依赖 `server.js` 的 `/json/preview?id=` 取音源，返回的 `stream` 指向 `/audio?id=`
 - 依赖 `server.js` 的 `/audio?id=` 流式代理（带 Range，见 §6.32）
 - 依赖 `server.js` 的 `/json/nm/state` 判断登录与账号模式（§3.2）
@@ -457,7 +462,27 @@
 - 自测（无头 Edge 1920×1080，真实账号资料库 4 首喜欢）：`#l-cats` 只有「歌曲」；`#l-note` 显示「4 项」；`#l-content` 为 `.lcontent.grid`，`#l-grid` 5 列、每卡约 250×301，4 张封面 `complete && naturalWidth>0`；`.ldel` 数量 0；悬停第 2 张卡触发 `.lcard.focus` 白环；点击播放《红色高跟鞋》进入播放页且 `audio.paused=false`；Esc 返回资料库仍聚焦原卡并保持 4 张卡；右键长按歌曲卡不弹确认框；`/json/nm/album/remove?id=1` 返回 404。
 - 风险/边界：账号喜欢歌曲超过 5 首后自动换行，由既有 `libKeepVisible()` + 右侧滚轮纵向滚动；0 首时显示既有空状态「还没有喜欢的歌」。历史版本记录中 74f5bc0 的专辑删除与 d502744 的流动资料库墙均已被本次回退取代。
 
+## 6.43 主页等封面全部就绪再进入 + 首页数据缓存 + `/img` 两级封面缓存（2026-12-22 补）
+- 需求：主页歌曲封面加载好之后才进入，不要一进场看到空黑封面；增加缓存，下次直接读缓存（主页歌曲封面、首页数据），避免每次进入逐张重新拉。
+- 前端等待门（`public/app.js`）：
+  - `flowCardHTML()`：流动墙 primary 封面全部 `fetchpriority="high"`（原来第三行 `low` 会被 Chromium 在首屏并发中取消，CDP 出现 `ERR_ABORTED`）。
+  - `primeCoverImg()`：只在 `img.loading !== "eager"` 时才写 `loading`（重复写同一属性也会重载），并跳过 `.flow-mode`；新增 `primeFlowImg()` 只条件设 eager，不重挂 `src`，防止打断排队中的封面请求。
+  - `waitCoverReady()`：`naturalWidth > 0` 后再 `img.decode()`；`error` 时重挂 `src` 重试一次，第二次失败才放行；初始 `complete && naturalWidth===0` 给 5s 兜底；`waitFlowCovers(12000)` 等 `.flow-seg-primary img` 全部完成，最长 12s。
+  - `paintHome()`：生成 `homeCoverReady = waitFlowCovers(12000)` 并 `notifyHomeReady()`；`notifyHomeReady()` 隐藏 `#loading`、两帧 rAF 后向父页发 `am-ready`（只发一次）。
+  - `boot()`：`restoreLast()/syncFlowNow()` 延后到 `homeCoverReady.then(...)`；否则缓存进入时同步恢复上次播放的播放页大图/歌词请求会连续打断 72 张在途封面，导致等待门提前放行。
+- 首页数据缓存（`public/app.js`）：`HOME_CACHE_KEY="am_home_cache_v1"`、`HOME_CACHE_TTL=7 天`；`readHomeCache()/saveHomeCache(d)` 只接受 `flow.items.length >= 8` 的首页；`fetchHomeOnce()` 成功后写入；`loadHomeStable()` 命中缓存即 `paintHome(cached)` 走等待门，后台最多 2 次刷新写缓存（不重绘当前墙）；无缓存保持原 3 次重试 + 4s 后台补拉。
+- 封面服务端缓存（`server.js` `/img`）：内存 LRU `IMG_MEM_MAX=240` / `IMG_MEM_BYTES=32MB`；磁盘 `data/img-cache`（`IMG_DISK_MAX=1200`，超过时按 mtime 清理到 `IMG_DISK_KEEP=800`，`IMG_MAX_BYTES=8MB`）；同 key 并发用 `imgInflight` 合并；只缓存完整读取成功的图片，坏图/占位图不落盘；响应 `cache-control: public, max-age=2592000, immutable`，调试响应头 `x-img-cache: net|mem|disk`。`data/` 已被 `.gitignore` 覆盖。
+- 外壳配合（`public/home.html`，详见 `module_shell_contract.md` §3.5）：新增 `musicReady/appReadyWait/appReadyTimer`；首次或尚未 `am-ready` 时保持启动屏，收到 `am-ready` 才 `appHostShow + musicBootFinish`；15s 兜底（原 900ms）；等待中 `backHome()` 清理等待与定时器；已就绪的驻留 iframe 重进仍走快速路径。
+- 资源版本（`public/index.html`）：`app.js?v=123 → 124`。
+- 自测（无头 Edge 1920×1080，临时服务 8797）：全新 profile 冷启动 `ready ms=655 / primOk=72`，稍后镜像段 72/72；热缓存 `ready ms=461 / primOk=72`，稍后镜像段 72/72；加载中回桌面再进 `ms=264 / vis=true / primOk=72`；已就绪再进 `ms=32`；临时服务 8799 重启后 `/img` 命中磁盘缓存 `x-img-cache=disk`（200 / 22633 字节 JPEG）；`node --check public/app.js server.js` 通过。
+- 风险/边界：`waitFlowCovers` 只等首屏可见的 primary 段，屏幕外镜像段继续 900ms 后复用同一 URL 缓存补；外层 12s、外壳 15s 兜底，坏图/网络极慢时最多等待兜底时间；首页缓存刷新只在后台写 `localStorage`，本次启动已画的墙不重绘；清站点数据或换 profile 后首次仍需回源，之后命中 `/img` 磁盘缓存。
+
 ## 7. 版本记录
+- 2026-12-22 当前（主页等封面全部就绪再进入；首页数据 + `/img` 两级封面缓存）
+  - `public/app.js`：新增 `waitCoverReady()/waitFlowCovers()/notifyHomeReady()` 与 `am_home_cache_v1` 首页缓存（cache-first、7 天 TTL、后台刷新写缓存）；`paintHome()` 等封面 ready 后发 `am-ready`；`boot()` 延后 `restoreLast()/syncFlowNow()`；primary 全 high、`primeCoverImg` 跳过 flow、`primeFlowImg` 不重挂 src；`flowCardHTML` 调整见 §6.43
+  - `server.js`：`/img` 内存 LRU + `data/img-cache` 磁盘两级缓存、并发合并、30 天 immutable、`x-img-cache` 调试头
+  - `public/home.html`：`musicReady/appReadyWait/appReadyTimer`、15s 兜底、`backHome()` 清理、等待中不误置 `musicReady`；`public/index.html` `app.js?v=123 → 124`
+  - 自测：冷启动 `ms=655 / primOk=72`、热缓存 `ms=461 / primOk=72`、镜像段 72/72、重进加载中/就绪路径正常、`/img` 重启后 `x-img-cache=disk`；`node --check` 通过
 - 2026-12-06 当前（播放页返回歌单/详情的 push-pop）
   - 移除封面克隆/缩放；`#pl/#detail` z29 在播放器下方，播放器右移淡出、源层左移淡入，380ms 后清理
   - `app.js?v=110`、`style.css?v=81`；脚本 `music-playlist-return-check.py`、`music-detail-return-check.py`；证据 `music-playlist-return-mid.png`、`music-detail-return-mid.png`

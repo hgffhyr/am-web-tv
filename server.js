@@ -188,7 +188,9 @@ const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const HIDDEN_WALLS_FILE = path.join(DATA_DIR, "hidden-walls.json");
 const NOW_FILE = path.join(DATA_DIR, "now-playing.json");
 const PHONE_TOKEN_FILE = path.join(DATA_DIR, "phone-token");
+const IMG_CACHE_DIR = path.join(DATA_DIR, "img-cache");
 try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
+try { fs.mkdirSync(IMG_CACHE_DIR, { recursive: true }); } catch (e) {}
 let HIDDEN_WALLS = [];
 try {
   const hidden = JSON.parse(fs.readFileSync(HIDDEN_WALLS_FILE, "utf8"));
@@ -1439,7 +1441,97 @@ async function lyricsFor({ name, artist, album, duration }) {
   return { source: "none", lines: [] };
 }
 
-/* ---------------- 封面代理：同源后才能取色 ---------------- */
+/* ---------------- 封面代理：同源后才能取色 ----------------
+   两级持久缓存（只缓存完整读取成功的图片，坏图/占位图不落盘）：
+   1) 进程内 LRU：最多 240 张 / 32MB，服务常驻时二次进入直接内存命中；
+   2) data/img-cache 磁盘缓存：服务重启或换浏览器 profile 后仍从本地读，
+      响应给浏览器 30 天 immutable 缓存，下次进主页不再逐个回源网易云 CDN。 */
+const IMG_MEM_MAX = 240;
+const IMG_MEM_BYTES = 32 * 1024 * 1024;
+const IMG_DISK_MAX = 1200;
+const IMG_DISK_KEEP = 800;
+const IMG_MAX_BYTES = 8 * 1024 * 1024;
+const imgMem = new Map();          // key -> { buf, type, at }
+let imgMemBytes = 0;
+const imgInflight = new Map();     // key -> Promise<{ buf, type }>
+let imgPruneStarted = false;
+
+function imgSniffMime(buf, fallback) {
+  if (buf && buf.length >= 12) {
+    if (buf[0] === 0xff && buf[1] === 0xd8) return "image/jpeg";
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
+    if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+    if (buf.toString("ascii", 0, 4) === "GIF8") return "image/gif";
+  }
+  const s = String(fallback || "").split(";")[0].trim().toLowerCase();
+  return /^image\//.test(s) ? s : "";
+}
+function imgMemGet(key) {
+  const it = imgMem.get(key);
+  if (!it) return null;
+  imgMem.delete(key);
+  imgMem.set(key, it);   // 最近使用挪到队尾
+  return it;
+}
+function imgMemPut(key, val) {
+  const prev = imgMem.get(key);
+  if (prev) { imgMemBytes -= prev.buf.length; imgMem.delete(key); }
+  imgMem.set(key, val);
+  imgMemBytes += val.buf.length;
+  while (imgMem.size > IMG_MEM_MAX || imgMemBytes > IMG_MEM_BYTES) {
+    const first = imgMem.keys().next().value;
+    if (first === undefined) break;
+    const old = imgMem.get(first);
+    imgMem.delete(first);
+    if (old) imgMemBytes -= old.buf.length;
+  }
+}
+function imgDiskPath(key) { return path.join(IMG_CACHE_DIR, key + ".img"); }
+async function imgDiskGet(key) {
+  try {
+    const buf = await fs.promises.readFile(imgDiskPath(key));
+    if (!buf || !buf.length) return null;
+    return { buf, type: imgSniffMime(buf, "image/jpeg") };
+  } catch (e) { return null; }
+}
+async function imgDiskPut(key, buf) {
+  if (!buf || !buf.length || buf.length > IMG_MAX_BYTES) return;
+  const file = imgDiskPath(key);
+  const tmp = file + "." + process.pid + ".tmp";
+  try {
+    await fs.promises.mkdir(IMG_CACHE_DIR, { recursive: true });
+    await fs.promises.writeFile(tmp, buf);
+    try { await fs.promises.rename(tmp, file); }
+    catch (e) { try { await fs.promises.unlink(tmp); } catch (_) {} }
+  } catch (e) { try { await fs.promises.unlink(tmp); } catch (_) {} }
+}
+function imgCachePrune() {
+  if (imgPruneStarted) return;
+  imgPruneStarted = true;
+  (async () => {
+    try {
+      const names = (await fs.promises.readdir(IMG_CACHE_DIR)).filter(n => /^[0-9a-f]{40}\.img$/.test(n));
+      if (names.length <= IMG_DISK_MAX) return;
+      const rows = (await Promise.all(names.map(async n => {
+        try { const st = await fs.promises.stat(path.join(IMG_CACHE_DIR, n)); return { n, t: st.mtimeMs }; }
+        catch (e) { return null; }
+      }))).filter(Boolean).sort((a, b) => a.t - b.t);
+      const drop = rows.slice(0, Math.max(0, rows.length - IMG_DISK_KEEP));
+      await Promise.all(drop.map(r => fs.promises.unlink(path.join(IMG_CACHE_DIR, r.n)).catch(() => {})));
+    } catch (e) {}
+  })();
+}
+async function imgLoadCached(key) {
+  const mem = imgMemGet(key);
+  if (mem) return { buf: mem.buf, type: mem.type, hit: "mem" };
+  const disk = await imgDiskGet(key);
+  if (disk) {
+    imgMemPut(key, { buf: disk.buf, type: disk.type, at: Date.now() });
+    return { buf: disk.buf, type: disk.type, hit: "disk" };
+  }
+  return null;
+}
+
 async function proxyImage(u, res, width) {
   try {
     let target;
@@ -1452,33 +1544,78 @@ async function proxyImage(u, res, width) {
       if (/music\.126\.net$/.test(target.hostname)) target.searchParams.set("param", w + "y" + w);
       else if (/mzstatic/.test(target.hostname)) target.pathname = target.pathname.replace(/\d+x\d+bb/, w + "x" + w + "bb");
     }
-    const referer = /126\.net$/.test(target.hostname) ? "https://music.163.com/" : "https://music.apple.com/";
-    let r;
-    try {
-      r = await fetch(target, {
-        headers: { "user-agent": UA, referer },
-        signal: AbortSignal.timeout(8000)
-      });
-    } catch (e) {
-      // 网络抖动 / DNS 解析不了封面 CDN：这一张图挂了就回个占位色块，别把整个服务带崩
-      console.error("[img] fetch failed " + target.hostname + ": " + (e && e.message || e));
+    const key = crypto.createHash("sha1").update(target.href).digest("hex");
+    let out = await imgLoadCached(key);
+    let hit = out && out.hit;
+    if (!out) {
+      let p = imgInflight.get(key);
+      if (!p) {
+        p = (async () => {
+          const referer = /126\.net$/.test(target.hostname) ? "https://music.163.com/" : "https://music.apple.com/";
+          let r;
+          try {
+            r = await fetch(target, {
+              headers: { "user-agent": UA, referer },
+              signal: AbortSignal.timeout(8000)
+            });
+          } catch (e) {
+            const err = new Error("fetch failed");
+            err.upstream = true;
+            err.detail = e && e.message;
+            throw err;
+          }
+          if (!r.ok) {
+            const err = new Error("upstream HTTP " + r.status);
+            err.status = r.status;
+            throw err;
+          }
+          /* 必须先把图完整读进内存再回 200。之前先 writeHead(200) 再 await arrayBuffer()，
+             大图（播放页 1024 封面）上游超时/断流时会变成「200 + 空 body」，浏览器把
+             这张空图缓存 24h，播放页封面就一直空白；小图通常来不及超时所以没事。 */
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (!buf.length || buf.length > IMG_MAX_BYTES) {
+            const err = new Error("bad image size " + buf.length);
+            err.upstream = true;
+            throw err;
+          }
+          const type = imgSniffMime(buf, r.headers.get("content-type") || "image/jpeg");
+          if (!type) {
+            const err = new Error("upstream is not an image");
+            err.upstream = true;
+            throw err;
+          }
+          imgMemPut(key, { buf, type, at: Date.now() });
+          await imgDiskPut(key, buf);
+          imgCachePrune();
+          return { buf, type };
+        })();
+        imgInflight.set(key, p);
+        p.finally(() => { if (imgInflight.get(key) === p) imgInflight.delete(key); }).catch(() => {});
+      }
       try {
-        res.writeHead(502, { "content-type": "image/svg+xml", "cache-control": "no-store" });
-        res.end('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#1a1a1e"/></svg>');
-      } catch (_) {}
-      return;
+        out = await p;
+        hit = "net";
+      } catch (e) {
+        if (e && e.status) {
+          try { res.writeHead(e.status, { "cache-control": "no-store" }).end(); } catch (_) {}
+          return;
+        }
+        // 网络抖动 / DNS 解析不了封面 CDN：这一张图挂了就回个占位色块，别把整个服务带崩
+        console.error("[img] fetch failed " + target.hostname + ": " + (e && (e.detail || e.message) || e));
+        try {
+          res.writeHead(502, { "content-type": "image/svg+xml", "cache-control": "no-store" });
+          res.end('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#1a1a1e"/></svg>');
+        } catch (_) {}
+        return;
+      }
     }
-    if (!r.ok) { res.writeHead(r.status).end(); return; }
-    /* 必须先把图完整读进内存再回 200。之前先 writeHead(200) 再 await arrayBuffer()，
-       大图（播放页 1024 封面）上游超时/断流时会变成「200 + 空 body」，浏览器把
-       这张空图缓存 24h，播放页封面就一直空白；小图通常来不及超时所以没事。 */
-    const buf = Buffer.from(await r.arrayBuffer());
     res.writeHead(200, {
-      "content-type": r.headers.get("content-type") || "image/jpeg",
-      "content-length": buf.length,
-      "cache-control": "public, max-age=86400"
+      "content-type": out.type || "image/jpeg",
+      "content-length": out.buf.length,
+      "cache-control": "public, max-age=2592000, immutable",
+      "x-img-cache": hit || "net"
     });
-    res.end(buf);
+    res.end(out.buf);
   } catch (e) {
     console.error("[img] handler error: " + (e && e.message || e));
     try { res.writeHead(500).end(); } catch (_) {}

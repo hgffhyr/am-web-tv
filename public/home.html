@@ -3068,6 +3068,10 @@ function musicBootCancel(){
   }
 }
 
+let appReadyWait = null;
+let appReadyTimer = 0;
+let musicReady = false;
+
 function openMusic(){
   if (RUNNING.indexOf('Apple Music') < 0) RUNNING.push('Apple Music');
   // 磁贴进入本项目自建的 Apple Music（后端走网易云，界面/遥控交互复刻 tvOS）
@@ -3079,25 +3083,40 @@ function openMusic(){
   const curSrc = fr.getAttribute('src') || '';
   const onMusic = /\/music(?:[?#]|$)/.test(curSrc);
   const first = !curSrc || !onMusic;
+  const again = onMusic && musicReady;
   /* TV 之类工具页退出时会把音乐帧藏起来，防止工具页先拆时露出音乐主页；回音乐时恢复 */
   try { fr.style.visibility = ''; } catch (e) {}
-  const boot = musicBootStart(!first);
+  const boot = musicBootStart(again);
   appHostPrepare(host);
-  if (first){
-    /* 第一次进：等音乐页自己报"首帧画完了"（/music 那边 postMessage('am-ready')），
-       报之前壳保持透明，启动屏盖在上面；报之后启动屏快速收尾，露出应用 */
+  if (first || !musicReady){
+    if (first) musicReady = false;
+    /* 首次进入（或驻留 iframe 首次加载还没完成）：等音乐页把主页流动墙封面全部加载完
+       发 am-ready 后再露出应用，启动屏一直盖在上面；消息丢失只做 15s 兜底。 */
     let done = false;
     const go = () => {
       if (done) return;
+      if (appReadyWait && appReadyWait !== go) return;   /* 已被更新的一次进入接管 */
+      /* 等待期间已经回桌面：不要再把壳盖上来，也不要把 musicReady 置成 true
+         （否则下次进来会误走“后台驻留重进”直接亮出还没加载完的页面） */
+      if (!host.classList.contains('waiting')) {
+        done = true;
+        if (appReadyWait === go) appReadyWait = null;
+        return;
+      }
       done = true;
-      appReadyWait = null;
-      if (!host.classList.contains('waiting')) return;   /* 等待期间已经回桌面：不要再把壳盖上来 */
+      musicReady = true;
+      if (appReadyWait === go) {
+        appReadyWait = null;
+        clearTimeout(appReadyTimer);
+        appReadyTimer = 0;
+      }
       appHostShow(host, !!boot);
       if (boot) musicBootFinish(boot);
     };
     appReadyWait = go;
-    fr.src = '/music?embed=1';
-    setTimeout(go, 900);           /* 万一消息丢了也别卡住 */
+    if (first) fr.src = '/music?embed=1';
+    clearTimeout(appReadyTimer);
+    appReadyTimer = setTimeout(go, 15000);
   } else {
     appHostShow(host, !!boot);
     if (boot) musicBootFinish(boot);   /* 后台驻留重进：九成起跑，主页同步淡入，不等整条走满 */
@@ -3328,6 +3347,8 @@ function backHome(){
   musicBootCancel();
   /* 还在等首帧就退出：把等待作废，否则那个回调回来会把壳又盖上来 */
   appReadyWait = null;
+  clearTimeout(appReadyTimer);
+  appReadyTimer = 0;
   clearTimeout(host._inT);
   host.classList.remove('waiting', 'entering');
   // 先把可能开着的屏保无动画收掉，再露出桌面：否则会看到屏保那张图闪一下
@@ -3389,11 +3410,13 @@ function backHome(){
     }, 240);
   }
 }
-let appReadyWait = null;
 addEventListener('message', e => {
   if (e.data === 'am-home') backHome();
-  /* 子页首帧画完（目前只有 /music 的 embed 模式会发），入场动画这时候才起 */
-  else if (e.data === 'am-ready' && appReadyWait) appReadyWait();
+  /* 子页首帧 + 主页封面全部 ready 后发 am-ready（仅 /music embed 模式），入场动画这时候才起 */
+  else if (e.data === 'am-ready') {
+    musicReady = true;
+    if (appReadyWait) appReadyWait();
+  }
 });
 
 function closeMusic(){

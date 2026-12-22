@@ -61,7 +61,8 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - 编译：`csc /target:winexe /out:build\AM-TV.exe /win32icon:app.ico /resource:build\splash.png,splash.png …`，`splash.png` 以 `splash.png` 为资源名嵌入，运行时用 `Assembly.GetManifestResourceStream("splash.png")` 取
 - 图标唯一来源是 `tools/make-icon.ps1`（配色常量 + 拱形贝塞尔），产物 `app.ico` 与 `build/splash.png`；换图标请改脚本重跑，再重编译两个 exe
 - 过渡层不抢焦点（`WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST`），不进任务栏；页面/音乐模块不要自己做启动遮罩
-- 例外：应用内进 Apple Music 的启动屏由主页 `#musicBoot` 负责，不是启动器 `SplashForm`；首次进入进度条从 50% 起跑、约 0.36s 后收尾；音乐 iframe 已驻留的再次进入从 90% 起跑，主页同时淡入，约 0.28s 后开始淡出（0.3s 后移除）。返回中断由 `musicBootCancel()` 立即摘除
+- 例外：应用内进 Apple Music 的启动屏由主页 `#musicBoot` 负责，不是启动器 `SplashForm`；首次进入进度条从 50% 起跑、约 0.36s 后收尾；音乐 iframe 已驻留且已就绪的再次进入从 90% 起跑，主页同时淡入，约 0.28s 后开始淡出（0.3s 后移除）。返回中断由 `musicBootCancel()` 立即摘除
+- 进入音乐等待封面（2026-12-22 补）：`home.html` 新增 `musicReady / appReadyWait / appReadyTimer`。首次进入或驻留 iframe 尚未发过 `am-ready` 时，`openMusic()` 只挂启动屏和 `#appHost.waiting`，不提前露出应用；拿到子页 `am-ready`（音乐页已等主页流动墙 primary 封面全部 `load + decode`，见 `module_music_contract.md` §6.43）才置 `musicReady = true`、清定时器并 `appHostShow + musicBootFinish`。等待中 `backHome()` 清 `appReadyWait / appReadyTimer`，`go()` 先检查 `host.waiting`，不会把壳误盖回，也不会把 `musicReady` 误置真；已就绪的驻留 iframe 重进仍走快速路径（`again = true`，不等封面）。消息丢失由 `appReadyTimer` 15s 兜底（原 900ms）
 - 回 Windows 桌面：点击「Windows 桌面」磁贴先播 `#winBoot`（Windows 标志 + 进度条）；首次从 50% 起跑、540ms 后调 `/json/minimize`，再次从 90% 起跑、230ms 后调；窗口恢复时由 `focus`/`visibilitychange` 清残留遮罩
 
 ## 4. 全局变量
@@ -339,3 +340,8 @@ AM-TV.exe (WinForms, 无边框全屏窗体, 尺寸 = 主屏)
 - 2026-12-05 13:20 进入/退出过渡重做：推入 0.46s（缩放 5.6、前 62% 不透明、亮度 1.1）、应用壳 0.44s 淡入并在 240ms 接上；退出 0.42s 收回 + WAAPI 0.26s 淡出壳（修掉动画 fill 抢 transition 导致的一跳）；退场锁 440ms。`test-script/stress.py` 等待同步 0.7s。
 - 2026-12-05 18:07 修复长按「移动」不生效/不落盘：`menuAct()` 先置 `moveMode` 再关菜单，保持编辑抖动；`moveSwap()`、Enter 放下、返回保存统一 `POST /json/layout`，响应 `v` 回写 `layoutV`；刷新后顺序保持。主页 6 磁贴实机/无头验证换位、保存、重载恢复；控件中心、个性化、菜单、图标库、二维码、网络/遥控器视图、音乐、Apple TV、影视、手机控制台逐页 smoke，0 未捕获异常；Apple TV 自测 17/20（3 项为既有真实片源播放环境问题）。
 - 2026-12-05 19:05 修复 Apple TV 主页返回不回桌面：应用 iframe 在顶栏按返回改为调用父页 `amHome()`（跨域回落 `postMessage('am-home')`），不再只做 iframe 内 `history.back()`；外壳 `backHome()` 的 `message` 监听沿用。WebView2 实测 `appHost on` → 按 Esc → `off`，回 Aerial 桌面。
+
+- 2026-12-22（进入音乐等主页封面加载完再显示 + 15s 兜底）
+  - `public/home.html`：新增 `musicReady / appReadyWait / appReadyTimer`；首次或未就绪时等待子页 `am-ready` 后才露出应用，`appReadyTimer` 15s 兜底；`go()` 先检查 `host.waiting` 与接管关系，避免等待中回桌面后误盖回或误置 `musicReady`；`backHome()` 清理等待与定时器；已就绪驻留 iframe 重进走原快速路径。
+  - 与 `module_music_contract.md` §6.43 配套：音乐页等流动墙 primary 封面全部 `load + decode` 后再发 `am-ready`。
+  - 自测（无头 Edge 1920×1080，临时服务 8797）：冷启动进入 `ready ms=655 / primOk=72`，热缓存 `ms=461 / primOk=72`；加载中回桌面再进 `ms=264 / vis=true / primOk=72`；已就绪后再进 `ms=32`。

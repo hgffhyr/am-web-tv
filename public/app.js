@@ -394,7 +394,12 @@
      黑底和破图。渲染后统一改 eager；已经失败过的清一次 src 强制重新请求。 */
   function primeCoverImg(img) {
     if (!img) return;
-    img.loading = "eager";
+    /* 只在确实不是 eager 时才写 loading：重复写同一个属性在 Chromium 里也会
+       触发图片重新加载，把还在排队的请求 abort 掉。 */
+    if (img.loading !== "eager") img.loading = "eager";
+    /* 流动墙（primary / ghost）由 renderFlow 自己按可见段先拉主段、900ms 后复用缓存
+       补镜像段；这里再扫一遍会把排队中的低优先级图 abort 掉并重新排队。 */
+    if (img.closest && img.closest(".flow-mode")) return;
     if (img.complete && !img.naturalWidth) {
       var src = img.getAttribute("src");
       if (src) { img.removeAttribute("src"); img.src = src; }
@@ -404,6 +409,79 @@
   function retryBrokenCovers(root) {
     if (!root) return;
     $$("img", root).forEach(primeCoverImg);
+  }
+
+  /* 主页流动墙的 primary 封面本身已经是 loading="eager"，这里不再重复写 loading，
+     也绝不重挂 src：低优先级图在排队时也会短暂 complete=true / naturalWidth=0。 */
+  function primeFlowImg(img) {
+    if (img && img.loading !== "eager") img.loading = "eager";
+  }
+
+  /* 等一张封面真正加载并解码完成；坏图放行，避免个别坏封面卡住进入。
+     load/error 必须在当前这次请求上监听，最长由外层 waitFlowCovers 兜底。 */
+  function waitCoverReady(img) {
+    return new Promise(function (resolve) {
+      var done = false, timer = 0, retried = false;
+      function cleanup() {
+        clearTimeout(timer);
+        img.removeEventListener("load", loaded);
+        img.removeEventListener("error", failed);
+      }
+      function fin() {
+        if (done) return;
+        done = true;
+        cleanup();
+        resolve();
+      }
+      function loaded() {
+        if (done) return;
+        if (img.naturalWidth <= 0) return;
+        if (img.decode) img.decode().then(fin, fin);
+        else fin();
+      }
+      function retryOnce() {
+        if (done) return;
+        if (retried) { fin(); return; }
+        retried = true;
+        var src = img.getAttribute("src");
+        if (!src) { fin(); return; }
+        img.removeAttribute("src");
+        img.src = src;
+      }
+      function failed() {
+        if (done) return;
+        retryOnce();
+      }
+      function checkDeferred() {
+        /* 有些浏览器对还在排队的低优先级图会先给 complete=true / naturalWidth=0；
+           给足排队时间（5s），期间 load 会正常触发；到点仍无尺寸才按坏图放行。 */
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          if (done) return;
+          if (img.complete && img.naturalWidth > 0) loaded();
+          else if (img.complete) fin();
+        }, 5000);
+      }
+      primeFlowImg(img);
+      if (img.complete && img.naturalWidth > 0) { loaded(); return; }
+      img.addEventListener("load", loaded);
+      img.addEventListener("error", failed);
+      if (img.complete) checkDeferred();
+    });
+  }
+
+  /* 主页流动墙首屏可见段（primary）的封面全部 ready 后再放行进入；
+     屏幕外镜像段复用同一批 URL 缓存，不重复等。最长 12s，防止个别坏图永远卡住。 */
+  function waitFlowCovers(maxMs) {
+    var imgs = $$(".flow-seg-primary img", inner);
+    if (!imgs.length) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var done = false, left = imgs.length;
+      var timer = setTimeout(fin, maxMs || 12000);
+      function fin() { if (done) return; done = true; clearTimeout(timer); resolve(); }
+      function one() { if (done) return; if (--left <= 0) fin(); }
+      imgs.forEach(function (img) { waitCoverReady(img).then(one); });
+    });
   }
 
   function renderShelves(shelves, opts) {
@@ -477,7 +555,7 @@
       ' aria-label="' + esc((a.name || "") + (a.artistName ? " - " + a.artistName : "")) + '">' +
       (ghost
         ? '<img decoding="async" loading="lazy" data-src="' + src + '" data-art="' + esc(art) + '" alt="">'
-        : '<img decoding="async" loading="eager" fetchpriority="' + (row < 2 ? "high" : "low") + '" src="' + src + '" data-art="' + esc(art) + '" alt="">') +
+        : '<img decoding="async" loading="eager" fetchpriority="high" src="' + src + '" data-art="' + esc(art) + '" alt="">') +
       '<div class="flow-info"><div class="t">' + esc(a.name || "") + '</div><div class="s">' + esc(a.artistName || a.albumName || "") + '</div></div></div>';
   }
 
@@ -525,12 +603,12 @@
       /* 首屏只拉屏幕内可见的主段（每行 24 张，共 72 张）；左侧屏幕外的镜像段
          稍后用同一 URL 命中缓存补上，避免 144 个请求同时排队把后面的行饿死 */
       var primeFlow = function () {
-        $$(".flow-seg-primary img", inner).forEach(primeCoverImg);
+        $$(".flow-seg-primary img", inner).forEach(primeFlowImg);
       };
       var fillFlowGhost = function () {
         $$(".flow-seg-ghost img", inner).forEach(function (img) {
           var s = img.getAttribute("data-src");
-          if (!img.getAttribute("src") && s) { img.setAttribute("src", s); img.removeAttribute("data-src"); }
+          if (!img.getAttribute("src") && s) { if (img.loading !== "eager") img.loading = "eager"; img.setAttribute("src", s); img.removeAttribute("data-src"); }
         });
       };
       primeFlow();
@@ -4970,7 +5048,34 @@
   }, false);
 
   /* 启动取首页：网易云接口偶发没就绪时，不能把空白当成功。
-     单次 12s 上限 + 3 次重试；仍失败就保持加载态并在后台继续补拉，不渲染空货架。 */
+     单次 12s 上限 + 3 次重试；仍失败就保持加载态并在后台继续补拉，不渲染空货架。
+     上次成功的首页数据写入 localStorage，下次启动先用缓存瞬时上屏（封面走本地缓存），
+     后台再刷新下一次用的数据，避免每次进来都等接口与封面。 */
+  var HOME_CACHE_KEY = "am_home_cache_v1";
+  var HOME_CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
+  function homeCacheUsable(d) {
+    return !!(d && d.flow && d.flow.items && d.flow.items.length >= 8);
+  }
+  function readHomeCache() {
+    try {
+      var rec = JSON.parse(localStorage.getItem(HOME_CACHE_KEY) || "null");
+      if (!rec || !rec.at || Date.now() - rec.at > HOME_CACHE_TTL || !homeCacheUsable(rec.data)) return null;
+      return rec.data;
+    } catch (e) { return null; }
+  }
+  function saveHomeCache(d) {
+    if (!homeCacheUsable(d)) return;
+    try {
+      localStorage.setItem(HOME_CACHE_KEY, JSON.stringify({
+        at: Date.now(),
+        data: {
+          storefront: d.storefront || "cn", source: d.source || "netease",
+          loggedIn: d.loggedIn, mode: d.mode,
+          shelves: d.shelves || [], flow: d.flow, cachedAt: d.cachedAt || Date.now()
+        }
+      }));
+    } catch (e) {}
+  }
   function bootSleep(ms) {
     return new Promise(function (r) { setTimeout(r, ms); });
   }
@@ -4989,32 +5094,57 @@
       if (!flowItems.length && !shelves.some(function (s) { return s.id === "rec" && s.items && s.items.length; })) {
         throw new Error("首页数据不完整");
       }
+      saveHomeCache(d);
       return d;
     } finally {
       if (timer) clearTimeout(timer);
     }
   }
 
-  var homePainted = false;
-  function paintHome(d) {
-    DATA = d;
-    if (homePainted) return;
-    homePainted = true;
+  var homePainted = false, homeReadySent = false, homeCoverReady = Promise.resolve();
+  function notifyHomeReady() {
+    if (homeReadySent) return;
+    homeReadySent = true;
     var ld = $("#loading");
     if (ld) ld.style.display = "none";
-    renderHomeContent();
-    state.row = 1; state.col = 0;
-    paint();
-    /* 首帧画完再告诉桌面"可以起入场动画了"：两帧 rAF 保证这一帧真的上了屏 */
+    /* 封面画完再告诉桌面"可以起入场动画了"：两帧 rAF 保证这一帧真的上了屏 */
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         try { if (parent !== window) parent.postMessage("am-ready", "*"); } catch (e) {}
       });
     });
   }
+  function paintHome(d) {
+    DATA = d;
+    if (homePainted) return;
+    homePainted = true;
+    var ld = $("#loading");
+    if (ld) ld.textContent = "正在加载封面…";
+    renderHomeContent();
+    state.row = 1; state.col = 0;
+    paint();
+    /* 等主页流动墙的封面加载完再进入，避免一进场看到一排空黑块。
+       恢复“上次播放”里的播放页大图/歌词请求会打断仍在排队的主段封面，
+       所以放到 homeCoverReady 之后再跑（见 boot）。 */
+    homeCoverReady = waitFlowCovers(12000);
+    homeCoverReady.then(notifyHomeReady);
+  }
 
   async function loadHomeStable() {
     var ld = $("#loading");
+    /* 上次成功的首页先在本地缓存里取：直接上屏并等封面 ready；
+       同时后台拉一次新数据写回缓存，供下次启动使用（当前已画好的墙不重绘，避免闪动）。 */
+    var cached = readHomeCache();
+    if (cached) {
+      paintHome(cached);
+      (async function refreshForNextBoot() {
+        for (var k = 0; k < 2; k++) {
+          try { await fetchHomeOnce(); return; } catch (e) {}
+          await bootSleep(1500);
+        }
+      })();
+      return cached;
+    }
     var lastErr;
     for (var i = 0; i < 3; i++) {
       if (i) {
@@ -5080,8 +5210,11 @@
     var homeData = await homePromise;
     if (!homeData) return;
 
-    // 上次听的那首还在本地就先摆出来（不自动出声），「播放中」按钮会变成「继续播放」
-    if (!new URLSearchParams(location.search).get("view")) { restoreLast(); syncFlowNow(); }
+    // 上次听的那首还在本地就先摆出来（不自动出声），「播放中」按钮会变成「继续播放」。
+    // 等主页封面就绪后再做：这些播放页大图/歌词请求会打断仍在加载的封面。
+    if (!new URLSearchParams(location.search).get("view")) {
+      homeCoverReady.then(function () { restoreLast(); syncFlowNow(); });
+    }
 
     // 调试入口 ?view=detail|player|play|menu|queue
     var view = new URLSearchParams(location.search).get("view");
