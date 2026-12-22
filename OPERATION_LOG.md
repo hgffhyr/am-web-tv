@@ -1004,3 +1004,8 @@
 - 需求：删除这两个首页货架功能，不改任何动画样式、交互逻辑。
 - 改动：`server.js` `buildNmHome()` 去掉 `/personalized/newsong`、`/recommend/songs` 请求及 `fresh`/`daily` 货架，保留 `rec`/`top`/`mine`；服务端可用门槛 3 → 2 排且必须含 `rec`。`public/app.js` `fetchHomeOnce()` 门槛同步 3 → 2；账号页登录提示去掉「每日推荐」；`index.html` `app.js?v=112 → 113`。未改 CSS/动画/交互。
 - 文档：同步 `module_music_contract.md` §3.1/§5 与版本记录、`README.md` 登录态说明。
+
+## 2026-12-22 删除首页「官方榜单/官方歌单」
+- 需求：删除官方歌单货架，不改任何动画样式、交互逻辑。
+- 改动：`server.js` `buildNmHome()` 去掉 `/toplist/detail` 请求及 `top`（官方榜单）货架，保留 `rec`/`mine`；可用性门槛改为含 `rec` 即可。`public/app.js` `fetchHomeOnce()` 同步校验含 `rec`；`index.html` `app.js?v=113 → 114`。未改 CSS/动画/交互。
+- 文档：同步 `module_music_contract.md` §3.1/§5 与版本记录。

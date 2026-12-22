@@ -4664,8 +4664,8 @@
       var d = await r.json();
       if (d && d.error) throw new Error(d.error);
       var shelves = (d && d.shelves) || [];
-      /* 最少要 2 排且有推荐；1 排一般是上游刚起时的半成品，继续重试而不是把它当首页 */
-      if (shelves.length < 2 || !shelves.some(function (s) { return s.id === "rec"; })) {
+      /* 必须有推荐货架（未登录时首页只有这一排）；拿不到就继续重试，不把空首页当成功 */
+      if (!shelves.length || !shelves.some(function (s) { return s.id === "rec"; })) {
         throw new Error("首页数据不完整");
       }
       return d;

@@ -920,7 +920,7 @@ function nmSongCard(s0, i) {
   };
 }
 
-/* 首页：推荐歌单 / 榜单 / 我的歌单（新歌速递、每日推荐已下线）
+/* 首页：推荐歌单 / 我的歌单（新歌速递、每日推荐、官方榜单已下线）
    1) 组合结果短缓存 20s，重复进入/并发请求不再重复打网易云；
    2) 首次构建时账号与公共货架并行，只有「我的歌单」依赖 uid；
    3) 任一货架失败不清空整页，保留其他货架，并用热歌榜兜底推荐；
@@ -934,15 +934,14 @@ let nmHomeInflight = null;
 async function buildNmHome() {
   const uidP = NM_COOKIE ? nmSelf().catch(() => 0) : Promise.resolve(0);
   const jobs = [
-    nm("/personalized", { limit: 12 }),
-    nm("/toplist/detail")
+    nm("/personalized", { limit: 12 })
   ];
-  const [recS, topsS, uidS] = await Promise.allSettled([...jobs, uidP]);
+  const [recS, uidS] = await Promise.allSettled([...jobs, uidP]);
   const val = r => (r.status === "fulfilled" ? (r.value || {}) : {});
   const uid = val(uidS) || 0;
-  const rec = val(recS), tops = val(topsS);
-  const names = ["personalized", "toplist"];
-  const fails = [recS, topsS]
+  const rec = val(recS);
+  const names = ["personalized"];
+  const fails = [recS]
     .map((r, i) => r.status === "rejected" ? names[i] + ": " + String(r.reason && r.reason.message || r.reason) : "")
     .filter(Boolean);
   let failed = fails.length;
@@ -965,9 +964,6 @@ async function buildNmHome() {
   const shelves = [];
   if (recItems.length) shelves.push({ id: "rec", title: "推荐歌单", note: "根据你的口味", style: "poster", items: recItems });
 
-  const topItems = (tops.list || []).slice(0, 12).map(t => nmCard("pl:" + t.id, t.name, t.updateFrequency || "", t.coverImgUrl, ""));
-  if (topItems.length) shelves.push({ id: "top", title: "官方榜单", note: "飙升 · 热歌 · 新歌", style: "poster", items: topItems });
-
   const mineItems = ((mine.playlist || []).filter(p => p.id)).slice(0, 12)
     .map(p => nmCard("pl:" + p.id, p.name, String(p.trackCount) + " 首", p.coverImgUrl, ""));
   if (mineItems.length) shelves.push({ id: "mine", title: "我的歌单", note: "你的资料库", style: "poster", items: mineItems });
@@ -982,9 +978,9 @@ async function nmHome() {
 
   const p = (async () => {
     const data = await buildNmHome();
-    /* 只有 2 排以上且包含推荐才算可用；1 排大多是接口刚起时的半成品，
-       不能按成功缓存 20s，否则页面会一直停在残缺首页。 */
-    const usable = data.shelves.length >= 2 && data.shelves.some(s => s.id === "rec");
+    /* 首页只保留「推荐歌单」（登录后另有「我的歌单」），有推荐货架即算可用；
+       无推荐货架说明接口刚起或失败，不能按成功缓存 20s，否则页面会一直停在残缺首页。 */
+    const usable = data.shelves.some(s => s.id === "rec");
     if (usable) {
       nmHomeCache = { at: Date.now(), data };
       nmHomeLastGood = data;

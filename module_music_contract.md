@@ -29,9 +29,9 @@
 |---|---|---|---|
 | GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,shelves:[],failed?,stale?,error?,cachedAt}` |
 
-- 货架：`rec`（推荐歌单，必须有）、`top`（榜单）、`mine`（我的歌单，需登录）。`fresh`（新歌速递）、`daily`（每日推荐）已按用户要求下线。
-- 服务端来源：`/personalized`、`/toplist/detail`、`/user/playlist`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
-- 可用性门槛：**至少 2 个货架且包含 `rec`**（未登录时 `rec`+`top` 即达标）；低于此值返回 `error`，不把半成品按成功缓存。
+- 货架：`rec`（推荐歌单，必须有）、`mine`（我的歌单，需登录）。`fresh`（新歌速递）、`daily`（每日推荐）、`top`（官方榜单/官方歌单）已按用户要求下线。
+- 服务端来源：`/personalized`、`/user/playlist`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
+- 可用性门槛：**至少包含 `rec` 货架**（未登录时 `rec` 单排即达标）；无 `rec` 时返回 `error`，不把半成品按成功缓存。
 - 缓存：组合结果 20s；`nm()` 单接口缓存沿用原 TTL（默认 60s）。登录成功/退出会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` / `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
@@ -49,7 +49,7 @@
 - 依赖 `server.js` 的 `/json/nm/state` 判断登录
 - 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
-- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/toplist/detail`、`/user/playlist`、`/top/playlist`
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/user/playlist`、`/top/playlist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -799,3 +799,6 @@
 - 2026-12-22（删除首页「新歌速递」「每日推荐」功能）
   - `server.js` `buildNmHome()`：移除 `/personalized/newsong`、`/recommend/songs` 请求与 `fresh`/`daily` 货架，仅保留 `rec`/`top`/`mine`；可用性门槛 3 → 2 排（未登录为 `rec`+`top`）。
   - `public/app.js` `fetchHomeOnce()` 同步将排数门槛 3 → 2；账号页登录提示文案去掉「每日推荐」；日志调试入口的 `listShelf` 判空保留不受影响。`index.html` `app.js?v=112 → 113`。未改任何 CSS/动画/交互。
+- 2026-12-22（删除首页「官方榜单/官方歌单」功能）
+  - `server.js` `buildNmHome()`：移除 `/toplist/detail` 请求与 `top`（官方榜单）货架，仅保留 `rec`/`mine`；可用性门槛改为「有 `rec` 货架即可」（未登录时首页仅 `rec` 一排）。
+  - `public/app.js` `fetchHomeOnce()` 同步改为校验含 `rec`；`index.html` `app.js?v=113 → 114`。未改任何 CSS/动画/交互。
