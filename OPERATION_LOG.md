@@ -1059,3 +1059,9 @@
 - 实现（`server.js`）：`buildNmHome()` 改为流动歌曲池：`/personalized` 取 8 个推荐歌单（失败用热歌榜），并行 `/playlist/detail` 各取前 12 首，轮询交错合并、按歌曲 id 去重，上限 72 首；不足 24 首用 `/personalized/newsong`、`/top/song` 补足；返回 `shelves: []` + `flow.items`，可用门槛改为 `flow.items.length >= 8`。不再下发任何歌单卡片。
 - 实现（`public/style.css` / `public/index.html`）：新增 `.flow-wall / .flow-row / .flow-seg / .flow-card / .flow-info`、`@keyframes flowDriftRight`、`#flowNow` 玻璃胶囊（`backdrop-filter: blur(28px) saturate(180%)`）与 `prefers-reduced-motion` 停止流动；`style.css?v=82 → 83`、`app.js?v=121 → 122`。原有货架/播放页/播放列表样式与动画未动。
 - 自测（无头 Edge 1920×1080，临时端口 8899，旧电脑 API 3001，真实登录态）：`/json/home` → `shelves=0, flowItems=72, failed=0`；首页 3 行 144 个 `.flow-card`、主段 72 张全部加载；动画 `244.6s / 266.1s / 252.8s`，1.5s 实际右移 ~47px；悬停「如果呢」白环+歌名浮层显示；真实鼠标点击后进入播放页、`#p-name=如果呢`、音频 `paused=false`；返回首页后 `#flowNow` 显示「如果呢 / 郑润泽」；切资料库再回首页歌曲墙/迷你条正常；`PL_REST_MS=100` 确认。
+
+## 2026-12-22 修复悬停歌曲封面时主页边缘一圈阴影
+- 现象：鼠标放在任意歌曲封面上，主页上下左右边缘（截图红框）出现暗色阴影带。
+- 原因：流动歌曲墙的 .flow-wall::after 四边黑色渐变遮罩；悬停行 .flow-row:hover{z-index:10} 浮到遮罩上方后，未悬停行仍被压暗，边缘形成阴影断层。
+- 修复（public/style.css）：删除 .flow-wall::after 及 reduced-motion 中对应引用；保留所有卡片悬停缩放、白环、投影和流动动画。
+- 影响：仅去掉墙面四边暗角遮罩，不改动画、交互、布局和颜色。
