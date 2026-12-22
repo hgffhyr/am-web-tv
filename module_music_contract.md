@@ -29,9 +29,9 @@
 |---|---|---|---|
 | GET | `/json/home` | — | `{storefront:"cn",source:"netease",loggedIn,shelves:[],failed?,stale?,error?,cachedAt}` |
 
-- 货架：`rec`（推荐歌单，必须有）、`fresh`（新歌）、`top`（榜单）、`mine`（我的歌单，需登录）、`daily`（每日推荐，需登录）。
-- 服务端来源：`/personalized`、`/personalized/newsong`、`/toplist/detail`、`/user/playlist`、`/recommend/songs`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
-- 可用性门槛：**至少 3 个货架且包含 `rec`**；低于此值返回 `error`，不把半成品按成功缓存。
+- 货架：`rec`（推荐歌单，必须有）、`top`（榜单）、`mine`（我的歌单，需登录）。`fresh`（新歌速递）、`daily`（每日推荐）已按用户要求下线。
+- 服务端来源：`/personalized`、`/toplist/detail`、`/user/playlist`；推荐接口失败时用 `/top/playlist?order=hot` 兜底。
+- 可用性门槛：**至少 2 个货架且包含 `rec`**（未登录时 `rec`+`top` 即达标）；低于此值返回 `error`，不把半成品按成功缓存。
 - 缓存：组合结果 20s；`nm()` 单接口缓存沿用原 TTL（默认 60s）。登录成功/退出会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` / `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
@@ -49,7 +49,7 @@
 - 依赖 `server.js` 的 `/json/nm/state` 判断登录
 - 依赖 `server.js` 的 `/json/nm/logout` / 扫码登录回调；登录态变化会清空首页与单接口缓存
 - 依赖 `module_shell_contract.md` 的静态路由把 `/music` 指到音乐页
-- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/personalized/newsong`、`/toplist/detail`、`/user/playlist`、`/recommend/songs`、`/top/playlist`
+- 依赖 `netease` API（默认 `127.0.0.1:3000`）的 `/personalized`、`/toplist/detail`、`/user/playlist`、`/top/playlist`
 
 ## 6. 修改范围与风险
 1. `restoreLast()` 只在页面初始化调用一次，且要求 `queue` 为空、`audio.src` 为空；若将来在初始化前预加载队列，恢复会被跳过
@@ -796,3 +796,6 @@
 
 - 2026-12-22（修「资料库封面加载不出来」bug）
   - `app.js` `renderLibContent()`：资料库三处封面 `proxy()` 补宽度参数——歌单行/歌曲行/最近喜欢行 `w=128`，专辑/艺人网格 `w=480`（与主页卡片一致），避免不带 `w` 拉网易云原图导致 170 张并发超时；`index.html` `app.js?v=112`。未改任何 CSS/动画/交互。
+- 2026-12-22（删除首页「新歌速递」「每日推荐」功能）
+  - `server.js` `buildNmHome()`：移除 `/personalized/newsong`、`/recommend/songs` 请求与 `fresh`/`daily` 货架，仅保留 `rec`/`top`/`mine`；可用性门槛 3 → 2 排（未登录为 `rec`+`top`）。
+  - `public/app.js` `fetchHomeOnce()` 同步将排数门槛 3 → 2；账号页登录提示文案去掉「每日推荐」；日志调试入口的 `listShelf` 判空保留不受影响。`index.html` `app.js?v=112 → 113`。未改任何 CSS/动画/交互。

@@ -3012,7 +3012,7 @@
       '<div class="aqr"><img decoding="async" src="' + r.img + '" alt="QR" style="object-fit:contain">' +
       '<div class="info"><div class="k">扫码后请在手机上确认</div>' +
       '<div class="u">打开网易云 App → 右上角「扫一扫」</div>' +
-      '<div class="n">登录成功后这一屏会自动跳成「已登录」，首页会刷出你的歌单和每日推荐。</div></div></div>' +
+      '<div class="n">登录成功后这一屏会自动跳成「已登录」，首页会刷出你的歌单。</div></div></div>' +
       '<div class="abtns"><div class="abtn" id="a-new">刷新二维码</div></div>';
 
     $("#a-new").onclick = renderNMQR;
@@ -4664,8 +4664,8 @@
       var d = await r.json();
       if (d && d.error) throw new Error(d.error);
       var shelves = (d && d.shelves) || [];
-      /* 最少要 3 排且有推荐；1 排一般是上游刚起时的半成品，继续重试而不是把它当首页 */
-      if (shelves.length < 3 || !shelves.some(function (s) { return s.id === "rec"; })) {
+      /* 最少要 2 排且有推荐；1 排一般是上游刚起时的半成品，继续重试而不是把它当首页 */
+      if (shelves.length < 2 || !shelves.some(function (s) { return s.id === "rec"; })) {
         throw new Error("首页数据不完整");
       }
       return d;

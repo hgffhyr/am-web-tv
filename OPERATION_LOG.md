@@ -999,3 +999,8 @@
 - 原因：`renderLibContent()` 渲染三处封面时 `proxy(it.art)` / `proxy(artOf(a))` 漏传宽度参数，`/img` 不带 `w` 就去拉网易云原始大图（单张 ~240KB，170 张并发 ≈40MB），代理 8s 超时大量失败/挂起；主页卡片与播放列表原本都带 `w=480/128`，只有资料库漏了。
 - 修法（`public/app.js` 仅给资料库三处 `proxy()` 补宽度，不改样式/动画/交互）：列表行（歌单/歌曲/最近喜欢）`w=128`（显示 52px）；专辑/艺人网格 `w=480`（与主页卡片一致）。`index.html` `app.js?v=111 → 112`。
 - 实测（Edge CDP 9338）：资料库专辑网格 165/165 加载完成、歌曲列表 170/170 加载完成，pending 0；`/img` 请求 p95 7110ms → 2613ms、max 8612ms → 3127ms。
+
+## 2026-12-22 删除首页「新歌速递」「每日推荐」
+- 需求：删除这两个首页货架功能，不改任何动画样式、交互逻辑。
+- 改动：`server.js` `buildNmHome()` 去掉 `/personalized/newsong`、`/recommend/songs` 请求及 `fresh`/`daily` 货架，保留 `rec`/`top`/`mine`；服务端可用门槛 3 → 2 排且必须含 `rec`。`public/app.js` `fetchHomeOnce()` 门槛同步 3 → 2；账号页登录提示去掉「每日推荐」；`index.html` `app.js?v=112 → 113`。未改 CSS/动画/交互。
+- 文档：同步 `module_music_contract.md` §3.1/§5 与版本记录、`README.md` 登录态说明。
