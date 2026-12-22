@@ -2616,6 +2616,27 @@
   function paintPLFocus() {
     $$("#pl-row .pl-card").forEach(function (c, i) { c.classList.toggle("focus", i === PL.j); });
   }
+  /* 当前真正停在正中间的那张卡（按弹簧位置算，和视觉居中保持一致） */
+  function plCenteredIndex() {
+    var s = plScroller();
+    return s ? Math.round(-s.pos() / PL_PITCH) : PL.j;
+  }
+  /* 点在侧边卡片周围的空白区（红框范围）时，按最近的卡片认领目标，避免点了没反应 */
+  function plCardNearPoint(x, y) {
+    var cards = $$("#pl-row .pl-card");
+    var best = null, bestDx = 1e9, bestCx = 1e9;
+    for (var i = 0; i < cards.length; i++) {
+      var r = cards[i].getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (y < r.top - 140 || y > r.bottom + 140) continue;
+      var dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      var cx = Math.abs(x - (r.left + r.width / 2));
+      if (dx < bestDx - .5 || (Math.abs(dx - bestDx) <= .5 && cx < bestCx)) {
+        best = cards[i]; bestDx = dx; bestCx = cx;
+      }
+    }
+    return bestDx <= 140 ? best : null;
+  }
   function paintPL() {
     paintPLFocus();
     var s = plScroller();
@@ -4158,17 +4179,25 @@
     }
     if (e.target.closest("#tab-plist")) { openPL(); return; }
     var plcard = e.target.closest("#pl .pl-card");
+    var plOnCard = !!plcard;
+    if (!plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length &&
+        e.target.closest("#pl-view") && !e.target.closest(".pl-cap, .pl-hint")) {
+      plcard = plCardNearPoint(e.clientX, e.clientY);
+    }
     if (plcard && state.mode === "plist" && PL.level === 1 && PL.songs.length) {
       /* 滑动/回弹/停稳冷却期间不响应点按，防止误触 */
       if (plMoving()) { e.preventDefault(); e.stopPropagation(); return; }
       var pi = +plcard.dataset.i;
-      /* 点到非居中卡片：先把它吸附居中（不播放），居中停稳后再点一次才进播放页 */
-      if (pi !== PL.j) {
+      var cur = plCenteredIndex();
+      /* 点到非居中卡片（或它周围红框内的空白）：先把它吸附居中，不播放；
+         居中停稳后再点一次居中卡片才进播放页。空白区永远不触发播放 */
+      if (pi !== cur) {
         e.preventDefault(); e.stopPropagation();
         PL.j = pi;
         paintPL();
         return;
       }
+      if (!plOnCard) { e.preventDefault(); e.stopPropagation(); return; }
       PL.j = pi;
       playAt(PL.songs, PL.j, { kind: "playlist", id: PL.id, title: PL.title, from: "plist" });
       return;
