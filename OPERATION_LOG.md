@@ -1021,3 +1021,8 @@
 - 现象：朋友账号点喜欢后，资料库「歌曲」有歌，但默认「专辑」分类为空（`/json/nm/library` 朋友分支 `albums: []`）。
 - 修法（`server.js` 仅朋友分支）：`nmLibrary()` 从 `musicapi` 歌单的 `fr.cards` 取每首歌 `attributes.albumId`，去重归纳为 `albums`，`albumNote:"来自喜欢的歌"`；仍不读取朋友原有收藏专辑/艺人。未改任何 CSS/动画/交互。
 - 实测（新电脑正式服务 8787，朋友账号 1 首喜欢「嗜好」）：`/json/nm/library` 返回 `albums:[{id:"al:81762080",name:"嗜好",sub:"颜人中",...}], albumNote:"来自喜欢的歌"`；`/json/album?id=al:81762080` 返回专辑名「嗜好」、2 首曲目。
+
+## 2026-12-22 删除资料库「最近喜欢」功能
+- 需求：删除最近喜欢功能，保留原有样式，不改动画样式和交互逻辑。
+- 实现：`public/app.js` 仅移除 `LIB.cats` 的 recent 分类及 `RECENT_N` / `recent` 特判；资料库保留「专辑 / 歌曲」两栏；`public/index.html` 更新 `app.js?v=115 → 116`。未改 `style.css`。
+- 自测（无头 Edge，本机 8787 真实登录态）：`cats=["专辑","歌曲"]`；专辑网格 166 行、歌曲列表 171 行；滚轮 700 后 transform 均 `0 → -700`。

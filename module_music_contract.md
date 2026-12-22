@@ -48,7 +48,7 @@
 | GET | `/json/nm/logout` | — | 清 cookie，模式重置为 `self`（保留 `.nm-mode` 记住的 friendUid/friendPid 供重登复用） |
 
 - 持久化：`.nm-mode` 保存 `{mode,friendUid,friendPid}`；旧版纯文本 `self/friend` 兼容读取。重登只复用应用自己创建并记住的那个 `musicapi`，朋友账号原有同名歌单不会被当作隔离歌单（首次进入一定新建，保证初始为空）。
-- 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库「歌曲/最近喜欢」只从 `musicapi` 取数据，「专辑」从 `musicapi` 歌单歌曲的 `albumId` 去重归纳。
+- 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库「歌曲」只从 `musicapi` 取数据，「专辑」从 `musicapi` 歌单歌曲的 `albumId` 去重归纳。
 - 前端：门禁 `#gate` 二维码下方与账号弹窗二维码下方都有「自己账号 / 朋友账号」切换（`modeDesc()` 文案说明）；门禁支持 ← → / Enter 切换；账号弹窗已登录时可切换模式并自动刷新页面。
 - 本地喜欢缓存完全隔离：`localStorage` 使用 `am_likes_self` / `am_likes_friend`（self 首次兼容读取旧 `am_likes`）。
 - 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`。
@@ -829,3 +829,8 @@
 
 - 2026-12-22（修朋友模式资料库「专辑」识别不出来）
   - `server.js` `nmLibrary()` 朋友分支：从 `musicapi` 歌单歌曲的 `albumId` 去重归纳 `albums`（`albumNote:"来自喜欢的歌"`），不再恒为空；仍只读 `musicapi`，不读朋友原有收藏。`public/app.js` 仅更新注释。未改动画/样式/交互。
+
+- 2026-12-22（删除资料库「最近喜欢」功能）
+  - `public/app.js`：`LIB.cats` 移除 `{k:"recent",t:"最近喜欢"}`，资料库左栏只保留「专辑 / 歌曲」；删除 `RECENT_N`、`cat === "recent"` 相关分支，`libIsList` 仅 `songs`，`libActivate` 歌曲播放来源固定 `liked`。
+  - `public/index.html`：`app.js?v=115 → 116`。未改任何 CSS、动画样式与交互逻辑，资料库滚动（专辑 `#l-grid`、歌曲 `#l-list`）回归通过。
+  - 实测无头浏览器：资料库分类为 `["专辑","歌曲"]`，两类滚轮位移 `0 → -700` 正常。

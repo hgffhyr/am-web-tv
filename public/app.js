@@ -1511,7 +1511,7 @@
     toast(on ? "已喜欢" : "取消喜欢");
     if (!/^\d+$/.test(String(id))) return;
     /* 本地立刻生效，云端必须真的写进去：失败就回滚并在界面上说清楚，
-       否则「最近喜欢」和别的设备永远对不上 */
+       否则「喜欢的歌」和别的设备永远对不上 */
     fetch("/json/nm/like?id=" + encodeURIComponent(id) + "&like=" + (on ? 1 : 0))
       .then(function (r) { return r.json(); })
       .then(function (d) {
@@ -2247,24 +2247,21 @@
      数据全部来自登录账号（/json/nm/library）：
        专辑     = 收藏专辑（为空时用"喜欢的歌所属专辑"兜底，id 是真的；朋友模式从 musicapi 歌单的喜欢的歌归纳）
        艺人     = 收藏艺人（朋友模式为空），点进去是热门 50 首
-       歌曲     = 喜欢的全部（朋友模式只来自 musicapi 歌单）
-       最近喜欢 = 喜欢列表的前 50（朋友模式取 musicapi 歌单，新加的在前） */
+       歌曲     = 喜欢的全部（朋友模式只来自 musicapi 歌单） */
   var LIB = {
     cats: [
       { k: "albums", t: "专辑" },
-      { k: "songs", t: "歌曲" },
-      { k: "recent", t: "最近喜欢" }
+      { k: "songs", t: "歌曲" }
     ],
     cat: 0, zone: "cat", r: 0, c: 0, items: [], filter: "",
     data: null, loading: false, err: "", at: 0
   };
   var COLUMNS = 5;
-  var RECENT_N = 50;
   /* 鼠标在资料库右侧磁铁聚焦时，不追着鼠标滚内容（和主页 gridHoverAt 一样） */
   var noLibScroll = false;
 
-  /* 歌曲 / 最近喜欢 是竖排列表，不是网格 */
-  function libIsList(k) { return k === "songs" || k === "recent"; }
+  /* 歌曲 是竖排列表，不是网格 */
+  function libIsList(k) { return k === "songs"; }
 
   function loadLibrary(force) {
     if (LIB.loading) return;
@@ -2338,8 +2335,7 @@
       });
     }
     var liked = d.liked || [];
-    var list = cat === "recent" ? liked.slice(0, RECENT_N) : liked;
-    return list.map(function (s) { return { type: "song", raw: s }; });
+    return liked.map(function (s) { return { type: "song", raw: s }; });
   }
 
   function openLibrary() {
@@ -2818,7 +2814,7 @@
     var sig = [cat, LIB.err || "", LIB.loading && !LIB.data ? "L" : "", items.length, h].join("|");
     box.classList.toggle("list", libIsList(cat));
     box.classList.toggle("grid", !libIsList(cat));
-    $("#l-title").textContent = cat === "recent" ? "最近喜欢的音乐" : "资料库";
+    $("#l-title").textContent = "资料库";
     if (!force && LIB.contentSig === sig && box.children.length) return;
     LIB.contentSig = sig;
 
@@ -2903,8 +2899,8 @@
       var i = LIB.items.slice(0, libIndex() + 1).filter(function (x) { return x.type === "song"; }).length - 1;
       /* 从这一首开始播，后面的接在它后面（整单顺延） */
       playAt(list, i, {
-        kind: cat === "recent" ? "recent" : "liked",
-        id: cat, title: cat === "recent" ? "最近喜欢" : "我喜欢的音乐",
+        kind: "liked",
+        id: cat, title: "我喜欢的音乐",
         from: "library"
       });
       return;
@@ -3995,7 +3991,7 @@
   }
 
   /* 鼠标滚轮：音乐主页按货架行跳；搜索结果的自由网格仍保留连续阻尼滚动。
-     资料库右侧内容（专辑/歌曲/最近喜欢）继续独立滚动，不移动左侧分类。 */
+     资料库右侧内容（专辑/歌曲）继续独立滚动，不移动左侧分类。 */
   document.addEventListener("wheel", function (e) {
     if (e.ctrlKey) return;
     var unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (scroller.clientHeight || 1080) : 1);
@@ -4485,7 +4481,7 @@
     onBlocked: libBlocked
   });
 
-  /* 资料库内容区：卡片 5 列，歌曲/最近是竖列表 */
+  /* 资料库内容区：卡片 5 列，歌曲是竖列表 */
   FSM.define("music.lib.content", {
     page: "library",
     grid: true,
