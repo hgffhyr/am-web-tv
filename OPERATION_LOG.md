@@ -1076,3 +1076,8 @@
 - 服务端：server.js 新增 nmUnlikeIds()、nmRemoveAlbum() 与 /json/nm/album/remove；friend 模式取消该专辑歌曲红心后从 musicapi 移除，self 模式已收藏专辑走 /album/sub?t=0，否则取消该专辑喜欢歌曲红心；成功后清 cache。
 - 前端：专辑卡悬停/聚焦出现右上角玻璃 ✕ 按钮；点击、右键长按 600ms、键盘 Delete 弹确认框「从资料库删除这张专辑？」→「删除专辑」；确认后调用接口并从本地资料库移除、toast 提示、再 loadLibrary(true) 对账；底部提示专辑内容区为「Delete 删除专辑 · Esc 返回上一级」。
 - 自测：node --check 通过；真实账号 song 215382（专辑 21774）→ 资料库 1 专辑/1 喜欢 → /json/nm/album/remove?id=21774 返回 {ok:true,action:"friend",count:1} → 资料库 0 专辑/0 喜欢、musicapi 0 首；真实 Edge 窗口验证悬停按钮、确认框、删除后 0 项、toast、资料库保持打开；测试数据已清理，资料库恢复为空。
+
+## 2026-12-22 三行封面移动速度减半
+- 需求：三行封面的移动速度都改成原来的一半。
+- 实现：public/app.js 的 renderFlow() 中 speeds 由 [31, 28.5, 30] px/s 改为 [15.5, 14.25, 15] px/s，动画时长翻倍；其余样式、方向、布局和交互不变。
+- 自测：node --check public/app.js 通过。

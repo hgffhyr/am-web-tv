@@ -491,7 +491,7 @@
     items.forEach(function (_, i) { rowIdx[i % ROWS_N].push(i); });
     /* 行首负偏移让三行错位，像视频里那样两侧都有半张封面被裁切 */
     var shifts = [12, -96, -48];   // 行首错位：三行起点不同、两侧自然裁切；首张卡保持可见
-    var speeds = [31, 28.5, 30];   // px/s：慢速环境流动，和视频里 ~0.1 张封面/秒一致
+    var speeds = [15.5, 14.25, 15];   // px/s：原速度（31 / 28.5 / 30）的一半，慢速环境流动
     var html = '<div class="flow-wall">';
     for (var r = 0; r < ROWS_N; r++) {
       var ids = rowIdx[r];

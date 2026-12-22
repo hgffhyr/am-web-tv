@@ -33,7 +33,7 @@
 - 融合规则：取 `/personalized?limit=8` 的推荐歌单（失败用 `/top/playlist?order=hot&limit=8` 兜底），并行取每个歌单 `/playlist/detail` 的前 12 首，按轮询交错（各歌单第 1 首 → 各歌单第 2 首……）合并、按歌曲 id 去重，上限 72 首；少于 24 首时用 `/personalized/newsong`、`/top/song` 补齐。
 - 可用性门槛：**`flow.items.length >= 8`**；不足时返回 `error`，不把半成品按成功缓存，并优先回退 10 分钟内的上次成功结果。
 - 缓存：组合结果 20s；`/personalized` 5 分钟、`/playlist/detail` 10 分钟、补歌接口 2 分钟；登录成功/退出/切换账号模式会清空 `cache`、`nmUid`、首页缓存和上次成功结果。
-- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 31 / 28.5 / 30 px/s，负偏移错位；**第一、三行向右 `-50%→0`，中间行反向向左 `0→-50%`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
+- 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 15.5 / 14.25 / 15 px/s，为原 31 / 28.5 / 30 px/s 的一半，负偏移错位；**第一、三行向右 `-50%→0`，中间行反向向左 `0→-50%`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27），音乐页画完首帧发 `am-ready`。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由；上游 `netease` API 3000。
 
@@ -887,3 +887,8 @@
   - 样式（public/style.css）：#library .lcard .a 增加 position:relative；新增 .ldel 玻璃圆形按钮（36×36，opacity 0→1 on focus/hover，悬停变红）。
   - 依赖接口：新增上游 /album/sub；在 §3.2 登记 /json/nm/album/remove，§5 依赖同步补齐。
   - 自测：node --check public/app.js / server.js 通过；真实账号添加歌曲 215382（专辑「黑色彩虹」21774）→ 资料库 albums=1/liked=1 → 删除接口返回 {ok:true,action:"friend",count:1} → albums=0/liked=0、musicapi 歌单 0 首；真实 Edge 窗口验证悬停出 ✕、点击出确认框、确认后卡片 0 项、toast「已从资料库删除专辑」、资料库保持打开。
+
+- 2026-12-22（三行封面移动速度减半）
+  - 需求：流动歌曲墙三行封面的移动速度都改成原来的一半。
+  - 实现（public/app.js）：renderFlow() 的 speeds 由 [31, 28.5, 30] px/s 改为 [15.5, 14.25, 15] px/s，animation-duration 随之翻倍（三行约 489.3s / 532.2s / 505.6s）；方向、行高、错位、悬停与点击逻辑均未改。
+  - 自测：node --check public/app.js 通过；页面刷新后三行动画时长与位移速度均为原值的一半。
