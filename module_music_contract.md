@@ -516,7 +516,25 @@
 - 自测（云端 Playwright + mock HTTP，Chromium 1920×1080）：首次点击搜索图标 `#searchbar` 展开、`#q` 聚焦、home 槽位变返回图标；第二次点击 180ms 退场后搜索框 `display:none`、输入失焦、home/搜索 tab 状态恢复、焦点停在搜索图标，且 `.flow-wall` 仍为同一 DOM 节点（未重绘、无 `.content-ghost`）；第三次点击可再次展开；Esc 仍可关闭且复用主页墙；搜索结果展示后点击搜索图标可展开搜索框、再点一次收起并恢复主页；无运行时错误。`node --check public/app.js` 通过。
 - 风险/边界：仅点击顶部搜索 tab 触发展开/收起切换；输入框内 Enter 搜索、Esc 返回、独立搜索页/键盘 Enter 路径保持原逻辑。收起时 `#q` 不清空已输入文本（与既有 `closeSearch()` 一致），再次展开可继续编辑。
 
+## 6.48 删除音乐 App 内不重要提示（2026-12-23 补）
+- 需求：删除所有不重要的提示，界面只保留必要的状态/错误反馈与确认弹窗。
+- 静态按键提示全部删除（`public/index.html` / `public/app.js` / `public/style.css`）：
+  - 删除右下角常驻提示 `#hint`（含 `syncHint()` 及 `paint()/openPL()/paintQuit()` 中的调用、对应 CSS）。
+  - 删除独立搜索页底部 `.sp-hint`（`#s-hint`）及 `spPaint()` 中的文案更新；删除播放列表两处 `.pl-hint`、账号弹窗 `.afoot`（"Esc 关闭"）、待播清单 `.qfoot`，以及对应 CSS。
+  - 登录门禁 `.gnote` 只保留「用网易云音乐 App 扫码」，去掉「← → 切换账号模式 · 按「返回」可回桌面」；账号扫码面板移除「登录成功后这一屏会自动跳成已登录…」说明行。
+- Toast 过滤（`public/app.js` 的 `toast()`）：
+  - 只保留真错误（失败/错误/没有/还没/没找到/空的/请先/连接不上/没连上/不可用/不支持）底部居中红框 2500ms，以及 `正在载入…` / `登录成功` / `已退出` 三种状态提示右下角 900ms。
+  - 普通操作确认与按键提示类 toast 一律不再显示：播放/暂停、已喜欢/取消喜欢、搜索词、快进/快退、歌词序号、全屏歌词按键提示、切换账号模式成功、登录成功昵称版、磁贴取消/加入清单/插入下一首、保存 token、演示加入资料库等。
+- 资源版本（`public/index.html`）：`style.css?v=86 → 87`、`app.js?v=128 → 129`。
+- 自测（云端 Playwright + mock HTTP，Chromium 1920×1080，7/7 通过）：音乐页 DOM 中 `#hint` / `.sp-hint` / `.pl-hint` / `.qfoot` / `.afoot` 均为 0；门禁说明只剩「用网易云音乐 App 扫码」；提交搜索后不再弹「搜索：test」（`#toast` 无 `.on`、文本为空）；账号弹窗无 `.afoot`；mock `/json/preview` 500 时仍弹出红框「音源获取失败」错误提示；随后点喜欢不再弹「已喜欢」（toast 未被点亮）；无运行时 JS 错误。`node --check public/app.js` 通过。
+- 风险/边界：确认弹窗（退出确认、取消磁贴、长按菜单）、空状态插画文案、账号/门禁的模式说明与登录/扫码操作文案保留；`public/home.html` 的 Aerial 外壳及网络页等其它模块提示不在本次音乐模块改动范围内。
+
 ## 7. 版本记录
+- 2026-12-23 当前（删除音乐 App 内不重要提示）
+  - `public/index.html`：删除 `#hint`、`#s-hint`、两处 `.pl-hint`、`.afoot`、`.qfoot`；门禁 `.gnote` 精简为扫码说明；`style.css?v=86 → 87`、`app.js?v=128 → 129`。
+  - `public/app.js`：删除 `syncHint()` 与调用、`spPaint()` 提示更新、账号扫码多余说明；`toast()` 仅保留错误与 `正在载入/登录成功/已退出` 状态提示，普通操作确认/搜索/播放/喜欢/快捷键提示全部静默。
+  - `public/style.css`：删除对应 `#hint`、`.sp-hint`、`.pl-hint`、`.qfoot`、`.afoot` 样式。
+  - 自测：云端 Playwright 7/7 通过（提示节点 0、常规 toast 静默、错误 toast 保留、无运行时错误）；`node --check public/app.js` 通过。
 - 2026-12-23 当前（顶部搜索图标二次点击收起搜索框）
   - `public/app.js`：`switchTab(2)` 在 `state.mode === "search"` 时调用 `closeSearch()` 切换收起；`closeSearch()` 对未提交搜索且主页流动墙仍在时走轻量收起（隐藏搜索条、输入失焦、焦点回搜索 tab），不重绘主页；有搜索结果时仍走原返主页过渡。
   - `public/index.html`：`app.js?v=127 → 128`；样式未改。

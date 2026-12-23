@@ -635,7 +635,6 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   background:rgba(32,32,36,.97);box-shadow:0 44px 110px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.06);
 }
 #account .ahead{font-size:26px;font-weight:700;margin-bottom:22px}
-#account .afoot{margin-top:20px;font-size:13px;color:rgba(255,255,255,.3);text-align:center}
 #account .astate{display:flex;gap:16px;align-items:center;margin-bottom:22px}
 #account .adot{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:20px;
   background:rgba(255,255,255,.1)}
@@ -707,7 +706,6 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
    缩放/位移用独立 scale、translate 属性，ScrollEngine 写的 transform 与焦点放大互不干扰 */
 #queue.on .qhead{animation:qRiseSm .44s var(--ease-page) both}
 #queue.on .qcard{animation:qTileIn .22s var(--ease-page) both}
-#queue.on .qfoot{animation:qRiseSm .44s var(--ease-page) .06s both}
 #queue.out .qcard{animation:qTileOut .26s var(--ease-page-out) forwards}
 @keyframes qTileIn{from{scale:.93;translate:0 16px}to{scale:1;translate:0 0}}
 @keyframes qTileOut{from{opacity:1;scale:1}to{opacity:0;scale:.94}}
@@ -738,7 +736,6 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #queue .qcard .s{font-size:19px;color:rgba(255,255,255,.62);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #queue .qcard.focus{opacity:1}
 #queue .qcard.focus .a{box-shadow:0 0 0 4px #fff,0 30px 70px rgba(0,0,0,.65)}
-#queue .qfoot{position:absolute;left:0;right:0;bottom:60px;text-align:center;font-size:14px;color:rgba(255,255,255,.32)}
 
 /* 状态提示：常规确认在右下角极淡一闪，真错误才到底部居中 */
 #toast{position:absolute;right:56px;bottom:44px;z-index:60;
@@ -778,8 +775,6 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #backBtn:focus-visible{outline:none;background:#fff;color:#17171a;
   box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(52,193,174,.92),0 8px 24px rgba(0,0,0,.3)}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--dim);letter-spacing:.1em}
-#hint{position:absolute;right:240px;bottom:26px;font-size:13px;color:rgba(255,255,255,.24);text-align:right;line-height:1.7;pointer-events:none}
-#hint:empty{display:none}
 
 /* 回桌面时整页淡出，别硬切 */
 #stage{transition:opacity .24s ease}
@@ -848,7 +843,6 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #s-page .sp-row.focus{background:#fff;transform:scale(1.01)}
 #s-page .sp-row.focus .t{color:#17171a}
 #s-page .sp-row.focus .s{color:rgba(23,23,26,.55)}
-#s-page .sp-hint{position:absolute;left:90px;bottom:34px;font-size:15px;color:var(--dim)}
 @media (prefers-reduced-motion: reduce){ #s-page.on,#s-page.out,#s-page .sp-wrap{animation:none!important} }
 #pl{position:absolute;inset:0;z-index:40;display:none;background:#0c0c0e}
 /* 跟播放页按 ↑ 弹出待播清单同一套动效：整块缩放去模糊 + 标题下滑 + 卡片错峰上浮 */
@@ -862,7 +856,6 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #pl.on .plrow{animation:qPlRow .3s var(--ease-page) both}
 @keyframes qPlIn{from{scale:.86;translate:0 44px}to{scale:1;translate:0 0}}
 @keyframes qPlRow{from{scale:.965;translate:0 18px}to{scale:1;translate:0 0}}
-#pl .pl-hint{position:absolute;left:0;right:0;bottom:48px;text-align:center;font-size:14px;color:rgba(255,255,255,.4)}
 
 #pl .pl-sheet{
   position:absolute;inset:0;display:none;

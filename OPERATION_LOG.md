@@ -1131,3 +1131,11 @@
   - 资源版本（public/index.html）：app.js?v=127 → 128（style.css?v=86 不变）。
   - 契约：module_music_contract.md §6.47/§7 同步更新。
   - 自测：云端 Playwright + mock HTTP 9/9 通过——首次点击展开并聚焦、第二次点击 180ms 后隐藏且焦点回搜索图标、主页 .flow-wall 节点未重绘、第三次可再展开、Esc 仍走轻量收起、搜索结果后展开再收起回主页、无运行时错误；node --check public/app.js 通过。
+
+- 2026-12-23（删除音乐 App 内不重要提示）
+  - 需求：删除所有不重要的提示。
+  - 代码（public/index.html）：删除 #hint、#s-hint/.sp-hint、两处 .pl-hint、账号 .afoot、待播 .qfoot；门禁 gnote 只留「用网易云音乐 App 扫码」；style.css?v=86 → 87、app.js?v=128 → 129。
+  - 代码（public/app.js）：删除 syncHint() 及 paint/openPL/paintQuit 调用、spPaint 提示更新、账号扫码多余说明；toast() 只保留真错误（红框居中 2500ms）及 正在载入/登录成功/已退出 状态提示（右下 900ms），播放/暂停/喜欢/搜索词/歌词/切换模式/清单/磁贴等常规提示不再显示。
+  - 代码（public/style.css）：删除 #hint、.sp-hint、.pl-hint、.qfoot、.afoot 样式。
+  - 契约：module_music_contract.md §6.48/§7 同步更新。
+  - 自测：云端 Playwright + mock HTTP 7/7 通过——提示节点全为 0、门禁说明精简、搜索与喜欢常规 toast 静默、音源 500 时错误 toast 仍正常显示、无运行时 JS 错误；node --check public/app.js 通过。

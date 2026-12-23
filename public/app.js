@@ -116,13 +116,17 @@
     bumpEdge._t = setTimeout(function () { el.classList.remove("bump"); }, 220);
   }
 
+  /* 状态提示只保留真正需要用户知道的错误、加载与登录结果；
+     播放/暂停/喜欢/搜索词/操作确认/快捷键说明等普通提示不再弹出 */
   function toast(msg) {
+    var s = String(msg == null ? "" : msg);
+    // 真错误：底线居中、留 2500ms；加载/登录结果：右下角极淡一闪、900ms
+    var isErr = /失败|错误|没有|还没|没找到|空的|请先|连接不上|没连上|不可用|不支持/.test(s);
+    var isNotice = isErr || /^正在载入|^登录成功|^已退出/.test(s);
+    if (!isNotice) return;
     var t = $("#toast");
     if (!t) return;
-    // 顶部不再弹任何东西：普通确认放右下角、900ms 就散；
-    // 只有"失败 / 没有 / 还没"这类真错误才去底部居中、留 2500ms
-    var isErr = /失败|错误|没有|还没|连接不上|没连上|不可用|不支持/.test(String(msg));
-    t.textContent = msg;
+    t.textContent = s;
     t.classList.toggle("err", isErr);
     t.classList.add("on");
     clearTimeout(toast._t);
@@ -715,26 +719,6 @@
     w.classList.toggle("on", !audio.paused && !!audio.src);
   }
 
-  /* 右下角一行按键提示：随模式走，别的地方不弹任何东西 */
-  function syncHint() {
-    var el = $("#hint");
-    if (!el) return;
-    var m = state.mode, s = "";
-    if (m === "grid") {
-      s = (state.row === 0 && state.col === plTabIndex()) ? "Esc 回桌面" : "Esc 回到顶部 · 再按回桌面";
-    } else if (m === "player") {
-      s = state.collapsed ? "↑ 呼出控制栏 · Esc 收起" : "Esc 收起播放页";
-    } else if (m === "queue") s = "Esc 关闭待播清单";
-    else if (m === "lyrics") s = "Esc 退出歌词";
-    else if (m === "library") s = "Esc 返回上一级";
-    else if (m === "detail") s = "Esc 返回";
-    else if (m === "menu") s = "Esc 关闭菜单";
-    else if (m === "plist") s = "← → 选择 · 按住拖动浏览 · Enter 播放 · Esc 退出";
-    else if (m === "quit") s = "← → 选择 · Enter 确认 · Esc 取消";
-    else if (m === "search") s = "Esc 取消搜索";
-    if (el.textContent !== s) el.textContent = s;
-  }
-
   /* 焦点 3D 视差：tvOS 的卡片会朝焦点移动的反方向轻微倾斜，落定后回正。
      只动 rotateX/rotateY 两度左右，不做位移，避免和滚动/缩放打架。 */
   function tiltTo(el, dx, dy) {
@@ -832,7 +816,6 @@
     markDisabled();
     syncWave();
     syncFlowNow();
-    syncHint();
     // 播放页：开背景动画，同时把首页停掉省 GPU
     // 正在播淡出动画（挂了 out）时不算"在播放页"，否则首页会被 #stage.playing 一直藏着
     var pel = $("#player");
@@ -2598,7 +2581,6 @@
     void el.offsetWidth;                        /* 让 display:none 先落地，入场动画才会重新起播 */
     el.classList.add("on");
     showQueuePL();            // 只有这一层：当前正在播的那份列表
-    syncHint();               // 提示跟着切：「↑↓ 选择 · Enter 播放」
     /* 状态机必须跟着切到 plist：不然下一次 Enter 还会被 grid 的 activateFocused
        接走，变成"再开一次播放列表"，而不是播放选中的那首 */
     fsmAlign();
@@ -2736,7 +2718,6 @@
   }
   function paintQuit() {
     $$("#quit .qbtn").forEach(function (b, i) { b.classList.toggle("focus", i === QUIT.i); });
-    syncHint();
   }
   function closeQuit(exitMusic) {
     if (!QUIT.open || QUIT.closing) return;
@@ -3347,8 +3328,7 @@
       '<div class="at">用网易云音乐 App 扫码</div><div class="as" id="a-st">等待扫码…</div></div></div>' +
       '<div class="aqr"><img decoding="async" src="' + r.img + '" alt="QR" style="object-fit:contain">' +
       '<div class="info"><div class="k">扫码后请在手机上确认</div>' +
-      '<div class="u">打开网易云 App → 右上角「扫一扫」</div>' +
-      '<div class="n">登录成功后这一屏会自动跳成「已登录」，首页会刷出推荐歌单。</div></div></div>' +
+      '<div class="u">打开网易云 App → 右上角「扫一扫」</div></div></div>' +
       modeSwitcherHTML(mode) +
       '<div class="amode-desc" id="a-mdesc">' + modeDesc(mode) + '</div>' +
       '<div class="abtns"><div class="abtn" id="a-new">刷新二维码</div></div>';
@@ -3945,10 +3925,6 @@
     go.classList.toggle("focus", SP.i === 1);
     spRowEls().forEach(function (r, i) { r.classList.toggle("focus", SP.i === i + 2); });
     spKeepVisible(spRowEls()[SP.i - 2]);
-    var hint = $("#s-hint");
-    if (hint) hint.textContent = SP.items.length
-      ? "↑↓ 选择 · Enter 播放 · Esc 返回货架"
-      : "输入后按 Enter 搜索 · Esc 返回货架";
   }
   async function runSearchPage() {
     var q = (($("#s-q") || {}).value || "").trim();
