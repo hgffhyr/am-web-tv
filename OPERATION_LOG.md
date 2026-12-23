@@ -1124,3 +1124,10 @@
   - 资源版本（public/index.html）：app.js?v=126 → 127（style.css?v=86 不变）。
   - 契约：module_music_contract.md §3.2/§6.46/§7 同步更新。
   - 自测：云端 Playwright + mock HTTP 全过——登录态弹窗 3 按钮无「回首页刷新」、默认焦点当前模式、←→ 焦点正常、键盘 Enter 切朋友与点击切自己均自动刷新到 /music?embed=1（去掉 view）、弹窗不重开、am_home_cache_v1 清除、无运行时错误；node --check public/app.js 通过。
+
+- 2026-12-23（顶部搜索图标点击一次展开、再点一次收起）
+  - 需求：点击一次搜索出现搜索框，再点一次搜索框缩回去。
+  - 代码（public/app.js）：switchTab(2) 在搜索框已展开（state.mode === "search"）时调用 closeSearch() 收起；closeSearch() 收起时 blur #q，未提交搜索且主页流动墙仍在时只复位 tab/焦点并 paint()，不重绘主页；有搜索结果时仍 renderHomeContent({animate:true,dir:-1}) 返回主页。
+  - 资源版本（public/index.html）：app.js?v=127 → 128（style.css?v=86 不变）。
+  - 契约：module_music_contract.md §6.47/§7 同步更新。
+  - 自测：云端 Playwright + mock HTTP 9/9 通过——首次点击展开并聚焦、第二次点击 180ms 后隐藏且焦点回搜索图标、主页 .flow-wall 节点未重绘、第三次可再展开、Esc 仍走轻量收起、搜索结果后展开再收起回主页、无运行时错误；node --check public/app.js 通过。

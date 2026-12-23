@@ -1136,6 +1136,8 @@
   }
 
   function switchTab(tab) {
+    /* 搜索框已经展开时再点一次搜索：收起搜索框，而不是重新展开 */
+    if (tab === 2 && state.mode === "search") { closeSearch(); return; }
     searchSeq++;                         // 切 tab 作废还没回来的搜索请求
     state.tab = tab;
     state.mode = "grid";
@@ -3843,6 +3845,11 @@
   function closeSearch() {
     searchSeq++;
     hideSearchBar();
+    var q = document.getElementById("q");
+    if (q) q.blur();
+    /* 搜索还没提交时，背后仍是主页流动墙：只把搜索条收回去，不重绘整页，
+       避免墙面重新起跑或整页做一次没有意义的 push-pop。 */
+    var keepHome = !searchActive && FLOW.active && inner.classList.contains("flow-mode");
     searchActive = false;
     /* 退出来停在搜索这颗 tab 上（内容回主页，不回到「现在收听」那颗） */
     state.tab = 0;
@@ -3851,6 +3858,13 @@
     var tabs = $$("#tabs .tab");
     var si = -1;
     tabs.forEach(function (t, i) { if (t.dataset && t.dataset.tab === "2") si = i; });
+    if (keepHome) {
+      state.row = 0;
+      state.col = si >= 0 ? si : 0;
+      state.wantCol = state.col;
+      paint();
+      return;
+    }
     renderHomeContent({
       animate: true,
       dir: -1,

@@ -506,7 +506,21 @@
 - 自测（云端 Playwright + mock HTTP，Chromium 1920×1080）：登录态账号弹窗只剩 自己账号/朋友账号/退出登录 3 个按钮、无「回首页刷新」；默认焦点在当前模式；←→ 移动焦点正常；键盘 Enter 从自己切朋友、鼠标点击切回自己均发出 `/json/nm/mode` 请求，约 450ms 后自动跳转 `/music?embed=1`（去掉 `view`），账号弹窗不重开，`am_home_cache_v1` 已清除；无运行时错误。`node --check public/app.js` 通过。
 - 风险/边界：模式切换接口失败时保留当前弹窗与 toast、不刷新；未登录时切模式不刷新页面（只更新二维码登录模式）；嵌入桌面壳保留 `embed=1`，其它查询参数原样保留。
 
+## 6.47 顶部搜索图标二次点击收起搜索框（2026-12-23 补）
+- 需求：点击一次顶部搜索图标展开搜索框，再点击一次同图标把搜索框收回去。
+- 实现（`public/app.js`）：
+  - `switchTab(tab)`：当 `tab === 2` 且 `state.mode === "search"`（搜索框正展开）时调用 `closeSearch()` 收回，而不是重新执行 `openSearch()`；其它 tab / 状态路径不变。
+  - `closeSearch()`：收起时 `hideSearchBar()` 播放既有 `srchOut` 180ms 退场并 `#q.blur()`；若搜索尚未提交且背后仍是主页流动墙（`!searchActive && FLOW.active && inner.classList.contains("flow-mode")`），只重置 tab/焦点（`state.tab=0`、`state.row=0`、`state.col` 落回搜索 tab）并 `paint()`，不重绘主页，墙面流水动画不重启、不产生无意义的 push-pop；已展示搜索结果时仍走原 `renderHomeContent({animate:true,dir:-1})` 返回主页。
+  - 复用现有 `.pill.srch.on` / `.srchIn` / `.srchOut` 与 `syncHomeBack()` / `syncBackBtn()`，未新增样式或动画。
+- 资源版本（`public/index.html`）：`app.js?v=127 → 128`（`style.css?v=86` 未变）。
+- 自测（云端 Playwright + mock HTTP，Chromium 1920×1080）：首次点击搜索图标 `#searchbar` 展开、`#q` 聚焦、home 槽位变返回图标；第二次点击 180ms 退场后搜索框 `display:none`、输入失焦、home/搜索 tab 状态恢复、焦点停在搜索图标，且 `.flow-wall` 仍为同一 DOM 节点（未重绘、无 `.content-ghost`）；第三次点击可再次展开；Esc 仍可关闭且复用主页墙；搜索结果展示后点击搜索图标可展开搜索框、再点一次收起并恢复主页；无运行时错误。`node --check public/app.js` 通过。
+- 风险/边界：仅点击顶部搜索 tab 触发展开/收起切换；输入框内 Enter 搜索、Esc 返回、独立搜索页/键盘 Enter 路径保持原逻辑。收起时 `#q` 不清空已输入文本（与既有 `closeSearch()` 一致），再次展开可继续编辑。
+
 ## 7. 版本记录
+- 2026-12-23 当前（顶部搜索图标二次点击收起搜索框）
+  - `public/app.js`：`switchTab(2)` 在 `state.mode === "search"` 时调用 `closeSearch()` 切换收起；`closeSearch()` 对未提交搜索且主页流动墙仍在时走轻量收起（隐藏搜索条、输入失焦、焦点回搜索 tab），不重绘主页；有搜索结果时仍走原返主页过渡。
+  - `public/index.html`：`app.js?v=127 → 128`；样式未改。
+  - 自测：云端 Playwright 验证展开/收起/再展开、Esc、搜索结果后再展开再收起、主页墙不重绘、无运行时错误；`node --check public/app.js` 通过。
 - 2026-12-23 当前（账号弹窗移除回首页刷新，切换模式自动刷新）
   - `public/app.js`：账号弹窗已登录态移除 `#nm-home`「回首页刷新」按钮与 `accountBtnIndex()`；默认焦点落到当前模式；`currentNodeId("music.account")` 使用真实 `ACC.i`；`switchAccountMode()` 切换成功后清 `am_home_cache_v1` 并 `location.replace("/music"+保留非 view 参数)` 自动刷新。
   - `public/index.html`：`app.js?v=126 → 127`；样式未改。
