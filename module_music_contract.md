@@ -37,7 +37,7 @@
 - 前端：`renderHomeContent()/renderFlow()` 把 `flow.items` 轮询分到三行 300px 圆角封面，`overflow:hidden` 无缝循环（三行速度 15.5 / 14.25 / 15 px/s，为原 31 / 28.5 / 30 px/s 的一半，负偏移错位；**三行统一向右 `-50%→0`**，轨道都从屏幕内可见的 primary 段起步、屏幕外镜像段 900ms 后用同 URL 缓存补齐）；卡片默认只显示封面，悬停/聚焦浮出歌名歌手，点击/Enter 直接 `playAt(flow.items, idx)` 播放，队列即全部融合歌曲；底部 `#flowNow` 玻璃迷你播放条显示当前歌曲并点按进播放页。墙面**不加边缘暗角遮罩**（原 `.flow-wall::after` 上下左右渐变已移除），悬停封面时主页四边不会出现一圈阴影。`?view=` 调试入口兼容无 `.info` 的流动卡片。
 - 调用方：`public/app.js` 的 `fetchHomeOnce()` 校验 `flow.items` 非空（兼容旧 `rec` 货架）/ `loadHomeStable()`；启动遮罩归外壳（§6.27）。
 - 进入等待门（2026-12-22 补）：`paintHome()` 调 `waitFlowCovers(12000)` 等 `.flow-seg-primary img` 全部 `load` 且 `decode()` 完成；单张 `error` 重挂 `src` 重试一次，排队中的 `complete=true / naturalWidth=0` 最多给 5s 兜底；全部就绪后 `notifyHomeReady()` 隐藏 `#loading` 并在两帧 rAF 后向父页发 `am-ready`（外壳另有 15s 兜底，见 `module_shell_contract.md` §3.5）。primary 封面统一 `fetchpriority="high"`；`primeCoverImg()` 跳过 `.flow-mode`、`primeFlowImg()` 不重挂 `src`，避免打断/取消在途封面。`boot()` 把 `restoreLast()/syncFlowNow()` 延后到 `homeCoverReady.then(...)` 之后，防止恢复上次播放的播放页大图/歌词请求抢占并取消主页封面；镜像段仍 900ms 后复用同 URL 缓存补齐。
-- 首页数据缓存（2026-12-22 补）：`localStorage["am_home_cache_v1"]` 存上次成功的首页数据（TTL 7 天，要求 `flow.items.length >= 8`）；`loadHomeStable()` cache-first，命中即 `paintHome(cached)` 走等待门，同时后台最多重试 2 次刷新写回缓存、不重绘当前墙；无缓存仍走原 3 次重试 + 每 4s 后台补拉。
+- 首页数据缓存（2026-12-22 补）：`localStorage["am_home_cache_v1"]` 存上次成功的首页数据（TTL 7 天，要求 `flow.items.length >= 8`）；`loadHomeStable()` cache-first，命中即 `paintHome(cached)` 走等待门，同时后台最多重试 2 次刷新写回缓存；进入后按 §6.45 用新数据/预载封面把当前流动墙平滑更新为最新内容；无缓存仍走原 3 次重试 + 每 4s 后台补拉。
 - 封面缓存：`/img` 为服务端两级缓存（内存 LRU 240 张/32MB + `data/img-cache` 磁盘 1200→800），浏览器 `cache-control: public, max-age=2592000, immutable`，响应头 `x-img-cache: net|mem|disk` 便于排查（§6.43）。
 - 依赖：`module_shell_contract.md` 的 `/music` 静态路由与进入等待；上游 `netease` API 3000。
 
@@ -470,12 +470,12 @@
   - `waitCoverReady()`：`naturalWidth > 0` 后再 `img.decode()`；`error` 时重挂 `src` 重试一次，第二次失败才放行；初始 `complete && naturalWidth===0` 给 5s 兜底；`waitFlowCovers(12000)` 等 `.flow-seg-primary img` 全部完成，最长 12s。
   - `paintHome()`：生成 `homeCoverReady = waitFlowCovers(12000)` 并 `notifyHomeReady()`；`notifyHomeReady()` 隐藏 `#loading`、两帧 rAF 后向父页发 `am-ready`（只发一次）。
   - `boot()`：`restoreLast()/syncFlowNow()` 延后到 `homeCoverReady.then(...)`；否则缓存进入时同步恢复上次播放的播放页大图/歌词请求会连续打断 72 张在途封面，导致等待门提前放行。
-- 首页数据缓存（`public/app.js`）：`HOME_CACHE_KEY="am_home_cache_v1"`、`HOME_CACHE_TTL=7 天`；`readHomeCache()/saveHomeCache(d)` 只接受 `flow.items.length >= 8` 的首页；`fetchHomeOnce()` 成功后写入；`loadHomeStable()` 命中缓存即 `paintHome(cached)` 走等待门，后台最多 2 次刷新写缓存（不重绘当前墙）；无缓存保持原 3 次重试 + 4s 后台补拉。
+- 首页数据缓存（`public/app.js`）：`HOME_CACHE_KEY="am_home_cache_v1"`、`HOME_CACHE_TTL=7 天`；`readHomeCache()/saveHomeCache(d)` 只接受 `flow.items.length >= 8` 的首页；`fetchHomeOnce()` 成功后写入；`loadHomeStable()` 命中缓存即 `paintHome(cached)` 走等待门，后台最多 2 次刷新写缓存；进入后按 §6.45 预载新封面并平滑替换当前墙；无缓存保持原 3 次重试 + 4s 后台补拉。
 - 封面服务端缓存（`server.js` `/img`）：内存 LRU `IMG_MEM_MAX=240` / `IMG_MEM_BYTES=32MB`；磁盘 `data/img-cache`（`IMG_DISK_MAX=1200`，超过时按 mtime 清理到 `IMG_DISK_KEEP=800`，`IMG_MAX_BYTES=8MB`）；同 key 并发用 `imgInflight` 合并；只缓存完整读取成功的图片，坏图/占位图不落盘；响应 `cache-control: public, max-age=2592000, immutable`，调试响应头 `x-img-cache: net|mem|disk`。`data/` 已被 `.gitignore` 覆盖。
 - 外壳配合（`public/home.html`，详见 `module_shell_contract.md` §3.5）：新增 `musicReady/appReadyWait/appReadyTimer`；首次或尚未 `am-ready` 时保持启动屏，收到 `am-ready` 才 `appHostShow + musicBootFinish`；15s 兜底（原 900ms）；等待中 `backHome()` 清理等待与定时器；已就绪的驻留 iframe 重进仍走快速路径。
 - 资源版本（`public/index.html`）：`app.js?v=123 → 124`。
 - 自测（无头 Edge 1920×1080，临时服务 8797）：全新 profile 冷启动 `ready ms=655 / primOk=72`，稍后镜像段 72/72；热缓存 `ready ms=461 / primOk=72`，稍后镜像段 72/72；加载中回桌面再进 `ms=264 / vis=true / primOk=72`；已就绪再进 `ms=32`；临时服务 8799 重启后 `/img` 命中磁盘缓存 `x-img-cache=disk`（200 / 22633 字节 JPEG）；`node --check public/app.js server.js` 通过。
-- 风险/边界：`waitFlowCovers` 只等首屏可见的 primary 段，屏幕外镜像段继续 900ms 后复用同一 URL 缓存补；外层 12s、外壳 15s 兜底，坏图/网络极慢时最多等待兜底时间；首页缓存刷新只在后台写 `localStorage`，本次启动已画的墙不重绘；清站点数据或换 profile 后首次仍需回源，之后命中 `/img` 磁盘缓存。
+- 风险/边界：`waitFlowCovers` 只等首屏可见的 primary 段，屏幕外镜像段继续 900ms 后复用同一 URL 缓存补；外层 12s、外壳 15s 兜底，坏图/网络极慢时最多等待兜底时间；首页缓存刷新在后台写 `localStorage` 后，进入后按 §6.45 平滑更新当前墙；清站点数据或换 profile 后首次仍需回源，之后命中 `/img` 磁盘缓存。
 
 ## 6.44 首页流动歌曲墙三行统一向右（2026-12-22 补）
 - 需求：首页三行封面都往右边走，保持现有速度（15.5 / 14.25 / 15 px/s，为原速度的一半）。
@@ -485,7 +485,23 @@
 - 自测：`node --check public/app.js` 通过；无头 Chromium 1920×1080 实测三行 `animation-name` 均为 `flowDriftRight`、无 `flow-rev` 节点，`animation-duration` 为 `489.3s / 532.2s / 505.6s`（对应 15.5 / 14.25 / 15 px/s），0.9s 内三行 `left` 位移 `+13.95 / +12.83 / +13.50px` 均为向右。
 - 风险/边界：仅影响首页流动歌曲墙的方向；点击/悬停映射仍按 `buildRows()` 的 primary 在前顺序，与镜像段 DOM 顺序无关，保持正常。
 
+## 6.45 缓存秒进后后台平滑更新当前主页（2026-12-23 补）
+- 需求：先用上次缓存秒进，进入后在后台把当前主页平滑更新成最新内容（不是只写缓存等下次启动）。
+- 实现（public/app.js）：
+  - `loadHomeStable()` 命中 `am_home_cache_v1` 后 `paintHome(cached)` 仍然秒进，同时调用 `refreshHomeLive()`。
+  - `refreshHomeLive()`：后台最多 2 次 `fetchHomeOnce()`（成功即写回 `am_home_cache_v1`）；再等 `waitHomeEntered()`（`homeCoverReady` 之后再等两帧 rAF + 360ms，确保入场完成且不早于 `am-ready`）后比较 `homeFlowSig()`（歌曲 id + 封面）；一致则只更新 `DATA` 不重绘，不一致则 `preloadFlowCovers()` 预载新 primary 封面（最多 5s，URL 复用 `proxy(art,360)`），再 `applyHomeLive()`。
+  - `applyHomeLive()`：旧 `.flow-wall` 加 `.flow-refresh-out` 淡出 220ms 后，调用 `renderFlow(newFlow)` 重建三行墙面并加 `.flow-refresh-in` 淡入；保留当前焦点 `state.row/col`，在 `state.mode==="grid"` 时 `paint()` 复位；若期间进入内联搜索（`#inner` 不再是 `flow-mode`）或 `searchActive` 为真则放弃替换 DOM、只更新 `DATA`，后续返回主页按新数据渲染；播放页/资料库隐藏主页时也安全。
+- 样式（public/style.css）：复用既有 `panelOut`/`panelIn` 关键帧与 `--dur-page`/`--ease-page`/`--ease-page-out` 令牌；新增 `.flow-wall.flow-refresh-out`（220ms 淡出、`pointer-events:none`）与 `.flow-wall.flow-refresh-in`（`--dur-page` 淡入）；`prefers-reduced-motion` 关闭淡入淡出；不改 `.flow-row` 流动方向/速度，不新增缩放/模糊动画。
+- 资源版本（public/index.html）：`style.css?v=85 → 86`、`app.js?v=125 → 126`。
+- 自测（云端 Playwright + mock HTTP，Chromium 1920×1080，3 场景）：缓存 A 秒进（加载态隐藏时首卡 101、12/12 封面就绪），后台 1200ms 返回 B：约 1.55s 后旧墙先 `flow-refresh-out`，约 2.1s 换成 B（首卡 201/末卡 212、12/12 封面、三行、`flowDriftRight` 不变），`am-ready` 未重复、无运行时错误、缓存写回 B；数据与缓存相同不触发刷新/不换 DOM；后台更新到达时已进入内联搜索结果不被覆盖、缓存照常更新。`node --check public/app.js` 通过。
+- 风险/边界：预载新封面最多等 5s，超时也继续淡入替换（未加载完的封面由浏览器继续加载）；后台更新若与用户点击/搜索同时发生，按 `searchActive`/`flow-mode` 守卫放弃 DOM 替换；同曲目 id 但封面未变时只更新 `DATA` 不重绘；`prefers-reduced-motion` 直接替换不播放淡入淡出。
+
 ## 7. 版本记录
+- 2026-12-23 当前（缓存秒进后后台平滑更新主页流动墙）
+  - `public/app.js`：新增 `homeFlowSig()/waitHomeEntered()/preloadFlowCovers()/applyHomeLive()/refreshHomeLive()`；缓存分支 `loadHomeStable()` 改为 `paintHome(cached)` + 后台刷新，进入后比较签名、预载封面、淡出旧墙并 `renderFlow(newFlow)` 淡入新墙；保留 `state.row/col` 焦点，搜索中不覆盖 DOM。
+  - `public/style.css`：新增 `.flow-wall.flow-refresh-out/.flow-refresh-in`（复用 `panelOut`/`panelIn` 与既有页面动画令牌），`prefers-reduced-motion` 禁用淡入淡出。
+  - `public/index.html`：`style.css?v=85 → 86`、`app.js?v=125 → 126`。
+  - 自测：云端 Playwright 三场景全过（缓存秒进后后台平滑换新、同数据不重绘、内联搜索不被覆盖）；`node --check public/app.js` 通过。
 - 2026-12-22 当前（首页流动歌曲墙三行统一向右，速度不变）
   - `public/app.js`：`renderFlow()` 去掉中间行 `flow-rev` 反向分支，三行均 ghost + primary、`-50% → 0` 向右；`speeds=[15.5,14.25,15]` 与错位不变
   - `public/style.css`：移除 `.flow-row.flow-rev` 与 `@keyframes flowDriftLeft`；`public/index.html` `style.css?v=84 → 85`、`app.js?v=124 → 125`

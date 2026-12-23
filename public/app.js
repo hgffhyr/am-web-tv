@@ -5044,8 +5044,8 @@
 
   /* 启动取首页：网易云接口偶发没就绪时，不能把空白当成功。
      单次 12s 上限 + 3 次重试；仍失败就保持加载态并在后台继续补拉，不渲染空货架。
-     上次成功的首页数据写入 localStorage，下次启动先用缓存瞬时上屏（封面走本地缓存），
-     后台再刷新下一次用的数据，避免每次进来都等接口与封面。 */
+     上次成功的首页写入 localStorage，下次启动先用缓存瞬时上屏（封面走本地缓存），
+     进入后再后台拉最新数据，封面预载完成后用淡出/淡入平滑替换当前墙面。 */
   var HOME_CACHE_KEY = "am_home_cache_v1";
   var HOME_CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
   function homeCacheUsable(d) {
@@ -5070,6 +5070,13 @@
         }
       }));
     } catch (e) {}
+  }
+  function homeFlowSig(d) {
+    var items = (d && d.flow && d.flow.items) || [];
+    return items.map(function (it) {
+      var a = (it && it.attributes) || {};
+      return (it && it.id != null ? it.id : "") + "|" + artOf(a);
+    }).join("\n");
   }
   function bootSleep(ms) {
     return new Promise(function (r) { setTimeout(r, ms); });
@@ -5125,19 +5132,89 @@
     homeCoverReady.then(notifyHomeReady);
   }
 
+  /* 缓存秒进后的后台更新：等入场真正结束，再预载新封面并在当前墙上平滑替换。
+     不重新走启动门（waitFlowCovers/am-ready），旧墙先淡出，新墙再用页切换同款曲线淡入。 */
+  function waitHomeEntered() {
+    return homeCoverReady.then(function () {
+      return new Promise(function (resolve) {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { setTimeout(resolve, 360); });
+        });
+      });
+    });
+  }
+  function preloadFlowCovers(flow, maxMs) {
+    var items = (flow && flow.items) || [];
+    var seen = {}, urls = [];
+    items.forEach(function (it) {
+      var a = (it && it.attributes) || {};
+      var u = proxy(artOf(a), 360);
+      if (u && !seen[u]) { seen[u] = true; urls.push(u); }
+    });
+    if (!urls.length || typeof Image === "undefined") return Promise.resolve();
+    return new Promise(function (resolve) {
+      var done = false, left = urls.length;
+      var timer = setTimeout(fin, maxMs || 5000);
+      function fin() { if (done) return; done = true; clearTimeout(timer); resolve(); }
+      function one() { if (done) return; if (--left <= 0) fin(); }
+      urls.forEach(function (u) {
+        var im = new Image();
+        im.decoding = "async";
+        im.onload = function () { if (im.decode) im.decode().then(one, one); else one(); };
+        im.onerror = one;
+        im.src = u;
+      });
+    });
+  }
+  function applyHomeLive(d) {
+    if (!homeCacheUsable(d)) return;
+    if (!DATA || homeFlowSig(d) === homeFlowSig(DATA)) { DATA = d; return; }
+    DATA = d;
+    if (!FLOW.active || searchActive || !inner || !inner.classList.contains("flow-mode")) return;
+    var oldWall = $(".flow-wall", inner);
+    if (!oldWall) return;
+    var prevRow = state.row, prevCol = state.col;
+    var finish = function () {
+      if (!FLOW.active || searchActive || !inner.classList.contains("flow-mode")) return;
+      renderFlow(d.flow, {
+        after: function () {
+          var nw = $(".flow-wall", inner);
+          if (nw) nw.classList.add("flow-refresh-in");
+          if (state.mode === "grid") {
+            state.row = prevRow; state.col = prevCol;
+            paint();
+          }
+        }
+      });
+    };
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finish();
+      return;
+    }
+    oldWall.classList.add("flow-refresh-out");
+    setTimeout(finish, 220);
+  }
+  async function refreshHomeLive() {
+    var latest = null;
+    for (var k = 0; k < 2; k++) {
+      try { latest = await fetchHomeOnce(); break; } catch (e) {}
+      await bootSleep(1500);
+    }
+    if (!latest || !homeCacheUsable(latest)) return;
+    await waitHomeEntered();
+    if (homeFlowSig(latest) === homeFlowSig(DATA)) { DATA = latest; return; }
+    await preloadFlowCovers(latest.flow, 5000);
+    applyHomeLive(latest);
+  }
+
   async function loadHomeStable() {
     var ld = $("#loading");
     /* 上次成功的首页先在本地缓存里取：直接上屏并等封面 ready；
-       同时后台拉一次新数据写回缓存，供下次启动使用（当前已画好的墙不重绘，避免闪动）。 */
+       进入后再后台拉最新首页，新的封面预载好后把当前墙面平滑换成新内容。 */
     var cached = readHomeCache();
     if (cached) {
       paintHome(cached);
-      (async function refreshForNextBoot() {
-        for (var k = 0; k < 2; k++) {
-          try { await fetchHomeOnce(); return; } catch (e) {}
-          await bootSleep(1500);
-        }
-      })();
+      refreshHomeLive();
       return cached;
     }
     var lastErr;

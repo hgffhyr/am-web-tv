@@ -1109,3 +1109,11 @@
   - 资源版本（public/index.html）：style.css?v=84 → 85、app.js?v=124 → 125。
   - 契约：module_music_contract.md §3.1/§6.42/§6.44/§7 同步更新。
   - 自测：node --check public/app.js 通过；无头 Chromium 1920×1080 实测三行 animation-name 均为 flowDriftRight、无 flow-rev 节点，animation-duration 为 489.3s / 532.2s / 505.6s（对应 15.5 / 14.25 / 15 px/s），0.9s 内三行 left 位移 +13.95 / +12.83 / +13.50px 均为向右。
+
+- 2026-12-23（缓存秒进后后台平滑更新主页流动墙）
+  - 需求：先用上次缓存秒进，进入后在后台把当前主页平滑更新成最新内容。
+  - 代码（public/app.js）：loadHomeStable() 命中缓存后 paintHome(cached) + refreshHomeLive()；fetchHomeOnce() 成功即写回 am_home_cache_v1；waitHomeEntered() 等 homeCoverReady 后再等两帧 rAF + 360ms；homeFlowSig() 比较歌曲 id 与封面，一致仅更新 DATA；preloadFlowCovers() 预载新封面（最多 5s）；applyHomeLive() 旧墙加 flow-refresh-out 淡出 220ms 后 renderFlow(newFlow) 并加 flow-refresh-in；保留 state.row/col 并 paint()，搜索中/非 flow-mode 放弃 DOM 替换；prefers-reduced-motion 直接替换。
+  - 样式（public/style.css）：新增 .flow-wall.flow-refresh-out（panelOut .22s ease-page-out）与 .flow-wall.flow-refresh-in（panelIn --dur-page ease-page），prefers-reduced-motion 禁用；三行流动方向/速度不变。
+  - 资源版本（public/index.html）：style.css?v=85 → 86、app.js?v=125 → 126。
+  - 契约：module_music_contract.md §3.1/§6.43/§6.45/§7 同步更新。
+  - 自测：云端 Playwright + mock HTTP 三场景全过（缓存秒进后约 1.55s 旧墙淡出、约 2.1s 换新且 12/12 封面就绪、flowDriftRight 不变、缓存写回；同数据不重绘；内联搜索不被覆盖）；node --check public/app.js 通过。

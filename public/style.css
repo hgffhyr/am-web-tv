@@ -219,6 +219,9 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
   from{transform:translate3d(-50%,0,0)}
   to{transform:translate3d(0,0,0)}
 }
+/* 缓存秒进后的后台刷新：旧墙淡出后新墙用全屏页同款曲线淡入，不改变行内流动动画 */
+.flow-wall.flow-refresh-out{animation:panelOut .22s var(--ease-page-out) both;pointer-events:none}
+.flow-wall.flow-refresh-in{animation:panelIn var(--dur-page) var(--ease-page) both}
 .flow-card{
   position:relative;flex:0 0 auto;width:300px;height:300px;border-radius:26px;overflow:hidden;
   background:#1b1b1f;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.34);
@@ -269,6 +272,7 @@ h1.page{font-size:40px;font-weight:700;letter-spacing:-.4px;margin:26px 0 6px}
 #flowNow.paused .ico-play{display:block}
 @media (prefers-reduced-motion: reduce){
   .flow-row{animation:none!important}
+  .flow-wall.flow-refresh-out,.flow-wall.flow-refresh-in{animation:none!important}
 }
 
 /* 歌曲行 */
