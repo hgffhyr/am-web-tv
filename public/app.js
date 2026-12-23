@@ -3251,12 +3251,7 @@
       '<div class="abtn mode-opt' + (mode === "friend" ? " on" : "") + '" data-mode="friend">朋友账号</div>' +
       '</div>';
   }
-  function accountBtnIndex(id) {
-    var abs = $$("#a-body .abtn");
-    for (var i = 0; i < abs.length; i++) if (abs[i].id === id) return i;
-    return 0;
-  }
-  function focusAccountMode(mode) {
+    function focusAccountMode(mode) {
     var abs = $$("#a-body .abtn");
     for (var i = 0; i < abs.length; i++) {
       if (abs[i].dataset && abs[i].dataset.mode === mode) { ACC.i = i; return; }
@@ -3285,14 +3280,20 @@
       if (!d || !d.ok) { toast((d && d.error) ? ("切换失败：" + d.error) : "切换失败"); return; }
       ACC.mode = d.mode || mode;
       toast(ACC.mode === "friend" ? "已切换为朋友账号模式" : "已切换为自己账号模式");
-      setTimeout(function () { location.reload(); }, 450);
+      /* 换模式后自动刷新：旧模式的首页缓存不能带进新模式，清掉后回到干净的 /music；
+         保留 embed 以兼容桌面壳内嵌，去掉 view 避免 ?view=account 调试入口重开弹窗。 */
+      try { localStorage.removeItem("am_home_cache_v1"); } catch (e) {}
+      var q = new URLSearchParams(location.search);
+      q.delete("view");
+      var qs = q.toString();
+      setTimeout(function () { location.replace("/music" + (qs ? "?" + qs : "")); }, 450);
     } catch (e) { toast("切换失败，请稍后再试"); }
   }
 
   function openAccount() {
     state.mode = "account";
     syncBackBtn();
-    ACC.i = 1;                       /* 默认落在主按钮「回首页刷新」，跟 tvOS 一样 */
+    ACC.i = 0;                       /* 默认焦点由 renderAccount 落到当前账号模式上 */
     panelIn("account");
     renderAccount().then(function () {
       if (state.mode !== "account") return;
@@ -3320,8 +3321,7 @@
         '<div class="at">' + esc(st.nickname || "已登录") + '</div>' +
         '<div class="as">网易云音乐 · ' + (friend ? "朋友账号模式" : "自己账号模式") + '</div></div></div>' +
         modeSwitcherHTML(ACC.mode) +
-        '<div class="abtns"><div class="abtn" id="nm-out">退出登录</div>' +
-        '<div class="abtn primary" id="nm-home">回首页刷新</div></div>' +
+        '<div class="abtns"><div class="abtn" id="nm-out">退出登录</div></div>' +
         '<div class="anote">' + (friend
           ? '朋友账号模式：不同步朋友原有的歌单、收藏和喜欢；在播放页点 ♡ 会往朋友账号的「musicapi」歌单加歌并点亮红心，资料库只从「musicapi」取数据。'
           : '自己账号模式：资料库正常读取当前网易云账号的红心喜欢、收藏专辑和艺人。') + '</div>';
@@ -3331,10 +3331,7 @@
         toast("已退出");
         closeAccount();
       };
-      /* 回首页刷新：直接换成干净的 /music，别 reload 当前地址——带 ?view=account 刷新会又把弹窗打开。
-         replace 而不是 assign，历史里也不留这一层，退不回来。 */
-      $("#nm-home").onclick = function () { closeAccount(); location.replace("/music"); };
-      ACC.i = accountBtnIndex("nm-home");
+      focusAccountMode(ACC.mode);
     } catch (e) { toast("账号服务连接失败"); }
   }
 
@@ -4838,7 +4835,7 @@
     }
   });
 
-  /* 账号弹窗：两枚按钮一行（退出登录 / 回首页刷新），左右切、Enter 执行、Esc 关闭。
+  /* 账号弹窗：模式切换 + 退出登录一行，左右切、Enter 执行、Esc 关闭。
      以前这里没有 scope，fsmAlign 会把栈按回货架，方向键和 Enter 全打在背后的卡片上，
      弹窗里的按钮又只有 onclick —— 键盘/遥控器点不到，就是"两个按钮不能点 + 能操作背后元素"。 */
   FSM.define("music.account", {
@@ -4910,7 +4907,7 @@
     if (scopeId === "music.lib.cat") return "c" + LIB.cat;
     if (scopeId === "music.lib.content") return "i" + libIndex();
     if (scopeId === "music.quit") return QUIT.i ? "yes" : "no";
-    if (scopeId === "music.account") return "a" + (ACC.i ? 1 : 0);
+    if (scopeId === "music.account") return "a" + Math.max(0, ACC.i | 0);
     return null;
   }
   /* 当前视图在状态机里应该是几层：栈底货架，往上逐层压。

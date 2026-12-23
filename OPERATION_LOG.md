@@ -1117,3 +1117,10 @@
   - 资源版本（public/index.html）：style.css?v=85 → 86、app.js?v=125 → 126。
   - 契约：module_music_contract.md §3.1/§6.43/§6.45/§7 同步更新。
   - 自测：云端 Playwright + mock HTTP 三场景全过（缓存秒进后约 1.55s 旧墙淡出、约 2.1s 换新且 12/12 封面就绪、flowDriftRight 不变、缓存写回；同数据不重绘；内联搜索不被覆盖）；node --check public/app.js 通过。
+
+- 2026-12-23（账号弹窗移除回首页刷新；切换账号模式自动刷新）
+  - 需求：删除账号弹窗里的「回首页刷新」，只要换模式就自动刷新。
+  - 代码（public/app.js）：renderAccount() 已登录态移除 #nm-home 按钮，只保留 退出登录；默认焦点改为当前模式（focusAccountMode(ACC.mode)），openAccount() 初始 ACC.i=0；删除不再使用的 accountBtnIndex()；currentNodeId("music.account") 返回真实 "a"+ACC.i；switchAccountMode() 已登录切换成功后 clear localStorage am_home_cache_v1，保留除 view 外的 query（兼容 embed=1），450ms 后 location.replace("/music"+qs) 自动刷新；未登录切换不刷新。
+  - 资源版本（public/index.html）：app.js?v=126 → 127（style.css?v=86 不变）。
+  - 契约：module_music_contract.md §3.2/§6.46/§7 同步更新。
+  - 自测：云端 Playwright + mock HTTP 全过——登录态弹窗 3 按钮无「回首页刷新」、默认焦点当前模式、←→ 焦点正常、键盘 Enter 切朋友与点击切自己均自动刷新到 /music?embed=1（去掉 view）、弹窗不重开、am_home_cache_v1 清除、无运行时错误；node --check public/app.js 通过。

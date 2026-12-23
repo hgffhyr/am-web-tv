@@ -54,7 +54,7 @@
 
 - 持久化：`.nm-mode` 保存 `{mode,friendUid,friendPid}`；旧版纯文本 `self/friend` 兼容读取。重登只复用应用自己创建并记住的那个 `musicapi`，朋友账号原有同名歌单不会被当作隔离歌单（首次进入一定新建，保证初始为空）。
 - 朋友账号隔离规则：不读取朋友原有歌单、收藏专辑/艺人、红心列表；首次进入资料库为空；点 ♡ 往 `musicapi` 加歌并点网易云红心，取消 ♡ 从歌单删除并取消红心；资料库只保留「歌曲」栏，只读取 `musicapi` 歌单的 `liked` 数据。
-- 前端：门禁 `#gate` 二维码下方与账号弹窗二维码下方都有「自己账号 / 朋友账号」切换（`modeDesc()` 文案说明）；门禁支持 ← → / Enter 切换；账号弹窗已登录时可切换模式并自动刷新页面。
+- 前端：门禁 `#gate` 二维码下方与账号弹窗二维码下方都有「自己账号 / 朋友账号」切换（`modeDesc()` 文案说明）；门禁支持 ← → / Enter 切换；账号弹窗已登录时切换模式会自动清首页缓存并刷新到干净的 `/music`（已移除「回首页刷新」按钮，见 §6.46）。
 - 本地喜欢缓存完全隔离：`localStorage` 使用 `am_likes_self` / `am_likes_friend`（self 首次兼容读取旧 `am_likes`）。
 - 依赖上游接口：`/personalized`、`/top/playlist`、`/user/playlist`、`/playlist/create`、`/playlist/track/all`、`/playlist/tracks`、`/like`、`/likelist`、`/album/sublist`、`/artist/sublist`。
 
@@ -496,7 +496,21 @@
 - 自测（云端 Playwright + mock HTTP，Chromium 1920×1080，3 场景）：缓存 A 秒进（加载态隐藏时首卡 101、12/12 封面就绪），后台 1200ms 返回 B：约 1.55s 后旧墙先 `flow-refresh-out`，约 2.1s 换成 B（首卡 201/末卡 212、12/12 封面、三行、`flowDriftRight` 不变），`am-ready` 未重复、无运行时错误、缓存写回 B；数据与缓存相同不触发刷新/不换 DOM；后台更新到达时已进入内联搜索结果不被覆盖、缓存照常更新。`node --check public/app.js` 通过。
 - 风险/边界：预载新封面最多等 5s，超时也继续淡入替换（未加载完的封面由浏览器继续加载）；后台更新若与用户点击/搜索同时发生，按 `searchActive`/`flow-mode` 守卫放弃 DOM 替换；同曲目 id 但封面未变时只更新 `DATA` 不重绘；`prefers-reduced-motion` 直接替换不播放淡入淡出。
 
+## 6.46 账号弹窗移除「回首页刷新」并在切换模式时自动刷新（2026-12-23 补）
+- 需求：删除账号弹窗里的「回首页刷新」按钮；只要切换自己账号/朋友账号模式，就自动刷新页面。
+- 实现（public/app.js）：
+  - `renderAccount()` 已登录态 `.abtns` 只保留「退出登录」，移除 `#nm-home`「回首页刷新」按钮、对应 `location.replace` 逻辑及不再使用的 `accountBtnIndex()`；默认焦点改为当前账号模式（`focusAccountMode(ACC.mode)`），`openAccount()` 初始 `ACC.i=0`。
+  - `currentNodeId("music.account")` 改为返回真实节点 `"a" + Math.max(0, ACC.i | 0)`，避免 3 个以上 `.abtn` 时状态机焦点落错。
+  - `switchAccountMode()` 已登录切换成功：`toast` 后清除 `localStorage["am_home_cache_v1"]`（旧模式首页缓存不能带进新模式），保留当前 query 中除 `view` 外的参数（兼容桌面壳 `embed=1`，去掉 `?view=account` 避免刷新后重开弹窗），450ms 后 `location.replace("/music" + qs)` 自动刷新；未登录切换仍只记住模式并更新二维码说明，不刷新。
+- 资源版本（public/index.html）：`app.js?v=126 → 127`（样式未改，`style.css?v=86` 保持）。
+- 自测（云端 Playwright + mock HTTP，Chromium 1920×1080）：登录态账号弹窗只剩 自己账号/朋友账号/退出登录 3 个按钮、无「回首页刷新」；默认焦点在当前模式；←→ 移动焦点正常；键盘 Enter 从自己切朋友、鼠标点击切回自己均发出 `/json/nm/mode` 请求，约 450ms 后自动跳转 `/music?embed=1`（去掉 `view`），账号弹窗不重开，`am_home_cache_v1` 已清除；无运行时错误。`node --check public/app.js` 通过。
+- 风险/边界：模式切换接口失败时保留当前弹窗与 toast、不刷新；未登录时切模式不刷新页面（只更新二维码登录模式）；嵌入桌面壳保留 `embed=1`，其它查询参数原样保留。
+
 ## 7. 版本记录
+- 2026-12-23 当前（账号弹窗移除回首页刷新，切换模式自动刷新）
+  - `public/app.js`：账号弹窗已登录态移除 `#nm-home`「回首页刷新」按钮与 `accountBtnIndex()`；默认焦点落到当前模式；`currentNodeId("music.account")` 使用真实 `ACC.i`；`switchAccountMode()` 切换成功后清 `am_home_cache_v1` 并 `location.replace("/music"+保留非 view 参数)` 自动刷新。
+  - `public/index.html`：`app.js?v=126 → 127`；样式未改。
+  - 自测：云端 Playwright 验证按钮移除、默认焦点、键盘/点击切换模式自动刷新、旧缓存清除、`view` 去除且 `embed=1` 保留；`node --check public/app.js` 通过。
 - 2026-12-23 当前（缓存秒进后后台平滑更新主页流动墙）
   - `public/app.js`：新增 `homeFlowSig()/waitHomeEntered()/preloadFlowCovers()/applyHomeLive()/refreshHomeLive()`；缓存分支 `loadHomeStable()` 改为 `paintHome(cached)` + 后台刷新，进入后比较签名、预载封面、淡出旧墙并 `renderFlow(newFlow)` 淡入新墙；保留 `state.row/col` 焦点，搜索中不覆盖 DOM。
   - `public/style.css`：新增 `.flow-wall.flow-refresh-out/.flow-refresh-in`（复用 `panelOut`/`panelIn` 与既有页面动画令牌），`prefers-reduced-motion` 禁用淡入淡出。
